@@ -11,6 +11,7 @@ change their own password.
 from PyQt6.QtCore import QDate, Qt
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDateEdit,
     QDialog,
@@ -405,6 +406,11 @@ class StaffDialog(QDialog):
             self.wage.setValue(float(user.get("pay_amount") or user.get("base_daily_wage") or 0))
             self.pay_type.currentIndexChanged.connect(self._pay_suffix)
             self._pay_suffix()
+        self.full_pay = None  # older servers do not know it: leave it out
+        if pay_types and "paid_without_attendance" in user:
+            self.full_pay = QCheckBox("Paid the full salary even when attendance is not marked (an owner)")
+            self.full_pay.setChecked(bool(user.get("paid_without_attendance")))
+            self.full_pay.setToolTip("A weekly or monthly salary normally counts only the days marked present. Switch this on for someone nobody marks.")
         self.history_btn = QPushButton("Salary history…")
         self.history_btn.setStyleSheet(Theme.btn_secondary())
         self.history_btn.clicked.connect(lambda _c=False: WageHistoryDialog(self, self._user).exec())
@@ -437,6 +443,8 @@ class StaffDialog(QDialog):
             ("Overtime rate", self.overtime),
         ]:
             form.addRow(QLabel(label, styleSheet=Theme.label()), w)
+        if self.full_pay is not None:
+            form.addRow(self.full_pay)
         if pay_types and not self._adding:
             form.addRow(self.history_btn)
         if self._adding:
@@ -474,6 +482,8 @@ class StaffDialog(QDialog):
                 data["base_daily_wage"] = self.wage.value()
             else:
                 data.pop("base_daily_wage")  # the server works the daily figure out from the rate
+        if self.full_pay is not None:
+            data["paid_without_attendance"] = self.full_pay.isChecked()
         if self.place is not None:
             data["plant_unit_id"] = self.place.currentData()  # None clears it; left out, the server keeps it
         if self.role.isEnabled():
