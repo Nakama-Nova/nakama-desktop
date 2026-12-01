@@ -27,6 +27,10 @@ _SALES_BOSS = _SALES_DESK + (
     "purchases:purchase:create", "purchases:purchase:confirm",
     "sales:payment:void", "sales:sale:return",
 )
+_TIMBER_VIEW = ("timber:lot:read",)
+_TIMBER_BOSS = _TIMBER_VIEW + (
+    "timber:lot:receive", "timber:lot:move", "timber:lot:issue", "timber:master:write",
+)
 _FLOOR_VIEW = ("items:item:read", "attendance:record:read_own")
 _PRODUCTION_BOSS = (
     "production:job:create", "production:job:read", "production:job:assign", "production:job:run",
@@ -61,14 +65,14 @@ BUILTIN_ACTIONS: dict[str, tuple[str, ...]] = {
     "manager": (
         ("finance:ledger:read", "iam:role:read", "iam:role:write", "iam:user_role:assign")
         + _PAYMASTER + _ATTENDANCE_BOSS + _SALES_BOSS + _PRODUCTION_BOSS
-        + _LAB_BOSS + _DOCS_BOSS + _PEOPLE_BOSS + ("leave:request:create", "leave:request:approve", "leave:request:read_all")
+        + _LAB_BOSS + _DOCS_BOSS + _PEOPLE_BOSS + _TIMBER_BOSS + ("leave:request:create", "leave:request:approve", "leave:request:read_all")
     ),
     "accountant": ("finance:ledger:read", "finance:balance_sheet:read"),
     "sales": (
         _ATTENDANCE_DESK + _SALES_DESK + _FLOOR_VIEW
         + ("inventory:stock_location:view",) + _DOCS_DESK + _PEOPLE_DESK
     ),
-    "achari": _ACHARI,
+    "achari": _ACHARI + _TIMBER_VIEW,
     "worker": _FLOOR_VIEW + ("lab:part:read",),
     "artisan": _FLOOR_VIEW + _ARTISAN,
 }

@@ -76,6 +76,7 @@ FOR_LABEL = {
     "Letters": "mail",
     "Stock": "box",
     "Materials": "box",
+    "Timber": "box",
     "Purchases": "cart",
     "Places": "pin",
     "3D Lab": "cube",
