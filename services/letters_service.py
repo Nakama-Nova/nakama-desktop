@@ -78,9 +78,7 @@ class LettersService:
 
     def save_pdf(self, letter: dict, folder: Path | None = None) -> Path:
         """Fetch the letter's PDF into a folder (a temporary one by default) and return its path."""
-        pdf = self._api._get_bytes(f"/letters/{letter['id']}/pdf", self._t())
-        if pdf is None:
-            raise RuntimeError("The letter could not be fetched. Try again.")
+        pdf = self._api.get_pdf(f"/letters/{letter['id']}/pdf", self._t(), "letter")
         folder = folder or Path(tempfile.gettempdir()) / "vriksha-letters"
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{letter['number']}.pdf"

@@ -241,8 +241,7 @@ def test_the_owner_edits_the_letterhead(screen, fake, dialogs, monkeypatch):
     d = LetterheadDialog(None, {"name": "Vriksha Studios", "phone": "9876543210"})
     assert d.fields["phone"].text() == "9876543210" and d.fields["gstin"].text() == ""
     d.fields["name"].setText("")
-    d._check()
-    assert d.result() == 0 and dialogs[-1][0] == "warning"
+    assert [m for _w, m in d.problems()] == ["The letterhead needs a name"]  # shown on the field, not in a pop-up
     monkeypatch.setattr(LetterheadDialog, "exec", accept(LetterheadDialog, lambda self: self.fields["address"].setText("12 Temple Road")))
     assert screen.head_btn.isHidden() is False
     screen.head_btn.click()

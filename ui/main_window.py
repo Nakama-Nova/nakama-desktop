@@ -834,12 +834,22 @@ class MainWindow(QMainWindow):
         self._login_window.show()
         self.close()
 
-    @staticmethod
-    def _close_open_dialogs():
-        """A form left open must not stay on screen after the user is signed out."""
+    def _close_open_dialogs(self):
+        """Nothing may stay on screen once the user is signed out or the program is closed: not a form
+        left open, and not a window of its own (a viewer, a preview) that would keep showing the
+        shop's data after the main window has gone."""
         for w in QApplication.topLevelWidgets():
-            if isinstance(w, QDialog) and w.isVisible():
+            if w is self or w is getattr(self, "_login_window", None) or not w.isVisible():
+                continue
+            if isinstance(w, QDialog):
                 w.reject()
+            else:
+                w.close()
+
+    def closeEvent(self, event):
+        """Closing the program closes everything it opened, so nothing keeps running or showing."""
+        self._close_open_dialogs()
+        super().closeEvent(event)
 
     def _flush_outbox(self):
         """Best effort: hand queued bills to the server under this user's own login
@@ -861,6 +871,9 @@ class MainWindow(QMainWindow):
         from services.auth_service import AuthService
 
         AuthService().logout()
+        from services.inventory_service import InventoryService
+
+        InventoryService.clear_cache()  # the next person to sign in must not start from this one's stock list
         self._close_open_dialogs()
         from ui.login_window import LoginWindow
 

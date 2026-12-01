@@ -393,6 +393,21 @@ class APIClient:
             raise self._fail(response, quiet=True)
         return response.content
 
+    def get_pdf(self, path: str, token: str, what: str = "document") -> bytes:
+        """A PDF from the server, or a RuntimeError in plain words: an old server that has no such
+        route says so (instead of a vague "could not be fetched"), any other refusal gives its reason."""
+        try:
+            return self._get_file(path, token)
+        except ForbiddenError:
+            raise
+        except APIError as exc:
+            reason = APIError._plain(exc.detail)
+            if exc.status_code in (404, 405) and reason in ("Not Found", "Method Not Allowed"):
+                raise RuntimeError(
+                    f"This server cannot make a {what} yet. The server needs its latest update first."
+                ) from None
+            raise RuntimeError(f"The {what} could not be made: {reason}") from None
+
     def _get_bytes(self, path: str, token: str) -> bytes | None:
         response = _send(
             "get",

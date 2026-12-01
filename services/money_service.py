@@ -80,9 +80,7 @@ class MoneyService:
         import tempfile
         from pathlib import Path
 
-        pdf = self._api._get_bytes(f"/payroll/payments/{payment_id}/payslip.pdf", self._t())
-        if pdf is None:
-            raise RuntimeError("The payslip could not be fetched. Try again.")
+        pdf = self._api.get_pdf(f"/payroll/payments/{payment_id}/payslip.pdf", self._t(), "payslip")
         folder = Path(tempfile.gettempdir()) / "vriksha-letters"
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"payslip-{payment_id}.pdf"
