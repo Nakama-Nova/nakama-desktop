@@ -43,9 +43,9 @@ def test_lists_active_people_first_and_marks_you(qapp, fake):
 def test_you_cannot_switch_yourself_off(qapp, fake):
     s = StaffScreen()
     s.refresh_data()
-    assert buttons(s, 1) == ["Edit", "Email code", "ID card", "Record"]  # row 1 is you
-    assert buttons(s, 0) == ["Edit", "Email code", "Extra roles", "Switch off", "ID card", "Record"]
-    assert buttons(s, 2)[-3] == "Switch on"
+    assert buttons(s, 1) == ["Edit", "Email code", "ID card", "Attendance QR", "Record"]  # row 1 is you
+    assert buttons(s, 0) == ["Edit", "Email code", "Extra roles", "Switch off", "ID card", "Attendance QR", "Record"]
+    assert buttons(s, 2)[-4] == "Switch on"
 
 
 def test_switch_off_asks_first_then_sends_only_the_flag(qapp, fake, monkeypatch):

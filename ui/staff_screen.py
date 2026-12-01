@@ -30,7 +30,9 @@ from PyQt6.QtWidgets import (
 )
 
 from ui.icons import IconButton
+from ui.card_print_dialog import CardPrintDialog
 from ui.hr_setup import ProfileDialog
+from services.card_service import CardService
 from services.money import inr
 from services.api_client import APIError, ForbiddenError
 from services.iam_service import BUILTIN_ROLES, IamService
@@ -508,7 +510,7 @@ class StaffScreen(QWidget):
         h.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         h.setSectionResizeMode(self.COL_NAME, QHeaderView.ResizeMode.Stretch)
         h.setSectionResizeMode(self.COL_ACTIONS, QHeaderView.ResizeMode.Fixed)
-        self.table.setColumnWidth(self.COL_ACTIONS, 300)
+        self.table.setColumnWidth(self.COL_ACTIONS, 520)
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
@@ -568,7 +570,9 @@ class StaffScreen(QWidget):
             buttons.append(("🔑 Card code", self._card_code))
             buttons.append(("🚫 Cancel card", self._cancel_card))
         if is_me or Session.can("people:user:id_card"):
-            buttons.append(("🪪 ID card", self._id_card))
+            buttons.append(("🪪 ID card", self._id_card))  # the printed card from the server
+        if Session.can("people:user:update"):
+            buttons.append(("🪪 Attendance QR", self._scan_card))  # the QR card that marks attendance
         buttons.append(("👤 Record", self._record))  # last, so the buttons before it keep their places
         for text, slot in buttons:
             b = IconButton(text)
@@ -657,6 +661,21 @@ class StaffScreen(QWidget):
     def _record(self, u: dict):
         ProfileDialog(self, u).exec()
         self.refresh_data()
+
+    @handle_permissions
+    def _scan_card(self, u: dict):
+        name = u.get("full_name") or u["username"]
+        ask = QMessageBox.question(
+            self,
+            "Attendance card",
+            f"Make a new attendance card for {name}?\n\nAny card they have now stops working.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if ask != QMessageBox.StandardButton.Yes:
+            return
+        code = CardService().issue(u["id"])
+        role = next((label for label, key in self._roles if key == u.get("role")), None)
+        CardPrintDialog(self, {"name": name, "role": role or str(u.get("role", "")).title(), "code": code}).exec()
 
     def _extra_roles(self, u: dict):
         try:

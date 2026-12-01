@@ -62,6 +62,7 @@ _PATHS = {
     "shield": '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
     "printer": '<path d="M7 9V4h10v5M7 17H4v-7h16v7h-3M7 14h10v6H7z"/>',
     "undo": '<path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/>',
+    "idcard": '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.5-1.5 1.7-2 3-2s2.5.5 3 2M14 10h4M14 13h3"/>',
 }
 
 # Sidebar label -> icon
@@ -175,7 +176,7 @@ EMOJI = {
     "\U0001f441": "eye", "✕": "x", "✖": "x", "\U0001f6aa": "logout",
     "\U0001f517": "link", "\U0001f4c4": "file", "\U0001f527": "tool", "⛔": "ban",
     "↩": "undo", "\U0001f3e0": "home", "\U0001f310": "globe", "\U0001f4c5": "calendar",
-    "\U0001f3ed": "tool", "\U0001f6e1": "shield", "\U0001f5a8": "printer",
+    "\U0001f3ed": "tool", "\U0001f6e1": "shield", "\U0001f5a8": "printer", "\U0001faaa": "idcard",
 }
 
 _COLOR = re.compile(r"(?<![\w-])color:\s*([^;}]+)")
