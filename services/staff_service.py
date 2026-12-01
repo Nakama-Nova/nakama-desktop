@@ -45,6 +45,18 @@ class StaffService:
         shows the code once; the card in use stops working."""
         return (self._api._post(f"/people/users/{user_id}/card", self._t()) or {}).get("card", "")
 
+    def credentials(self, user_id: str) -> list:
+        """This person's card QR codes and RFID chips, live and cancelled (never the secrets)."""
+        return self._api._get(f"/people/users/{user_id}/credentials", self._t(), quiet=True) or []
+
+    def link_rfid(self, user_id: str, uid: str, label: str | None = None) -> dict:
+        """Link the chip in a card to this person (the number as printed; a chip belongs to one person at a time)."""
+        return self._api._post(f"/people/users/{user_id}/credentials/rfid", self._t(), json={"uid": uid, "label": label or None}, quiet=True)
+
+    def revoke_credential(self, user_id: str, credential_id: str) -> bool:
+        """Cancel one lost card or chip (kept on file as cancelled, so the scan log still points at it)."""
+        return bool(self._api._delete(f"/people/users/{user_id}/credentials/{credential_id}", self._t()))
+
     def revoke_card(self, user_id: str) -> bool:
         """Cancel a lost card without issuing another."""
         return bool(self._api._delete(f"/people/users/{user_id}/card", self._t()))

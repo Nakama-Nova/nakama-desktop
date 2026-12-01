@@ -1,7 +1,7 @@
 """Staff screen: list, add, edit, switch off, passwords, and who sees it."""
 
 import pytest
-from PyQt6.QtWidgets import QMessageBox, QPushButton
+from PyQt6.QtWidgets import QDialog, QLabel, QMessageBox, QPushButton
 
 from services.enums import UserRole
 from services.session import Session
@@ -240,3 +240,100 @@ def test_the_card_qr_is_a_real_image(qapp):
 
     image = qr_image("nkm1.abc")
     assert image.width() == image.height() > 100
+
+
+# ------------------------------------------------------------------ cards and chips (server PR 151)
+CREDS = [
+    {"id": "c1", "kind": "qr", "label": None, "created_at": "2026-12-01T10:00:00Z", "revoked_at": None},
+    {"id": "c2", "kind": "rfid", "label": "Blue card", "created_at": "2026-11-20T10:00:00Z", "revoked_at": "2026-11-25T10:00:00Z"},
+]
+
+
+def _wait(cond, seconds=5.0):
+    import time
+
+    from PyQt6.QtCore import QCoreApplication
+
+    end = time.monotonic() + seconds
+    while not cond() and time.monotonic() < end:
+        QCoreApplication.processEvents()
+        time.sleep(0.005)
+    return cond()
+
+
+def test_the_dialog_lists_cards_and_chips_with_cancelled_ones_marked(qapp, monkeypatch):
+    from ui.staff_screen import CredentialsDialog
+
+    monkeypatch.setattr(StaffService, "credentials", lambda self, uid: CREDS)
+    d = CredentialsDialog(None, ASHA, StaffService(), lambda u: None)
+    assert _wait(lambda: d.table.rowCount() == 2)
+    assert [d.table.item(r, 3).text() for r in range(2)] == ["Working", "Cancelled"]
+    assert d.table.item(1, 0).text() == "RFID chip" and "1 working" in d.note.text()
+
+
+def test_linking_a_chip_sends_the_number_and_a_clash_stays_in_the_form(qapp, monkeypatch):
+    import json
+
+    from services import api_client
+    from services.api_client import APIError
+    from ui.staff_screen import CredentialsDialog, RfidDialog
+
+    monkeypatch.setattr(StaffService, "credentials", lambda self, uid: [])
+    sent = []
+
+    def link(self, uid_, uid, label):
+        sent.append((uid_, uid, label))
+        if uid == "04:A3:1F:9B":
+            return {"id": "c9", "kind": "rfid"}
+        api_client._local.reports.append(APIError(409, json.dumps({"detail": "That chip is already linked to someone else"})))
+        raise APIError(409, json.dumps({"detail": "That chip is already linked to someone else"}))
+
+    monkeypatch.setattr(StaffService, "link_rfid", link)
+    d = CredentialsDialog(None, ASHA, StaffService(), lambda u: None)
+    seen = {}
+
+    def exec_(self):
+        self.uid.setText("04:A3:1F:00")
+        self.accept()
+        assert _wait(lambda: "already linked" in " ".join(l.text() for l in self.findChildren(QLabel)))
+        seen["kept"] = self.uid.text()  # the form is still open with what was typed
+        self.uid.setText("04:A3:1F:9B")
+        self.accept()
+        assert _wait(lambda: self.result() == QDialog.DialogCode.Accepted)
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(RfidDialog, "exec", exec_)
+    d._link()
+    assert seen["kept"] == "04:A3:1F:00" and [s[1] for s in sent] == ["04:A3:1F:00", "04:A3:1F:9B"]
+
+
+def test_cancelling_asks_first_and_only_a_working_one_can_be_cancelled(qapp, monkeypatch):
+    from PyQt6.QtWidgets import QMessageBox
+
+    from ui.staff_screen import CredentialsDialog
+
+    monkeypatch.setattr(StaffService, "credentials", lambda self, uid: CREDS)
+    revoked = []
+    monkeypatch.setattr(StaffService, "revoke_credential", lambda self, uid, cid: revoked.append(cid) or True)
+    monkeypatch.setattr(QMessageBox, "information", staticmethod(lambda *a, **k: None))
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
+    d = CredentialsDialog(None, ASHA, StaffService(), lambda u: None)
+    assert _wait(lambda: d.table.rowCount() == 2)
+    d.table.selectRow(1)
+    d._cancel()
+    assert revoked == []  # already cancelled
+    d.table.selectRow(0)
+    d._cancel()
+    assert revoked == ["c1"]
+
+
+def test_an_older_server_without_the_list_says_so(qapp, monkeypatch):
+    from services.api_client import APIError
+    from ui.staff_screen import CredentialsDialog
+
+    def old(self, uid):
+        raise APIError(404, '{"detail": "Not Found"}')
+
+    monkeypatch.setattr(StaffService, "credentials", old)
+    d = CredentialsDialog(None, ASHA, StaffService(), lambda u: None)
+    assert _wait(lambda: "cannot list" in d.note.text()) and not d.rfid_btn.isEnabled()
