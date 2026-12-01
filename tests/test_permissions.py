@@ -12,8 +12,8 @@ from services.session import Session
 OLD_MENU = {
     "owner": {"Home", "New Bill", "Bill History", "Orders", "Buyers", "Letters", "Stock", "Materials", "Purchases",
               "Places", "3D Lab", "Restoration", "Designs", "Machines and tools", "Attendance", "Leave", "Wages", "Staff",
-              "Expenses", "Profit", "Budgets", "Accounts", "Reports"},
-    "sales": {"Home", "New Bill", "Bill History", "Orders", "Buyers", "Letters", "Stock", "Places", "Attendance"},
+              "Expenses", "Profit", "Budgets", "Accounts", "Reports", "Till"},
+    "sales": {"Home", "New Bill", "Till", "Bill History", "Orders", "Buyers", "Letters", "Stock", "Places", "Attendance"},
     "achari": {"Home", "Stock", "Attendance", "Wages", "3D Lab", "Machines and tools"},
     "artisan": {"Home", "Stock", "Attendance", "Wages", "3D Lab", "Restoration", "Designs"},
     "accountant": {"Accounts"},

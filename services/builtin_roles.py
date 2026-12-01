@@ -15,12 +15,14 @@ _PAYMASTER = (
 _ATTENDANCE_DESK = ("attendance:record:write", "attendance:record:read_all")
 _ATTENDANCE_BOSS = _ATTENDANCE_DESK + ("attendance:record:edit", "attendance:presence:mark")
 _SALES_DESK = (
+    "pos:till:open",
     "sales:sale:create", "sales:sale:read", "sales:order:create", "sales:order:read",
     "sales:order:payment_add", "sales:order:invoice", "sales:invoice:read",
     "sales:customer:read", "sales:customer:write", "purchases:purchase:read",
     "sales:payment:add", "sales:credit_note:read",
 )
 _SALES_BOSS = _SALES_DESK + (
+    "pos:till:cash_move", "pos:till:manage",
     "sales:sale:edit", "sales:order:update", "sales:order:delete", "sales:customer:delete",
     "purchases:purchase:create", "purchases:purchase:confirm",
     "sales:payment:void", "sales:sale:return",
