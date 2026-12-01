@@ -23,6 +23,7 @@ from datetime import datetime
 from ui.icons import IconButton
 from ui.attendance_sheet import MonthSheetDialog
 from ui.card_scan_dialog import CardScanDialog
+from ui.readers_dialog import ReadersDialog
 from ui.hr_setup import HolidaysDialog, ShiftsDialog
 from ui.theme import Theme, Colors, Fonts
 from services.workforce_service import AttendanceService
@@ -80,6 +81,11 @@ class AttendanceScreen(QWidget):
                 self.btn_scan.setToolTip("Mark people present by scanning the QR on their ID card")
                 self.btn_scan.clicked.connect(self._open_scan)
                 action_layout.addWidget(self.btn_scan)
+            if Session.can("access:reader:manage"):
+                self.btn_readers = IconButton("📟 Card readers")
+                self.btn_readers.setToolTip("Scanners at a place: add one, switch a lost one off, see what they scanned")
+                self.btn_readers.clicked.connect(lambda _c=False: ReadersDialog(self).exec())
+                action_layout.addWidget(self.btn_readers)
             self.btn_sheet = IconButton("📅 Month sheet")
             self.btn_sheet.setToolTip("Everyone's month on one grid, with a CSV for the accountant")
             self.btn_sheet.clicked.connect(self._open_sheet)
