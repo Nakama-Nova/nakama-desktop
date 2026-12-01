@@ -39,6 +39,7 @@ from services.iam_service import BUILTIN_ROLES, IamService
 from services.places_service import PlacesService
 from services.session import Session
 from services.staff_service import StaffService
+from ui.components.glass import AsyncWorker
 from ui.errors import handle_permissions
 from ui.forms import run_form, toast
 from ui.item_scan import open_file
@@ -205,6 +206,148 @@ class CardCodeDialog(QDialog):
         path, _ = QFileDialog.getSaveFileName(self, "Save the card QR", "attendance-card.png", "PNG image (*.png)")
         if path and not self.image.save(path):
             QMessageBox.warning(self, "Save the card QR", "The image could not be saved there.")
+
+
+class RfidDialog(QDialog):
+    """Link the chip inside a card: tap it on a reader that types, or type the number printed on it."""
+
+    def __init__(self, parent, name: str):
+        super().__init__(parent)
+        self.setWindowTitle(f"Link a chip: {name}")
+        self.setMinimumWidth(400)
+        self.setStyleSheet(f"background-color: {Colors.BG};")
+        form = QFormLayout(self)
+        form.setContentsMargins(24, 20, 24, 20)
+        self.uid = QLineEdit()
+        self.uid.setPlaceholderText("04:A3:1F:9B  (any format)")
+        self.label = QLineEdit()
+        self.label.setPlaceholderText("optional, for example Blue card")
+        for w in (self.uid, self.label):
+            w.setStyleSheet(Theme.input_style())
+        form.addRow(QLabel("Chip number *", styleSheet=Theme.label()), self.uid)
+        form.addRow(QLabel("Label", styleSheet=Theme.label()), self.label)
+        note = QLabel("A chip belongs to one person at a time. A cancelled chip can be given to someone else.")
+        note.setWordWrap(True)
+        note.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
+        form.addRow(note)
+        row = QHBoxLayout()
+        row.addStretch()
+        cancel = IconButton("Cancel")
+        cancel.setStyleSheet(Theme.btn_secondary())
+        cancel.clicked.connect(self.reject)
+        save = IconButton("Link chip")
+        save.setStyleSheet(Theme.btn_primary())
+        save.clicked.connect(self.accept)
+        row.addWidget(cancel)
+        row.addWidget(save)
+        form.addRow(row)
+
+    def get_data(self) -> dict:
+        return {"uid": self.uid.text().strip(), "label": self.label.text().strip() or None}
+
+
+class CredentialsDialog(QDialog):
+    """One person's cards: the QR on the ID card and any RFID chips, live and cancelled."""
+
+    KINDS = {"qr": "QR code", "rfid": "RFID chip"}
+
+    def __init__(self, parent, user: dict, svc, issue_qr):
+        super().__init__(parent)
+        self._user, self._svc, self._issue_qr = user, svc, issue_qr
+        self._rows: list[dict] = []
+        self.name = user.get("full_name") or user["username"]
+        self.setWindowTitle(f"Cards and chips: {self.name}")
+        self.setMinimumSize(560, 360)
+        self.setStyleSheet(f"background-color: {Colors.BG};")
+        box = QVBoxLayout(self)
+        box.setContentsMargins(24, 20, 24, 20)
+        self.note = QLabel("Loading…")
+        self.note.setWordWrap(True)
+        self.note.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
+        box.addWidget(self.note)
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(["Kind", "Label", "Added", "Status"])
+        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.table.verticalHeader().setVisible(False)
+        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        Theme.style_table(self.table)
+        box.addWidget(self.table, 1)
+        row = QHBoxLayout()
+        self.qr_btn = IconButton("🔑  New QR code")
+        self.qr_btn.setStyleSheet(Theme.btn_secondary())
+        self.qr_btn.clicked.connect(self._new_qr)
+        self.rfid_btn = IconButton("➕  Link a chip")
+        self.rfid_btn.setStyleSheet(Theme.btn_secondary())
+        self.rfid_btn.clicked.connect(self._link)
+        self.cancel_btn = IconButton("🚫  Cancel selected")
+        self.cancel_btn.setStyleSheet(Theme.btn_secondary())
+        self.cancel_btn.clicked.connect(self._cancel)
+        done = IconButton("Done")
+        done.setStyleSheet(Theme.btn_primary())
+        done.clicked.connect(self.accept)
+        for b in (self.qr_btn, self.rfid_btn, self.cancel_btn):
+            row.addWidget(b)
+        row.addStretch()
+        row.addWidget(done)
+        box.addLayout(row)
+        self.reload()
+
+    def reload(self):
+        worker = AsyncWorker(lambda: self._svc.credentials(self._user["id"]), self)
+        worker.success.connect(self._show)
+        worker.error.connect(self._failed)
+        self._worker = worker
+        worker.start()
+
+    def _failed(self, _exc):
+        self.note.setText("This server cannot list cards and chips yet. New QR codes still work.")
+        self.rfid_btn.setEnabled(False)
+        self.cancel_btn.setEnabled(False)
+
+    def _show(self, rows: list):
+        self._rows = rows
+        live = sum(1 for r in rows if not r.get("revoked_at"))
+        self.note.setText(f"{self.name} has {live} working card or chip{'s' if live != 1 else ''}. A cancelled one stops working at once and stays on file.")
+        self.table.setRowCount(len(rows))
+        for i, r in enumerate(rows):
+            cells = [
+                self.KINDS.get(r.get("kind"), r.get("kind") or ""),
+                r.get("label") or "",
+                str(r.get("created_at") or "")[:10],
+                "Cancelled" if r.get("revoked_at") else "Working",
+            ]
+            for c, text in enumerate(cells):
+                item = QTableWidgetItem(text)
+                if r.get("revoked_at"):
+                    item.setForeground(Qt.GlobalColor.gray)
+                self.table.setItem(i, c, item)
+
+    def _new_qr(self):
+        self._issue_qr(self._user)
+        self.reload()
+
+    @handle_permissions
+    def _link(self, _checked=False):
+        d = RfidDialog(self, self.name)
+        made = run_form(d, lambda data: self._svc.link_rfid(self._user["id"], data["uid"], data["label"]), [(d.uid, "The chip number")], "Could not link the chip")
+        if made:
+            toast(self, "Chip linked")
+            self.reload()
+
+    @handle_permissions
+    def _cancel(self, _checked=False):
+        row = self.table.currentRow()
+        if not 0 <= row < len(self._rows) or self._rows[row].get("revoked_at"):
+            QMessageBox.information(self, "Cancel", "Select a working card or chip first.")
+            return
+        ask = QMessageBox.question(
+            self, "Cancel", f"Cancel this {self.table.item(row, 0).text()} for {self.name}?\n\nIt stops working at once.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if ask == QMessageBox.StandardButton.Yes and self._svc.revoke_credential(self._user["id"], self._rows[row]["id"]):
+            toast(self, "Cancelled")
+            self.reload()
 
 
 class StaffDialog(QDialog):
@@ -567,8 +710,7 @@ class StaffScreen(QWidget):
         if not is_me:  # you cannot switch yourself off
             buttons.append(("Switch on" if not u.get("is_active") else "Switch off", self._toggle))
         if not is_me and getattr(self, "_home_places", False) and Session.can("people:user:update"):
-            buttons.append(("🔑 Card code", self._card_code))
-            buttons.append(("🚫 Cancel card", self._cancel_card))
+            buttons.append(("🔑 Cards and chips", self._cards_and_chips))
         if is_me or Session.can("people:user:id_card"):
             buttons.append(("🪪 ID card", self._id_card))  # the printed card from the server
         if Session.can("people:user:update"):
@@ -641,15 +783,8 @@ class StaffScreen(QWidget):
             CardCodeDialog(self, name, code).exec()
 
     @handle_permissions
-    def _cancel_card(self, u: dict):
-        name = u.get("full_name") or u["username"]
-        ask = QMessageBox.question(
-            self, "Cancel card",
-            f"Cancel {name}'s attendance card?\n\nIt stops working at once. You can make a new one later.",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-        )
-        if ask == QMessageBox.StandardButton.Yes and self._svc.revoke_card(u["id"]):
-            toast(self, "Card cancelled")
+    def _cards_and_chips(self, u: dict):
+        CredentialsDialog(self, u, self._svc, self._card_code).exec()
 
     @handle_permissions
     def _id_card(self, u: dict):
