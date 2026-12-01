@@ -27,9 +27,9 @@ def _font(px: float, bold=False) -> QFont:
     return f
 
 
-def paint_qr(p: QPainter, sku: str, box: QRectF, logo: QImage | None) -> None:
+def paint_qr(p: QPainter, sku: str, box: QRectF, logo: QImage | None, payload: str | None = None) -> None:
     """The QR for `sku` filling `box` (a square), with a white quiet zone and the logo on a plate."""
-    matrix = qr_service.qr_matrix(sku)
+    matrix = qr_service.qr_matrix(sku, payload)
     n = len(matrix)
     mod = max(1, int(min(box.width(), box.height()) // (n + 8)))  # whole device pixels: crisp edges
     side = mod * (n + 8)
@@ -138,7 +138,7 @@ def _setup_page(device, fmt: LabelFormat) -> None:
     device.setPageMargins(QMarginsF(0, 0, 0, 0))
 
 
-def render(device, fmt: LabelFormat, items: list[dict], start: int = 0) -> None:
+def render(device, fmt: LabelFormat, items: list[dict], start: int = 0, paint=None) -> None:
     """Paint one label per entry of `items` (repeat an item for several copies) onto a
     QPdfWriter or QPrinter. `start` skips that many places on the first sheet."""
     _setup_page(device, fmt)
@@ -151,16 +151,16 @@ def render(device, fmt: LabelFormat, items: list[dict], start: int = 0) -> None:
             if i and slot == 0:
                 device.newPage()
             x, y = fmt.origin(slot)
-            paint_label(p, k, x, y, fmt, item, logo, brand)
+            (paint or paint_label)(p, k, x, y, fmt, item, logo, brand)
     finally:
         p.end()
 
 
-def save_pdf(path: str, fmt: LabelFormat, items: list[dict], start: int = 0) -> None:
+def save_pdf(path: str, fmt: LabelFormat, items: list[dict], start: int = 0, paint=None) -> None:
     writer = QPdfWriter(path)
     writer.setResolution(600)
     writer.setTitle("Vriksha Studios labels")
-    render(writer, fmt, items, start)
+    render(writer, fmt, items, start, paint)
 
 
 def label_image(fmt: LabelFormat, item: dict, dpi: int = 300) -> QImage:

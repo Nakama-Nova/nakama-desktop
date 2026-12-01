@@ -31,9 +31,11 @@ def sku_from_payload(text: str) -> str:
     return text[3:] if text.startswith("VS:") else text
 
 
-def qr_matrix(sku: str) -> list[list[int]]:
-    """Rows of 0/1 (1 = dark), no quiet zone."""
-    return [list(row) for row in segno.make(qr_payload(sku), error="h", boost_error=False).matrix]
+def qr_matrix(sku: str, payload: str | None = None) -> list[list[int]]:
+    """Rows of 0/1 (1 = dark), no quiet zone. `payload` puts that exact text in the QR
+    (a staff ID card); otherwise it is the product's."""
+    text = payload if payload is not None else qr_payload(sku)
+    return [list(row) for row in segno.make(text, error="h", boost_error=False).matrix]
 
 
 def barcode_bars(sku: str) -> str:
