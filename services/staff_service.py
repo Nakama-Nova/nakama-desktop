@@ -42,6 +42,15 @@ class StaffService:
         path.write_bytes(pdf)
         return path
 
+    def issue_card(self, user_id: str) -> str:
+        """A fresh code for this person's attendance-scan card QR. The server keeps only its hash and
+        shows the code once; the card in use stops working."""
+        return (self._api._post(f"/people/users/{user_id}/card", self._t()) or {}).get("card", "")
+
+    def revoke_card(self, user_id: str) -> bool:
+        """Cancel a lost card without issuing another."""
+        return bool(self._api._delete(f"/people/users/{user_id}/card", self._t()))
+
     def create(self, data: dict) -> dict:
         return self._api._post("/auth/register", self._t(), json=data)
 
