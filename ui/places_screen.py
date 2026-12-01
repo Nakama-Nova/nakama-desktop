@@ -29,6 +29,7 @@ from PyQt6.QtWidgets import (
 )
 
 from ui.icons import IconButton
+from ui.place_boundary_dialog import PlaceBoundaryDialog
 from services.places_service import NOT_PLACED, PlacesService, place_name, thing_key
 from services.session import Session
 from ui.components.interactive import ChipBar, action_buttons
@@ -357,9 +358,9 @@ class PlacesScreen(QWidget):
         self.tabs.addTab(self.moves_table, "Recent moves")
 
         # -- the places themselves
-        self.places_table = _table(["Code", "Name", "Kind", "Till", "Radius", "Status", ""])
+        self.places_table = _table(["Code", "Name", "Kind", "Till", "Area", "Status", ""])
         self.places_table.horizontalHeader().setSectionResizeMode(6, QHeaderView.ResizeMode.Fixed)
-        self.places_table.setColumnWidth(6, 100 if self._is_owner else 0)
+        self.places_table.setColumnWidth(6, 230 if self._is_owner else 0)
         self.places_table.setColumnHidden(6, not self._is_owner)
         self.tabs.addTab(self.places_table, "Places")
 
@@ -446,13 +447,13 @@ class PlacesScreen(QWidget):
                 p["name"],
                 "Shop" if p.get("kind") == "shop" else "Plant unit",
                 "Yes" if p.get("has_till") else "",
-                f"{float(p['radius_m']):g} m",
+                "Outline on map" if p.get("boundary") else f"{float(p['radius_m']):g} m circle",
                 "In use" if p.get("is_active", True) else "Switched off",
             ]
             for c, text in enumerate(cells):
                 self.places_table.setItem(i, c, QTableWidgetItem(text))
             if self._is_owner:
-                self.places_table.setCellWidget(i, 6, action_buttons([("✏️ Edit", lambda pp=p: self._edit_place(pp), "Change this place")]))
+                self.places_table.setCellWidget(i, 6, action_buttons([("✏️ Edit", lambda pp=p: self._edit_place(pp), "Change this place"), ("🌍 Outline", lambda pp=p: self._draw_outline(pp), "Draw this place's outline on the map")]))
             self.places_table.setRowHeight(i, 48)
 
     # ------------------------------------------------------------------ actions
@@ -476,6 +477,16 @@ class PlacesScreen(QWidget):
         d = PlaceDialog(self)
         if d.exec() == QDialog.DialogCode.Accepted:
             self._svc.save_place(d.get_data())
+            self.refresh_data()
+
+    @handle_permissions
+    def _draw_outline(self, place: dict):
+        others = [o for o in self._places if o["id"] != place["id"] and o.get("is_active", True)]
+        d = PlaceBoundaryDialog(self, place, others, self._svc)
+        if d.exec() == QDialog.DialogCode.Accepted:
+            fields = ("name", "code", "latitude", "longitude", "radius_m", "is_active", "kind", "has_till")
+            keep = {k: place[k] for k in fields if k in place}
+            self._svc.save_place({**keep, "boundary": d.boundary()}, place["id"])
             self.refresh_data()
 
     @handle_permissions

@@ -28,6 +28,12 @@ class PlacesService:
             return self._api._put(f"/plant-units/{place_id}", self._t(), json=data)
         return self._api._post("/plant-units/", self._t(), json=data)
 
+    def locate(self, latitude: float, longitude: float) -> dict:
+        """Which place a point counts as: plant_unit_id and name (null = off site)."""
+        return self._api._get(
+            "/plant-units/locate", self._t(), params={"latitude": latitude, "longitude": longitude}
+        )
+
     # ----- stock at each place
     def levels(self) -> list:
         """Stock at places, then the stock with no place yet, as one list.
