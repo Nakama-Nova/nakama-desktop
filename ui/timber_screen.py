@@ -1,0 +1,555 @@
+"""
+ui/timber_screen.py
+
+The timber yard: every lot of logs and sawn timber with its size, cubic feet, bay, seasoning and
+papers. Book a lot in (the volume shows as you type), move it, issue pieces to a job, write off
+waste, set the pieces after a stock count, and read the lot's ledger. A depot manager sees only
+their own yard (the server filters, and the buttons follow what each yard allows).
+"""
+
+from decimal import Decimal
+
+from PyQt6.QtCore import QDate, Qt
+from PyQt6.QtGui import QColor
+from PyQt6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDateEdit,
+    QDialog,
+    QDoubleSpinBox,
+    QFormLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QInputDialog,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QSpinBox,
+    QTableWidget,
+    QTableWidgetItem,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from services import timber_service as ts
+from services.places_service import PlacesService
+from services.session import Session
+from services.timber_service import TimberService
+from ui.components.interactive import action_buttons
+from ui.forms import toast
+from ui.icons import IconButton
+from ui.theme import Colors, Fonts, Theme
+from ui.till_screen import reason
+from ui.workers import load_async, run_async
+
+COLS = ["Lot", "Species", "Grade", "Size", "Pieces", "Volume", "Yard", "Seasoning", "Papers", "Status", ""]
+C_LOT, C_ACTIONS = 0, 10
+
+
+def _spin(maximum=10000, decimals=2, suffix="") -> QDoubleSpinBox:
+    box = QDoubleSpinBox()
+    box.setRange(0, maximum)
+    box.setDecimals(decimals)
+    box.setSuffix(suffix)
+    box.setStyleSheet(Theme.input_style())
+    return box
+
+
+def _line(placeholder="") -> QLineEdit:
+    e = QLineEdit()
+    e.setPlaceholderText(placeholder)
+    e.setStyleSheet(Theme.input_style())
+    return e
+
+
+def _combo(items=()) -> QComboBox:
+    c = QComboBox()
+    for label, value in items:
+        c.addItem(label, value)
+    c.setStyleSheet(Theme.input_style())
+    return c
+
+
+def _buttons(dialog, ok_text="Save") -> tuple:
+    row = QHBoxLayout()
+    row.addStretch()
+    cancel, ok = IconButton("Cancel"), IconButton(ok_text)
+    cancel.setStyleSheet(Theme.btn_secondary())
+    ok.setStyleSheet(Theme.btn_primary())
+    cancel.clicked.connect(dialog.reject)
+    row.addWidget(cancel)
+    row.addWidget(ok)
+    return row, ok
+
+
+def _table(headers: list[str]) -> QTableWidget:
+    t = QTableWidget(0, len(headers))
+    t.setHorizontalHeaderLabels(headers)
+    t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+    t.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+    t.verticalHeader().setVisible(False)
+    Theme.style_table(t)
+    return t
+
+
+# ---------------------------------------------------------------------------- dialogs
+class ReceiveDialog(QDialog):
+    """Book a lot into a yard. The cubic feet are worked out live from the measurements."""
+
+    def __init__(self, parent, species: list, grades: list, places: list):
+        super().__init__(parent)
+        self.setWindowTitle("Receive a lot")
+        self.setMinimumWidth(460)
+        self.setStyleSheet(f"background-color: {Colors.BG};")
+        form = QFormLayout(self)
+        form.setContentsMargins(24, 20, 24, 20)
+        form.setSpacing(10)
+        self.species = _combo((s["name"], s["id"]) for s in species if s.get("is_active", True))
+        self.grade = _combo([("(no grade)", None)] + [(g["name"], g["id"]) for g in grades if g.get("is_active", True)])
+        self.form_kind = _combo([("Sawn pieces (planks, scantlings)", "sawn"), ("Logs", "log")])
+        self.length = _spin(100, 2, " ft")
+        self.width = _spin(1000, 2, " in")
+        self.thick = _spin(1000, 2, " in")
+        self.girth = _spin(1000, 2, " in")
+        self.pieces = QSpinBox()
+        self.pieces.setRange(1, 100000)
+        self.pieces.setStyleSheet(Theme.input_style())
+        self.volume = QLabel()
+        self.volume.setStyleSheet("font-weight: 600;")
+        self.yard = _combo((p["name"], p["id"]) for p in places)
+        self.bay = _line("Stack or rack, e.g. Stack 3")
+        self.season = _combo(ts.SEASONING)
+        self.permit = _line("Transit permit or supplier invoice number")
+        self.has_expiry = QCheckBox("Papers expire on")
+        self.expiry = QDateEdit(QDate.currentDate().addMonths(1))
+        self.expiry.setCalendarPopup(True)
+        self.expiry.setEnabled(False)
+        self.has_expiry.toggled.connect(self.expiry.setEnabled)
+        self.cost = _spin(99_999_999, 2)
+        self.cost.setPrefix("₹ ")
+        self.notes = _line()
+        for label, w in [
+            ("Species *", self.species), ("Grade", self.grade), ("Kind", self.form_kind),
+            ("Length", self.length), ("Width", self.width), ("Thickness", self.thick), ("Girth", self.girth),
+            ("Pieces *", self.pieces), ("Volume", self.volume), ("Yard *", self.yard), ("Bay", self.bay),
+            ("Seasoning", self.season), ("Permit no.", self.permit), ("", self.has_expiry), ("", self.expiry),
+            ("What the lot cost", self.cost), ("Notes", self.notes),
+        ]:
+            form.addRow(QLabel(label, styleSheet=Theme.label()), w)
+        self._rows = {"width": self.width, "thick": self.thick, "girth": self.girth}
+        row, self.ok = _buttons(self, "Receive")
+        self.ok.clicked.connect(self._check)
+        form.addRow(row)
+        for w in (self.length, self.width, self.thick, self.girth, self.pieces):
+            w.valueChanged.connect(self._volume)
+        self.form_kind.currentIndexChanged.connect(self._kind)
+        self._kind()
+
+    def _kind(self, *_):
+        sawn = self.form_kind.currentData() == "sawn"
+        for box, show in ((self.width, sawn), (self.thick, sawn), (self.girth, not sawn)):
+            box.setEnabled(show)
+        self._volume()
+
+    @staticmethod
+    def _q(box) -> Decimal:
+        return Decimal(str(round(box.value(), 2))).quantize(Decimal("0.01"))
+
+    def measures(self) -> dict:
+        sawn = self.form_kind.currentData() == "sawn"
+        out = {"form": self.form_kind.currentData(), "length_ft": self._q(self.length)}
+        if sawn:
+            out["width_in"] = self._q(self.width)
+            out["thickness_in"] = self._q(self.thick)
+        else:
+            out["girth_in"] = self._q(self.girth)
+        return out
+
+    def cft(self) -> Decimal:
+        return ts.lot_cft(self.pieces.value(), **self.measures())
+
+    def _volume(self, *_):
+        cft = self.cft()
+        self.volume.setText(f"{cft:.3f} cft  ({ts.to_m3(cft):.3f} m³)" if cft > 0 else "fill in the measurements")
+
+    def _check(self, _checked=False):
+        if self.species.currentData() is None or self.yard.currentData() is None:
+            QMessageBox.warning(self, "Receive", "Pick the species and the yard. Add species with “Species and grades”.")
+        elif self.cft() <= 0:
+            QMessageBox.warning(self, "Receive", "Fill in the measurements so the volume can be worked out.")
+        else:
+            self.accept()
+
+    def get_data(self) -> dict:
+        data = {
+            **{k: str(v) for k, v in self.measures().items()},
+            "species_id": self.species.currentData(), "pieces": self.pieces.value(),
+            "place_id": self.yard.currentData(), "seasoning": self.season.currentData(),
+        }
+        if self.grade.currentData():
+            data["grade_id"] = self.grade.currentData()
+        for key, box in (("bay", self.bay), ("permit_no", self.permit), ("notes", self.notes)):
+            if box.text().strip():
+                data[key] = box.text().strip()
+        if self.has_expiry.isChecked():
+            data["permit_expiry"] = self.expiry.date().toString("yyyy-MM-dd")
+        if self.cost.value() > 0:
+            data["cost_total"] = str(self._q(self.cost))
+        return data
+
+
+class PiecesDialog(QDialog):
+    """Issue, write off or count: a number of pieces and the reason."""
+
+    def __init__(self, parent, title: str, lot: dict, count: bool = False):
+        super().__init__(parent)
+        self.setWindowTitle(f"{title}: {lot['lot_code']}")
+        self.setMinimumWidth(380)
+        self.setStyleSheet(f"background-color: {Colors.BG};")
+        form = QFormLayout(self)
+        form.setContentsMargins(24, 20, 24, 20)
+        form.addRow(QLabel(f"{lot['pieces']} piece(s) in the book, {lot['cft']} cft"))
+        self.pieces = QSpinBox()
+        self.pieces.setStyleSheet(Theme.input_style())
+        if count:
+            self.pieces.setRange(0, 100000)
+            self.pieces.setValue(int(lot["pieces"]))
+            form.addRow("Pieces counted", self.pieces)
+        else:
+            self.pieces.setRange(1, max(1, int(lot["pieces"])))
+            form.addRow("Pieces", self.pieces)
+        self.note = _line("Which job, or why (at least 3 letters)")
+        form.addRow("Note", self.note)
+        row, ok = _buttons(self, title)
+        ok.clicked.connect(self._check)
+        form.addRow(row)
+
+    def _check(self, _checked=False):
+        if len(self.note.text().strip()) < 3:
+            QMessageBox.warning(self, "Note", "Say which job it is for, or why.")
+            return
+        self.accept()
+
+    def get_data(self) -> tuple:
+        return self.pieces.value(), self.note.text().strip()
+
+
+class MoveDialog(QDialog):
+    def __init__(self, parent, lot: dict, places: list):
+        super().__init__(parent)
+        self.setWindowTitle(f"Move {lot['lot_code']}")
+        self.setMinimumWidth(360)
+        self.setStyleSheet(f"background-color: {Colors.BG};")
+        form = QFormLayout(self)
+        form.setContentsMargins(24, 20, 24, 20)
+        self.yard = _combo((p["name"], p["id"]) for p in places)
+        self.yard.setCurrentIndex(max(0, self.yard.findData(lot["place_id"])))
+        self.bay = _line("Stack or rack")
+        self.bay.setText(lot.get("bay") or "")
+        form.addRow("Yard", self.yard)
+        form.addRow("Bay", self.bay)
+        row, ok = _buttons(self, "Move")
+        ok.clicked.connect(self.accept)
+        form.addRow(row)
+
+    def get_data(self) -> tuple:
+        return self.yard.currentData(), self.bay.text().strip() or None
+
+
+class LedgerDialog(QDialog):
+    """Everything that ever happened to a lot."""
+
+    def __init__(self, parent, lot: dict, place_names: dict):
+        super().__init__(parent)
+        self.setWindowTitle(f"{lot['lot_code']}: ledger")
+        self.setMinimumSize(640, 380)
+        self.setStyleSheet(f"background-color: {Colors.BG};")
+        root = QVBoxLayout(self)
+        root.setContentsMargins(20, 16, 20, 16)
+        root.addWidget(QLabel(f"{ts.size_text(lot)}, received {lot['received_pieces']} piece(s), {lot['received_cft']} cft. "
+                              f"Now {lot['pieces']} piece(s), {lot['cft']} cft."))
+        self.table = _table(["When", "What", "Pieces", "cft", "Note"])
+        rows = lot.get("movements") or []
+        self.table.setRowCount(len(rows))
+        for r, m in enumerate(rows):
+            what = m["kind"].replace("_", " ").title()
+            if m["kind"] == "move" and m.get("to_place_id"):
+                what += f" to {place_names.get(m['to_place_id'], '')}"
+            for c, text in enumerate((str(m["created_at"])[:16].replace("T", " "), what, f"{m['pieces_delta']:+d}", f"{Decimal(str(m['cft_delta'])):+.3f}", m.get("note") or "")):
+                self.table.setItem(r, c, QTableWidgetItem(text))
+        root.addWidget(self.table)
+        close = IconButton("Close")
+        close.setStyleSheet(Theme.btn_secondary())
+        close.clicked.connect(self.accept)
+        root.addWidget(close, 0, Qt.AlignmentFlag.AlignRight)
+
+
+class MastersDialog(QDialog):
+    """Species and grades: add new ones. Existing ones keep their names (lots point at them)."""
+
+    def __init__(self, parent, svc: TimberService, species: list, grades: list):
+        super().__init__(parent)
+        self._svc = svc
+        self.changed = False
+        self.setWindowTitle("Species and grades")
+        self.setMinimumSize(420, 420)
+        self.setStyleSheet(f"background-color: {Colors.BG};")
+        root = QVBoxLayout(self)
+        tabs = QTabWidget()
+        Theme.style_tabs(tabs)
+        self.species_t, self.species_name, self.species_local = self._tab(tabs, "Species", ["Name", "Local name"], "Name", "Local name (optional)")
+        self.grades_t, self.grade_name, _unused = self._tab(tabs, "Grades", ["Name"], "Grade, e.g. Premium, A, B", None)
+        root.addWidget(tabs)
+        close = IconButton("Close")
+        close.setStyleSheet(Theme.btn_secondary())
+        close.clicked.connect(self.accept)
+        root.addWidget(close, 0, Qt.AlignmentFlag.AlignRight)
+        self._fill(species, grades)
+
+    def _tab(self, tabs, title, headers, first, second):
+        page = QWidget()
+        v = QVBoxLayout(page)
+        table = _table(headers)
+        v.addWidget(table)
+        row = QHBoxLayout()
+        a = _line(first)
+        row.addWidget(a, 1)
+        b = None
+        if second:
+            b = _line(second)
+            row.addWidget(b, 1)
+        add = IconButton("Add")
+        add.setStyleSheet(Theme.btn_primary())
+        add.clicked.connect(lambda _c=False, t=title: self._add(t))
+        row.addWidget(add)
+        v.addLayout(row)
+        tabs.addTab(page, title)
+        return table, a, b
+
+    def _fill(self, species, grades):
+        self.species_t.setRowCount(len(species))
+        for r, s in enumerate(species):
+            self.species_t.setItem(r, 0, QTableWidgetItem(s["name"]))
+            self.species_t.setItem(r, 1, QTableWidgetItem(s.get("local_name") or ""))
+        self.grades_t.setRowCount(len(grades))
+        for r, g in enumerate(grades):
+            self.grades_t.setItem(r, 0, QTableWidgetItem(g["name"]))
+
+    def _add(self, title: str):
+        species = title == "Species"
+        name = (self.species_name if species else self.grade_name).text().strip()
+        if not name:
+            return
+        data = {"name": name, **({"local_name": self.species_local.text().strip() or None} if species else {"sort_order": self.grades_t.rowCount() + 1})}
+        call = self._svc.save_species if species else self._svc.save_grade
+
+        def done(_row):
+            self.changed = True
+            (self.species_name if species else self.grade_name).clear()
+            run_async(lambda: (self._svc.species(), self._svc.grades()), lambda sg: self._fill(*sg), None)
+
+        run_async(lambda: call(data), done, lambda e: QMessageBox.warning(self, "Species and grades", reason(e)))
+
+
+# ---------------------------------------------------------------------------- the screen
+class TimberScreen(QWidget):
+    def __init__(self, svc: TimberService | None = None):
+        super().__init__()
+        self._svc = svc or TimberService()
+        self._places: list[dict] = []
+        self._species: list[dict] = []
+        self._grades: list[dict] = []
+        self._lots: list[dict] = []
+        self._busy = False
+        self.setStyleSheet(Theme.content_bg())
+        self._build_ui()
+
+    def _build_ui(self):
+        root = QVBoxLayout(self)
+        root.setContentsMargins(32, 28, 32, 28)
+        root.setSpacing(12)
+        head = QHBoxLayout()
+        title = QLabel("Timber yard")
+        title.setStyleSheet(Theme.heading(Fonts.HEADING_LG))
+        head.addWidget(title)
+        head.addStretch()
+        self.masters_btn = IconButton("🌳  Species and grades")
+        self.receive_btn = IconButton("➕  Receive a lot")
+        refresh = IconButton("🔄  Refresh")
+        for b in (refresh, self.masters_btn):
+            b.setStyleSheet(Theme.btn_secondary())
+        self.receive_btn.setStyleSheet(Theme.btn_primary())
+        refresh.clicked.connect(self.refresh_async)
+        self.masters_btn.clicked.connect(self._masters)
+        self.receive_btn.clicked.connect(self._receive)
+        self.masters_btn.setVisible(Session.can(ts.MASTER))
+        self.receive_btn.setVisible(Session.can(ts.RECEIVE))
+        for b in (refresh, self.masters_btn, self.receive_btn):
+            head.addWidget(b)
+        root.addLayout(head)
+
+        self.summary = QLabel()
+        self.summary.setWordWrap(True)
+        self.summary.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
+        root.addWidget(self.summary)
+
+        filt = QHBoxLayout()
+        self.f_yard = _combo([("All yards", None)])
+        self.f_species = _combo([("All species", None)])
+        self.f_season = _combo([("Any seasoning", None)] + ts.SEASONING)
+        self.f_status = _combo([("In stock", "in_stock"), ("Everything", "all"), ("Used up", "used_up"), ("Written off", "written_off")])
+        self.f_code = _line("Lot code")
+        for w in (self.f_yard, self.f_species, self.f_season, self.f_status):
+            w.currentIndexChanged.connect(self._filter_changed)
+            filt.addWidget(w)
+        self.f_code.returnPressed.connect(self._filter_changed)
+        filt.addWidget(self.f_code, 1)
+        root.addLayout(filt)
+
+        self.table = _table(COLS)
+        self.table.setColumnWidth(C_ACTIONS, 330)
+        self.table.horizontalHeader().setSectionResizeMode(C_ACTIONS, QHeaderView.ResizeMode.Fixed)
+        self.table.cellDoubleClicked.connect(lambda r, _c: self._ledger(self._lots[r]) if 0 <= r < len(self._lots) else None)
+        root.addWidget(self.table, 1)
+
+    # ------------------------------------------------------------------ data
+    def _fetch(self):
+        places = [p for p in PlacesService().places() if p.get("is_active", True)]
+        species, grades = self._svc.species(), self._svc.grades()
+        lots = self._svc.lots(
+            status=self.f_status.currentData() or "in_stock", place_id=self.f_yard.currentData(),
+            species_id=self.f_species.currentData(), seasoning=self.f_season.currentData(),
+            q=self.f_code.text().strip() or None,
+        )
+        return places, species, grades, lots, self._svc.summary()
+
+    def refresh_data(self):
+        self._show(self._fetch())
+
+    def refresh_async(self, _checked=False):
+        load_async(self, self._fetch, self._show)
+
+    def _filter_changed(self, *_):
+        self.refresh_async()
+
+    def _fill_filter(self, box: QComboBox, first: str, items):
+        keep = box.currentData()
+        box.blockSignals(True)
+        box.clear()
+        box.addItem(first, None)
+        for label, value in items:
+            box.addItem(label, value)
+        box.setCurrentIndex(max(0, box.findData(keep)))
+        box.blockSignals(False)
+
+    def _show(self, data):
+        self._places, self._species, self._grades, self._lots, summary = data
+        self._fill_filter(self.f_yard, "All yards", ((p["name"], p["id"]) for p in self._places))
+        self._fill_filter(self.f_species, "All species", ((s["name"], s["id"]) for s in self._species))
+        names = self._names()
+        by_species: dict = {}
+        for row in summary:
+            by_species[row["species"]] = by_species.get(row["species"], Decimal(0)) + Decimal(str(row["cft"]))
+        self.summary.setText(
+            "In the yards now: " + ",  ".join(f"{n} {c:.1f} cft ({ts.to_m3(c):.2f} m³)" for n, c in sorted(by_species.items()))
+            if by_species else "Nothing in the yards yet. Receive a lot to start."
+        )
+        self.table.setRowCount(len(self._lots))
+        for r, lot in enumerate(self._lots):
+            expired = lot.get("permit_expired")
+            papers = (lot.get("permit_no") or "") + (" (expired)" if expired else "")
+            cells = [
+                lot["lot_code"], names["species"].get(lot["species_id"], ""), names["grade"].get(lot.get("grade_id"), ""),
+                ts.size_text(lot), str(lot["pieces"]), f"{Decimal(str(lot['cft'])):.3f} cft ({Decimal(str(lot['m3'])):.2f} m³)",
+                (names["place"].get(lot["place_id"], "") + (f", {lot['bay']}" if lot.get("bay") else "")),
+                ts.SEASONING_LABEL.get(lot["seasoning"], lot["seasoning"]), papers, ts.STATUS_LABEL.get(lot["status"], lot["status"]),
+            ]
+            for c, text in enumerate(cells):
+                item = QTableWidgetItem(text)
+                if c == 8 and expired:
+                    item.setForeground(QColor(Colors.RED))
+                self.table.setItem(r, c, item)
+            self.table.setCellWidget(r, C_ACTIONS, self._row_buttons(lot))
+            self.table.setRowHeight(r, 48)
+
+    def _names(self) -> dict:
+        return {
+            "species": {s["id"]: s["name"] for s in self._species},
+            "grade": {g["id"]: g["name"] for g in self._grades},
+            "place": {p["id"]: p["name"] for p in self._places},
+        }
+
+    def _row_buttons(self, lot: dict) -> QWidget:
+        pid, live = lot["place_id"], lot["status"] == "in_stock"
+        acts = [("Ledger", lambda l=lot: self._ledger(l), "Everything that happened to this lot")]
+        if live and Session.can(ts.MOVE, pid):
+            acts += [("Move", lambda l=lot: self._move(l), "Another bay or yard"), ("Dry", lambda l=lot: self._season(l), "Change the seasoning")]
+        if live and Session.can(ts.ISSUE, pid):
+            acts += [("Issue", lambda l=lot: self._take(l, "issue"), "Pieces to a job"),
+                     ("Waste", lambda l=lot: self._take(l, "write-off"), "Lost, rotted or cut to waste"),
+                     ("Count", lambda l=lot: self._count(l), "Set the pieces after a stock count")]
+        return action_buttons(acts)
+
+    # ------------------------------------------------------------------ actions
+    def _run(self, work, done=None):
+        if self._busy:
+            return
+        self._busy = True
+
+        def ok(value):
+            self._busy = False
+            (done or (lambda _v: None))(value)
+            self.refresh_async()
+
+        def failed(exc):
+            self._busy = False
+            QMessageBox.warning(self, "Timber yard", reason(exc))
+
+        run_async(work, ok, failed)
+
+    def _receive(self, _checked=False):
+        d = ReceiveDialog(self, self._species, self._grades, self._places)
+        if d.exec() == QDialog.DialogCode.Accepted:
+            data = d.get_data()
+            self._run(lambda: self._svc.receive(data), lambda lot: toast(self, f"Booked in as {lot['lot_code']}"))
+
+    def _masters(self, _checked=False):
+        d = MastersDialog(self, self._svc, self._species, self._grades)
+        d.exec()
+        if d.changed:
+            self.refresh_async()
+
+    def _ledger(self, lot: dict):
+        try:
+            full = self._svc.lot(lot["id"])
+        except Exception as exc:  # no connection: say so, keep the screen
+            QMessageBox.warning(self, "Timber yard", reason(exc))
+            return
+        LedgerDialog(self, full, self._names()["place"]).exec()
+
+    def _move(self, lot: dict):
+        d = MoveDialog(self, lot, self._places)
+        if d.exec() == QDialog.DialogCode.Accepted:
+            yard, bay = d.get_data()
+            self._run(lambda: self._svc.move(lot["id"], yard, bay), lambda _l: toast(self, "Moved"))
+
+    def _season(self, lot: dict):
+        labels = [k for k, _v in ts.SEASONING]
+        label, ok = QInputDialog.getItem(self, f"Seasoning of {lot['lot_code']}", "Now", labels, labels.index(ts.SEASONING_LABEL.get(lot["seasoning"], "Green")), False)
+        if ok:
+            state = dict(ts.SEASONING)[label]
+            self._run(lambda: self._svc.seasoning(lot["id"], state), lambda _l: toast(self, "Saved"))
+
+    def _take(self, lot: dict, kind: str):
+        d = PiecesDialog(self, "Issue" if kind == "issue" else "Write off", lot)
+        if d.exec() == QDialog.DialogCode.Accepted:
+            pieces, note = d.get_data()
+            call = self._svc.issue if kind == "issue" else self._svc.write_off
+            self._run(lambda: call(lot["id"], pieces, note), lambda _l: toast(self, "Saved"))
+
+    def _count(self, lot: dict):
+        d = PiecesDialog(self, "Count", lot, count=True)
+        if d.exec() == QDialog.DialogCode.Accepted:
+            pieces, note = d.get_data()
+            self._run(lambda: self._svc.adjust(lot["id"], pieces, note), lambda _l: toast(self, "Count saved"))

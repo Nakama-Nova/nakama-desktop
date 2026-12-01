@@ -1,0 +1,119 @@
+"""
+services/timber_service.py
+
+The timber yard: species and grades, lots of logs and sawn timber, and what happens to them
+(backend /timber). The volume rules are here too, so the receive form shows the cubic feet as
+you type. They are a copy of the backend's (app/services/timber_service.py): the server works
+out the figure that is kept, this one only previews it.
+"""
+
+from decimal import ROUND_HALF_UP, Decimal
+
+from services.api_client import APIClient
+from services.session import Session
+
+READ = "timber:lot:read"
+RECEIVE = "timber:lot:receive"
+MOVE = "timber:lot:move"
+ISSUE = "timber:lot:issue"
+MASTER = "timber:master:write"
+
+CFT_PER_M3 = Decimal("35.3147")
+SEASONING = [("Green", "green"), ("Air dried", "air_dried"), ("Kiln dried", "kiln_dried")]
+SEASONING_LABEL = {v: k for k, v in SEASONING}
+STATUS_LABEL = {"in_stock": "In stock", "used_up": "Used up", "written_off": "Written off"}
+
+
+def _d(v) -> Decimal:
+    return Decimal(str(v or 0))
+
+
+def piece_cft(form: str, length_ft, width_in=None, thickness_in=None, girth_in=None) -> Decimal:
+    """Cubic feet of ONE piece; 0 while a measure is still missing (the form is half filled)."""
+    length = _d(length_ft)
+    if length <= 0:
+        return Decimal(0)
+    if form == "sawn":
+        return _d(width_in) * _d(thickness_in) * length / 144
+    if form == "log":
+        return (_d(girth_in) / 4) ** 2 * length / 144
+    return Decimal(0)
+
+
+def lot_cft(pieces: int, **measures) -> Decimal:
+    return (piece_cft(**measures) * pieces).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+
+
+def to_m3(cft) -> Decimal:
+    return (_d(cft) / CFT_PER_M3).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+
+
+def size_text(lot: dict) -> str:
+    """'10 ft x 12 in x 2 in' for sawn timber, '10 ft, girth 48 in' for a log."""
+    def n(v):
+        return f"{_d(v).normalize():f}"
+
+    if lot.get("form") == "log":
+        return f"{n(lot['length_ft'])} ft, girth {n(lot['girth_in'])} in"
+    return f"{n(lot['length_ft'])} ft x {n(lot['width_in'])} in x {n(lot['thickness_in'])} in"
+
+
+class TimberService:
+    def __init__(self, api: APIClient | None = None):
+        self._api = api or APIClient()
+
+    def _t(self) -> str:
+        return Session.get_token()
+
+    # ----- masters
+    def species(self) -> list:
+        return self._api._get("/timber/species", self._t()) or []
+
+    def grades(self) -> list:
+        return self._api._get("/timber/grades", self._t()) or []
+
+    def save_species(self, data: dict, species_id: str | None = None) -> dict:
+        if species_id:
+            return self._api._put(f"/timber/species/{species_id}", self._t(), json=data)
+        return self._api._post("/timber/species", self._t(), json=data, quiet=True)
+
+    def save_grade(self, data: dict, grade_id: str | None = None) -> dict:
+        if grade_id:
+            return self._api._put(f"/timber/grades/{grade_id}", self._t(), json=data)
+        return self._api._post("/timber/grades", self._t(), json=data, quiet=True)
+
+    # ----- lots
+    def lots(self, status: str = "in_stock", place_id: str | None = None, species_id: str | None = None,
+             seasoning: str | None = None, q: str | None = None) -> list:
+        params = {"status": status, "limit": 200}
+        for key, value in (("place_id", place_id), ("species_id", species_id), ("seasoning", seasoning), ("q", q)):
+            if value:
+                params[key] = value
+        return self._api._get("/timber/lots", self._t(), params=params) or []
+
+    def lot(self, lot_id: str) -> dict:
+        return self._api._get(f"/timber/lots/{lot_id}", self._t())
+
+    def summary(self) -> list:
+        return self._api._get("/timber/summary", self._t()) or []
+
+    def receive(self, data: dict) -> dict:
+        return self._api._post("/timber/lots", self._t(), json=data, quiet=True)
+
+    def _act(self, lot_id: str, action: str, body: dict) -> dict:
+        return self._api._post(f"/timber/lots/{lot_id}/{action}", self._t(), json=body, quiet=True)
+
+    def move(self, lot_id: str, place_id: str, bay: str | None, note: str | None = None) -> dict:
+        return self._act(lot_id, "move", {"place_id": place_id, "bay": bay or None, "note": note or None})
+
+    def issue(self, lot_id: str, pieces: int, note: str) -> dict:
+        return self._act(lot_id, "issue", {"pieces": pieces, "note": note})
+
+    def write_off(self, lot_id: str, pieces: int, note: str) -> dict:
+        return self._act(lot_id, "write-off", {"pieces": pieces, "note": note})
+
+    def adjust(self, lot_id: str, counted_pieces: int, note: str) -> dict:
+        return self._act(lot_id, "adjust", {"counted_pieces": counted_pieces, "note": note})
+
+    def seasoning(self, lot_id: str, state: str) -> dict:
+        return self._act(lot_id, "seasoning", {"state": state})

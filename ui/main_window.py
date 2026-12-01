@@ -60,6 +60,7 @@ from ui.designs_screen import DesignsScreen
 from ui.letters_screen import LettersScreen
 from ui.places_screen import PlacesScreen
 from ui.till_screen import TillScreen
+from ui.timber_screen import TimberScreen
 from ui.machines_screen import MachinesScreen
 from ui.budgets_screen import BudgetsScreen
 from ui.finance_screen import FinanceScreen
@@ -125,6 +126,7 @@ class MainWindow(QMainWindow):
         ("✉️", "Letters", 17),
         ("📦", "Stock", 2),
         ("🌳", "Materials", 8),
+        ("🪵", "Timber", 25),
         ("🛒", "Purchases", 9),
         ("📍", "Places", 18),
         ("🧊", "3D Lab", 7),
@@ -144,7 +146,7 @@ class MainWindow(QMainWindow):
     ]
     NAV_SECTIONS = {
         "Selling": ["New Bill", "Till", "Bill History", "Orders", "Buyers", "Letters"],
-        "Stock and buying": ["Stock", "Materials", "Purchases", "Places"],
+        "Stock and buying": ["Stock", "Materials", "Timber", "Purchases", "Places"],
         "Workshop": ["3D Lab", "Restoration", "Designs", "Machines and tools"],
         "People and pay": ["Attendance", "Leave", "Wages", "Staff"],
         "Money": ["Expenses", "Profit", "Budgets", "Accounts", "Reports"],
@@ -161,6 +163,7 @@ class MainWindow(QMainWindow):
         "Letters": ("letters:quotation:issue", "letters:order_confirmation:issue", "letters:purchase_receipt:issue", "letters:completion_certificate:issue"),
         "Stock": ("items:item:read",),
         "Materials": ("inventory:raw_material:read",),
+        "Timber": ("timber:lot:read",),
         "Purchases": ("purchases:purchase:create",),
         "Places": ("inventory:stock_location:view",),
         "3D Lab": ("lab:part:read",),
@@ -372,6 +375,7 @@ class MainWindow(QMainWindow):
         self.roles_view = RolesScreen()
         self.leave_view = LeaveScreen()
         self.till_view = TillScreen()
+        self.timber_view = TimberScreen()
 
         self.content_stack.addWidget(self.dashboard_view)  # 0
         self.content_stack.addWidget(self.sales_view)  # 1
@@ -398,6 +402,7 @@ class MainWindow(QMainWindow):
         self.content_stack.addWidget(self.roles_view)  # 22
         self.content_stack.addWidget(self.leave_view)  # 23
         self.content_stack.addWidget(self.till_view)  # 24
+        self.content_stack.addWidget(self.timber_view)  # 25
 
         Theme.stripe_tables(self)
         self._decorate_empty_states()
