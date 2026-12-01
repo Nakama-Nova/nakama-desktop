@@ -25,6 +25,10 @@ class LeaveService:
     def my_balances(self) -> list:
         return self._api._get("/leave/balances/me", self._t()) or []
 
+    def balances_of(self, user_id: str) -> list:
+        """Someone else's balances for this leave year (needs leave:balance:read_all; the server decides)."""
+        return self._api._get("/leave/balances", self._t(), params={"user_id": user_id}, quiet=True) or []
+
     def requests(self, status: str | None = None) -> list:
         """Yours; everyone's for the people who may read them (the server decides)."""
         params = {"status": status} if status else None

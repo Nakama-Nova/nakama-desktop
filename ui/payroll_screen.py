@@ -33,6 +33,7 @@ from services.money_service import MoneyService, rupees
 from services.session import Session
 from ui.components.metric_card import MetricCard
 from ui.errors import handle_permissions
+from ui.item_scan import open_file
 from ui.expenses_screen import METHODS, date_edit, dialog_buttons, iso, money_spin
 from ui.staff_screen import ROLE_WORDS
 from ui.theme import Colors, Fonts, Theme
@@ -334,6 +335,11 @@ class PayrollScreen(QWidget):
         self.payslip_btn.setToolTip("Print the pay slip of the pay-out you selected below")
         self.payslip_btn.clicked.connect(self._payslip)
         head.addWidget(self.payslip_btn)
+        self.pdf_btn = IconButton("📜  Payslip PDF")
+        self.pdf_btn.setStyleSheet(Theme.btn_secondary())
+        self.pdf_btn.setToolTip("Open the server's payslip PDF for the pay-out you selected below")
+        self.pdf_btn.clicked.connect(self._payslip_pdf)
+        head.addWidget(self.pdf_btn)
         layout.addLayout(head)
 
         hint = QLabel(
@@ -453,6 +459,20 @@ class PayrollScreen(QWidget):
                 self.my_payments.setItem(r, c, _cell(text, right=c in (1, 2, 3)))
 
     # --------------------------------------------------------- actions
+    @handle_permissions
+    def _payslip_pdf(self, _checked=False):
+        table = self.payments if self.can_manage else self.my_payments
+        row = table.currentRow()
+        if row < 0 and len(self._pay_rows) == 1:
+            row = 0
+        if not 0 <= row < len(self._pay_rows):
+            QMessageBox.information(self, "Payslip PDF", "Click a pay-out in the list first.")
+            return
+        try:
+            open_file(str(self._svc.payslip_pdf(self._pay_rows[row][0]["id"])))
+        except RuntimeError as exc:
+            QMessageBox.warning(self, "Payslip PDF", str(exc))
+
     def _payslip(self, _checked=False):
         table = self.payments if self.can_manage else self.my_payments
         row = table.currentRow()
