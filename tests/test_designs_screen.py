@@ -109,7 +109,9 @@ def test_creating_a_design_asks_for_a_name_and_can_start_from_a_restoration(qapp
     monkeypatch.setattr(DesignDialog, "exec", lambda self: (self.name.setText("Garuda"), QDialog.DialogCode.Accepted)[-1])
     s.new_btn.click()
     assert next(c for c in fake if c[0] == "create")[1]["name"] == "Garuda"
-    assert dialogs[-1][0] == "information" and "DES-0003" in dialogs[-1][2]
+    from PyQt6.QtWidgets import QLabel
+
+    assert any("DES-0003" in l.text() for l in s.window().findChildren(QLabel))  # the toast: saved as its code
 
 
 def test_linking_a_product_offers_only_ones_not_already_linked(qapp, fake, monkeypatch):

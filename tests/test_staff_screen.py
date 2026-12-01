@@ -43,9 +43,9 @@ def test_lists_active_people_first_and_marks_you(qapp, fake):
 def test_you_cannot_switch_yourself_off(qapp, fake):
     s = StaffScreen()
     s.refresh_data()
-    assert buttons(s, 1) == ["Edit", "Email code", "ID card", "Record"]  # row 1 is you
-    assert buttons(s, 0) == ["Edit", "Email code", "Extra roles", "Switch off", "ID card", "Record"]
-    assert buttons(s, 2)[-3] == "Switch on"
+    assert buttons(s, 1) == ["Edit", "Email code", "ID card", "Attendance QR", "Record"]  # row 1 is you
+    assert buttons(s, 0) == ["Edit", "Email code", "Extra roles", "Switch off", "ID card", "Attendance QR", "Record"]
+    assert buttons(s, 2)[-4] == "Switch on"
 
 
 def test_switch_off_asks_first_then_sends_only_the_flag(qapp, fake, monkeypatch):
@@ -178,3 +178,65 @@ def test_a_person_whose_pay_the_server_hid_is_not_given_pay_fields_to_overwrite(
     d = StaffDialog(None, {**ASHA, "pay_type": None, "pay_amount": None}, pay_types=True)  # null: this user may not read pay
     data = d.get_data()
     assert "pay_type" not in data and "pay_amount" not in data
+
+
+# ------------------------------------------------------------------ home place and attendance card
+PLACES = [{"id": "p1", "name": "Workshop"}, {"id": "p2", "name": "Showroom"}]
+
+
+def with_home_places(monkeypatch):
+    """A server that knows home places: its users carry plant_unit_id."""
+    from services.places_service import PlacesService
+
+    monkeypatch.setattr(StaffService, "users", lambda self: [{**u, "plant_unit_id": "p1" if u["username"] == "asha" else None} for u in (OLD, ASHA, ME)])
+    monkeypatch.setattr(PlacesService, "places", lambda self: PLACES)
+
+
+def test_the_form_offers_the_home_place_and_sends_it(qapp, fake, monkeypatch):
+    from ui.staff_screen import StaffDialog
+
+    with_home_places(monkeypatch)
+    s = StaffScreen()
+    s.refresh_data()
+    asha = next(u for u in s._rows if u["username"] == "asha")
+    d = StaffDialog(s, asha, places=s._home_choices())
+    assert d.place.currentData() == "p1" and d.get_data()["plant_unit_id"] == "p1"
+    d.place.setCurrentIndex(d.place.findData(None))
+    assert d.get_data()["plant_unit_id"] is None  # cleared on purpose
+
+
+def test_an_older_server_without_home_places_gets_no_picker(qapp, fake):
+    from ui.staff_screen import StaffDialog
+
+    s = StaffScreen()
+    s.refresh_data()
+    assert s._home_choices() is None
+    d = StaffDialog(s, ASHA, places=None)
+    assert d.place is None and "plant_unit_id" not in d.get_data()  # left out, so the server keeps what it has
+
+
+def test_issuing_a_card_asks_first_then_shows_the_qr_once(qapp, fake, monkeypatch):
+    from PyQt6.QtWidgets import QMessageBox
+
+    import ui.staff_screen as ss
+
+    with_home_places(monkeypatch)
+    shown = []
+    monkeypatch.setattr(StaffService, "issue_card", lambda self, uid: "nkm1.abc")
+    monkeypatch.setattr(ss.CardCodeDialog, "exec", lambda self: shown.append(self.code))
+    answers = iter([QMessageBox.StandardButton.No, QMessageBox.StandardButton.Yes])
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: next(answers)))
+    s = StaffScreen()
+    s.refresh_data()
+    asha = next(u for u in s._rows if u["username"] == "asha")
+    s._card_code(asha)
+    assert shown == []  # said no
+    s._card_code(asha)
+    assert shown == ["nkm1.abc"]
+
+
+def test_the_card_qr_is_a_real_image(qapp):
+    from ui.staff_screen import qr_image
+
+    image = qr_image("nkm1.abc")
+    assert image.width() == image.height() > 100

@@ -46,12 +46,12 @@ _LAB_BOSS = (
 _ARTISAN = ("lab:part:read", "restoration:project:access", "scans:job:work", "assets:file:read")
 _DOCS_DESK = ("letters:quotation:issue", "letters:order_confirmation:issue")
 _DOCS_BOSS = _DOCS_DESK + (
-    "letters:purchase_receipt:issue", "budgets:budget:read", "reports:report:read",
+    "letters:purchase_receipt:issue", "letters:payslip:issue", "budgets:budget:read", "reports:report:read",
     "reports:dashboard:read",
 )
 _PEOPLE_DESK = ("people:user:read",)
 _PEOPLE_BOSS = _PEOPLE_DESK + (
-    "people:user:read_pay", "comments:comment:review", "site:content:manage", "site:stats:read",
+    "people:user:read_pay", "people:user:id_card", "comments:comment:review", "site:content:manage", "site:stats:read",
 )
 
 BUILTIN_ACTIONS: dict[str, tuple[str, ...]] = {

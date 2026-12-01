@@ -18,6 +18,9 @@ KINDS = [
     ("Order confirmation and advance receipt", "order_confirmation"),
     ("Purchase receipt (bought piece)", "purchase_receipt"),
     ("Certificate of completion", "completion_certificate"),
+    ("Offer letter (staff)", "offer_letter"),
+    ("Payslip (staff)", "payslip"),
+    ("Experience and relieving letter (staff)", "experience_letter"),
 ]
 KIND_WORDS = {value: label for label, value in KINDS}
 KIND_SHORT = {
@@ -25,6 +28,9 @@ KIND_SHORT = {
     "order_confirmation": "Order confirmation",
     "purchase_receipt": "Purchase receipt",
     "completion_certificate": "Certificate",
+    "offer_letter": "Offer letter",
+    "payslip": "Payslip",
+    "experience_letter": "Experience letter",
 }
 LETTERHEAD_FIELDS = [
     ("name", "Name"),

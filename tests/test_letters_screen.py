@@ -254,8 +254,8 @@ def test_the_owner_edits_the_letterhead(screen, fake, dialogs, monkeypatch):
 @pytest.mark.parametrize(
     "role,sees,kinds,void,letterhead",
     [
-        (UserRole.OWNER, True, {"quotation", "order_confirmation", "purchase_receipt", "completion_certificate"}, True, True),
-        (UserRole.MANAGER, True, {"quotation", "order_confirmation", "purchase_receipt"}, False, False),
+        (UserRole.OWNER, True, {"quotation", "order_confirmation", "purchase_receipt", "completion_certificate", "offer_letter", "payslip", "experience_letter"}, True, True),
+        (UserRole.MANAGER, True, {"quotation", "order_confirmation", "purchase_receipt", "payslip"}, False, False),
         (UserRole.SALES, True, {"quotation", "order_confirmation"}, False, False),
         (UserRole.ARTISAN, False, set(), False, False),
         (UserRole.ACHARI, False, set(), False, False),

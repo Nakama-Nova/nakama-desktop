@@ -95,7 +95,7 @@ def test_a_product_needs_only_a_name(qapp, stock, monkeypatch, dialogs):
     w.refresh_data()
     monkeypatch.setattr(ItemDialog, "exec", lambda self: QDialog.DialogCode.Accepted)  # name left blank
     w.add_btn.click()
-    assert dialogs[-1][0] == "warning" and "name" in dialogs[-1][2] and not [c for c in stock if c[0] == "create"]
+    assert not [c for c in stock if c[0] == "create"]  # nothing was sent: the name is marked in the form instead
 
 
 def test_editing_never_sends_the_code(qapp, stock, monkeypatch):

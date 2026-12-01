@@ -9,11 +9,13 @@ change their own password.
 """
 
 from PyQt6.QtCore import QDate, Qt
+from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import (
     QComboBox,
     QDateEdit,
     QDialog,
     QDoubleSpinBox,
+    QFileDialog,
     QFormLayout,
     QHBoxLayout,
     QHeaderView,
@@ -38,6 +40,8 @@ from services.places_service import PlacesService
 from services.session import Session
 from services.staff_service import StaffService
 from ui.errors import handle_permissions
+from ui.forms import run_form, toast
+from ui.item_scan import open_file
 from ui.theme import Colors, Fonts, Theme
 from ui.workers import load_async
 
@@ -148,11 +152,66 @@ class WageHistoryDialog(QDialog):
         self._load()
 
 
+def qr_image(text: str, scale: int = 8, quiet: int = 3):
+    """The text as a black-on-white QR picture (a QImage), with a quiet border so a phone can scan it."""
+    import segno
+    from PyQt6.QtGui import QColor, QImage, QPainter
+
+    rows = [list(r) for r in segno.make(text, error="m").matrix]
+    n = len(rows) + 2 * quiet
+    image = QImage(n * scale, n * scale, QImage.Format.Format_RGB32)
+    image.fill(QColor("white"))
+    p = QPainter(image)
+    for y, row in enumerate(rows):
+        for x, dark in enumerate(row):
+            if dark:
+                p.fillRect((x + quiet) * scale, (y + quiet) * scale, scale, scale, QColor("black"))
+    p.end()
+    return image
+
+
+class CardCodeDialog(QDialog):
+    """The new attendance card as a QR to print or save. The server shows the code once, so this is the only look."""
+
+    def __init__(self, parent, name: str, code: str):
+        super().__init__(parent)
+        self.code = code
+        self.setWindowTitle(f"Attendance card: {name}")
+        self.setStyleSheet(f"background-color: {Colors.BG};")
+        box = QVBoxLayout(self)
+        box.setContentsMargins(24, 20, 24, 20)
+        self.image = qr_image(code)
+        pic = QLabel()
+        pic.setPixmap(QPixmap.fromImage(self.image))
+        pic.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        box.addWidget(pic)
+        note = QLabel("This is shown once. Save or print it now and put it on their ID card; making another replaces it.")
+        note.setWordWrap(True)
+        note.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
+        box.addWidget(note)
+        row = QHBoxLayout()
+        save = IconButton("💾  Save image")
+        save.setStyleSheet(Theme.btn_secondary())
+        save.clicked.connect(self._save)
+        close = IconButton("Done")
+        close.setStyleSheet(Theme.btn_primary())
+        close.clicked.connect(self.accept)
+        row.addStretch()
+        row.addWidget(save)
+        row.addWidget(close)
+        box.addLayout(row)
+
+    def _save(self):
+        path, _ = QFileDialog.getSaveFileName(self, "Save the card QR", "attendance-card.png", "PNG image (*.png)")
+        if path and not self.image.save(path):
+            QMessageBox.warning(self, "Save the card QR", "The image could not be saved there.")
+
+
 class StaffDialog(QDialog):
     """Add a person (they are emailed a code to choose their own password) or edit one (role
     locked for yourself)."""
 
-    def __init__(self, parent, user: dict | None = None, is_me: bool = False, roles=None, pay_types: bool = False):
+    def __init__(self, parent, user: dict | None = None, is_me: bool = False, roles=None, pay_types: bool = False, places=None):
         super().__init__(parent)
         self._adding = user is None
         pay_types = pay_types and (user is None or user.get("pay_type") is not None)  # pay hidden (null) for me: leave it alone
@@ -214,12 +273,22 @@ class StaffDialog(QDialog):
         self.overtime.setValue(float(user.get("overtime_rate_per_hour") or 0))
         self.overtime.setStyleSheet(Theme.input_style())
 
+        self.place = None
+        if places is not None:  # the server knows home places: who may see this person depends on it
+            self.place = QComboBox()
+            self.place.addItem("Not set (the whole business)", None)
+            for p in places:
+                self.place.addItem(p.get("name") or "Place", p.get("id"))
+            self.place.setCurrentIndex(max(0, self.place.findData(user.get("plant_unit_id"))))
+            self.place.setStyleSheet(Theme.input_style())
+            self.place.setToolTip("Where they work. A manager of one place sees only the people who work there.")
         for label, w in [
             ("Username *", self.username),
             ("Name", self.full_name),
             ("Email *", self.email),
             ("Phone", self.phone),
             ("Role", self.role),
+            *([("Works at", self.place)] if self.place is not None else []),
             *([("Pay type", self.pay_type), ("Works", self.employment)] if pay_types else []),
             ("Pay amount" if pay_types else "Daily wage", self.wage),
             ("Overtime rate", self.overtime),
@@ -262,6 +331,8 @@ class StaffDialog(QDialog):
                 data["base_daily_wage"] = self.wage.value()
             else:
                 data.pop("base_daily_wage")  # the server works the daily figure out from the rate
+        if self.place is not None:
+            data["plant_unit_id"] = self.place.currentData()  # None clears it; left out, the server keeps it
         if self.role.isEnabled():
             data["role"] = self.role.currentData()
         if self._adding:
@@ -439,7 +510,7 @@ class StaffScreen(QWidget):
         h.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         h.setSectionResizeMode(self.COL_NAME, QHeaderView.ResizeMode.Stretch)
         h.setSectionResizeMode(self.COL_ACTIONS, QHeaderView.ResizeMode.Fixed)
-        self.table.setColumnWidth(self.COL_ACTIONS, 390)
+        self.table.setColumnWidth(self.COL_ACTIONS, 520)
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
@@ -450,6 +521,7 @@ class StaffScreen(QWidget):
         me = self._svc.me().get("id")
         users = sorted(self._svc.users(), key=lambda u: (not u["is_active"], u["username"]))
         self._pay_types = any("pay_type" in u for u in users)  # an older server does not have them
+        self._home_places = any("plant_unit_id" in u for u in users)
         return me, users, IamService().role_choices()
 
     @handle_permissions
@@ -494,8 +566,13 @@ class StaffScreen(QWidget):
             buttons.append(("🔑 Extra roles", self._extra_roles))
         if not is_me:  # you cannot switch yourself off
             buttons.append(("Switch on" if not u.get("is_active") else "Switch off", self._toggle))
+        if not is_me and getattr(self, "_home_places", False) and Session.can("people:user:update"):
+            buttons.append(("🔑 Card code", self._card_code))
+            buttons.append(("🚫 Cancel card", self._cancel_card))
+        if is_me or Session.can("people:user:id_card"):
+            buttons.append(("🪪 ID card", self._id_card))  # the printed card from the server
         if Session.can("people:user:update"):
-            buttons.append(("🪪 ID card", self._id_card))
+            buttons.append(("🪪 Attendance QR", self._scan_card))  # the QR card that marks attendance
         buttons.append(("👤 Record", self._record))  # last, so the buttons before it keep their places
         for text, slot in buttons:
             b = IconButton(text)
@@ -508,42 +585,90 @@ class StaffScreen(QWidget):
 
     @handle_permissions
     def _add(self, _checked=False):
-        d = StaffDialog(self, roles=self._roles, pay_types=self._pay_types)
-        if d.exec() == QDialog.DialogCode.Accepted:
-            data = d.get_data()
+        d = StaffDialog(self, roles=self._roles, pay_types=self._pay_types, places=self._home_choices())
+
+        def create(data):
             try:
-                self._svc.create(data)
+                return self._svc.create(data) or True
             except APIError as e:
                 if e.status_code not in (502, 503):
                     raise
-                e.reported = True  # explained here, not by the general error pop-up
+                e.reported = True  # explained below, not by the general error pop-up
+                return {"email_failed": APIError._plain(e.detail), "who": data["full_name"] or data["username"]}
+
+        made = run_form(d, create, failed="Could not add the person")
+        if made:
+            if isinstance(made, dict) and made.get("email_failed"):
                 QMessageBox.warning(
                     self,
                     "Added, but the email did not go",
-                    f"{data['full_name'] or data['username']} was added, but the email with the code "
-                    f"could not be sent ({APIError._plain(e.detail)}).\n\n"
+                    f"{made['who']} was added, but the email with the code "
+                    f"could not be sent ({made['email_failed']}).\n\n"
                     "Use Email code on their row to try again once email works.",
                 )
+            else:
+                toast(self, "Person added")
             self.refresh_data()
 
     @handle_permissions
     def _edit(self, u: dict):
-        d = StaffDialog(self, u, is_me=u["id"] == self._me, roles=self._roles, pay_types=self._pay_types)
-        if d.exec() == QDialog.DialogCode.Accepted:
-            self._svc.update(u["id"], d.get_data())
+        d = StaffDialog(self, u, is_me=u["id"] == self._me, roles=self._roles, pay_types=self._pay_types, places=self._home_choices())
+        if run_form(d, lambda data: self._svc.update(u["id"], data) or True, failed="Could not save the person"):
+            toast(self, "Saved")
             self.refresh_data()
+
+    def _home_choices(self):
+        """The places to choose from, or None when this server has no home places (or none can be read)."""
+        if not getattr(self, "_home_places", False):
+            return None
+        try:
+            return PlacesService().places()
+        except Exception:  # the list is optional: leaving the field out keeps what the server has
+            return None
+
+    @handle_permissions
+    def _card_code(self, u: dict):
+        name = u.get("full_name") or u["username"]
+        ask = QMessageBox.question(
+            self, "Card code",
+            f"Make a new attendance card code for {name}?\n\nThe card they use now stops working at once.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if ask != QMessageBox.StandardButton.Yes:
+            return
+        code = self._svc.issue_card(u["id"])
+        if code:
+            CardCodeDialog(self, name, code).exec()
+
+    @handle_permissions
+    def _cancel_card(self, u: dict):
+        name = u.get("full_name") or u["username"]
+        ask = QMessageBox.question(
+            self, "Cancel card",
+            f"Cancel {name}'s attendance card?\n\nIt stops working at once. You can make a new one later.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if ask == QMessageBox.StandardButton.Yes and self._svc.revoke_card(u["id"]):
+            toast(self, "Card cancelled")
+
+    @handle_permissions
+    def _id_card(self, u: dict):
+        try:
+            open_file(str(self._svc.id_card_pdf(u)))
+        except RuntimeError as exc:
+            QMessageBox.warning(self, "ID card", str(exc))
 
     def _record(self, u: dict):
         ProfileDialog(self, u).exec()
         self.refresh_data()
 
     @handle_permissions
-    def _id_card(self, u: dict):
+    def _scan_card(self, u: dict):
         name = u.get("full_name") or u["username"]
         ask = QMessageBox.question(
             self,
-            "ID card",
-            f"Make a new ID card for {name}?\n\nAny card they have now stops working.",
+            "Attendance card",
+            f"Make a new attendance card for {name}?\n\nAny card they have now stops working.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if ask != QMessageBox.StandardButton.Yes:
