@@ -26,6 +26,7 @@ from ui.errors import handle_permissions
 from services.customer_service import CustomerService
 from services.session import Session
 from ui.workers import load_async
+from ui.forms import run_form, toast
 from services import dues
 from services.money import inr
 from services.sales_service import SalesService
@@ -319,34 +320,19 @@ class CustomersScreen(QWidget):
     @handle_permissions
     def add_customer(self):
         dialog = CustomerDialog(self)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            data = dialog.get_data()
-            if not data["name"]:
-                QMessageBox.warning(self, "Required", "Buyer name is required.")
-                return
-            result = self._customer_service.create(**data)
-            if result:
-                QMessageBox.information(self, "Buyer added", "Buyer added successfully!")
-                self.refresh_data()
-            else:
-                QMessageBox.critical(self, "Error", "Failed to add buyer.")
+        if run_form(dialog, lambda data: self._customer_service.create(**data), [(dialog.name_edit, "Name")], "Could not add the buyer"):
+            toast(self, "Buyer added")
+            self.refresh_data()
 
     @handle_permissions
     def edit_customer(self, customer: dict):
         dialog = CustomerDialog(self, customer)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            data = dialog.get_data()
-            if not data["name"]:
-                QMessageBox.warning(self, "Required", "Buyer name is required.")
-                return
-            result = self._customer_service.update(str(customer["id"]), **data)
-            if result:
-                QMessageBox.information(
-                    self, "Buyer updated", "Buyer updated successfully!"
-                )
-                self.refresh_data()
-            else:
-                QMessageBox.critical(self, "Error", "Failed to update buyer.")
+        if run_form(
+            dialog, lambda data: self._customer_service.update(str(customer["id"]), **data),
+            [(dialog.name_edit, "Name")], "Could not update the buyer",
+        ):
+            toast(self, "Buyer updated")
+            self.refresh_data()
 
     @handle_permissions
     def delete_customer(self, customer: dict):

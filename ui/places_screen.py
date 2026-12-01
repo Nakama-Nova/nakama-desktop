@@ -35,6 +35,7 @@ from ui.components.interactive import ChipBar, action_buttons
 from ui.errors import handle_permissions
 from ui.theme import Colors, Fonts, Theme
 from ui.workers import load_async
+from ui.forms import run_form, toast
 
 KIND_WORDS = {"item": "Product", "material": "Material"}
 PLACE_KINDS = [("Plant unit", "plant"), ("Shop", "shop")]
@@ -474,13 +475,13 @@ class PlacesScreen(QWidget):
     @handle_permissions
     def _add_place(self, _checked=False):
         d = PlaceDialog(self)
-        if d.exec() == QDialog.DialogCode.Accepted:
-            self._svc.save_place(d.get_data())
+        if run_form(d, lambda data: self._svc.save_place(data) or True, failed="Could not add the place"):
+            toast(self, "Place added")
             self.refresh_data()
 
     @handle_permissions
     def _edit_place(self, place: dict):
         d = PlaceDialog(self, place)
-        if d.exec() == QDialog.DialogCode.Accepted:
-            self._svc.save_place(d.get_data(), place["id"])
+        if run_form(d, lambda data: self._svc.save_place(data, place["id"]) or True, failed="Could not save the place"):
+            toast(self, "Place saved")
             self.refresh_data()

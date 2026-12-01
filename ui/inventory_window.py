@@ -46,6 +46,7 @@ from ui.label_print_dialog import LabelPrintDialog
 from ui.item_scan import ItemScanDialog, view_3d
 from ui.theme import Colors, Fonts, Spacing, Theme
 from ui.workers import load_async
+from ui.forms import run_form, toast
 
 
 class InventoryWindow(QWidget):
@@ -308,13 +309,10 @@ class InventoryWindow(QWidget):
     @handle_permissions
     def _add_item(self, _checked=False):
         dialog = ItemDialog(self, None, self._lookups(), default_type=self.type_filter.currentData())
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        data = dialog.get_data()
-        if not data["name"]:
-            QMessageBox.warning(self, "Required", "Enter the product's name.")
-            return
-        made = self._inventory_service.create(**data)
+        made = run_form(
+            dialog, lambda data: self._inventory_service.create(**data),
+            [(dialog.name, "The product's name")], "Could not save the product",
+        )
         if made:
             self.refresh_data()
             ask = QMessageBox.question(
@@ -328,13 +326,11 @@ class InventoryWindow(QWidget):
     @handle_permissions
     def _edit_item(self, item: dict):
         dialog = ItemDialog(self, item, self._lookups())
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        data = dialog.get_data()
-        if not data["name"]:
-            QMessageBox.warning(self, "Required", "Enter the product's name.")
-            return
-        if self._inventory_service.update(str(item["id"]), **data):
+        if run_form(
+            dialog, lambda data: self._inventory_service.update(str(item["id"]), **data),
+            [(dialog.name, "The product's name")], "Could not save the product",
+        ):
+            toast(self, "Product saved")
             self.refresh_data()
 
     @handle_permissions

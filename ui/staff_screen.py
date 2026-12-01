@@ -36,6 +36,8 @@ from services.places_service import PlacesService
 from services.session import Session
 from services.staff_service import StaffService
 from ui.errors import handle_permissions
+from ui.forms import run_form, toast
+from ui.item_scan import open_file
 from ui.theme import Colors, Fonts, Theme
 from ui.workers import load_async
 
@@ -492,6 +494,8 @@ class StaffScreen(QWidget):
             buttons.append(("🔑 Extra roles", self._extra_roles))
         if not is_me:  # you cannot switch yourself off
             buttons.append(("Switch on" if not u.get("is_active") else "Switch off", self._toggle))
+        if is_me or Session.can("people:user:id_card"):
+            buttons.append(("🪪 ID card", self._id_card))
         buttons.append(("👤 Record", self._record))  # last, so the buttons before it keep their places
         for text, slot in buttons:
             b = IconButton(text)
@@ -505,29 +509,43 @@ class StaffScreen(QWidget):
     @handle_permissions
     def _add(self, _checked=False):
         d = StaffDialog(self, roles=self._roles, pay_types=self._pay_types)
-        if d.exec() == QDialog.DialogCode.Accepted:
-            data = d.get_data()
+
+        def create(data):
             try:
-                self._svc.create(data)
+                return self._svc.create(data) or True
             except APIError as e:
                 if e.status_code not in (502, 503):
                     raise
-                e.reported = True  # explained here, not by the general error pop-up
+                e.reported = True  # explained below, not by the general error pop-up
+                return {"email_failed": APIError._plain(e.detail), "who": data["full_name"] or data["username"]}
+
+        made = run_form(d, create, failed="Could not add the person")
+        if made:
+            if isinstance(made, dict) and made.get("email_failed"):
                 QMessageBox.warning(
                     self,
                     "Added, but the email did not go",
-                    f"{data['full_name'] or data['username']} was added, but the email with the code "
-                    f"could not be sent ({APIError._plain(e.detail)}).\n\n"
+                    f"{made['who']} was added, but the email with the code "
+                    f"could not be sent ({made['email_failed']}).\n\n"
                     "Use Email code on their row to try again once email works.",
                 )
+            else:
+                toast(self, "Person added")
             self.refresh_data()
 
     @handle_permissions
     def _edit(self, u: dict):
         d = StaffDialog(self, u, is_me=u["id"] == self._me, roles=self._roles, pay_types=self._pay_types)
-        if d.exec() == QDialog.DialogCode.Accepted:
-            self._svc.update(u["id"], d.get_data())
+        if run_form(d, lambda data: self._svc.update(u["id"], data) or True, failed="Could not save the person"):
+            toast(self, "Saved")
             self.refresh_data()
+
+    @handle_permissions
+    def _id_card(self, u: dict):
+        try:
+            open_file(str(self._svc.id_card_pdf(u)))
+        except RuntimeError as exc:
+            QMessageBox.warning(self, "ID card", str(exc))
 
     def _record(self, u: dict):
         ProfileDialog(self, u).exec()

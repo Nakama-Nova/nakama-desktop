@@ -91,8 +91,9 @@ def _show_reports(errors: list) -> None:
         err.reported = True  # not a second time if it is also raised
 
 
-def run_async(fn, on_result=None, on_error=None) -> None:
-    """Run fn() on a pool thread; call on_result(value) or on_error(exc) on the GUI thread."""
+def run_async(fn, on_result=None, on_error=None, on_reports=None) -> None:
+    """Run fn() on a pool thread; call on_result(value) or on_error(exc) on the GUI thread.
+    on_reports(errors) takes the server's error replies instead of the pop-ups (a form shows them inline)."""
     global _hooked
     app = QCoreApplication.instance()
     if app is not None and not _hooked:
@@ -111,7 +112,7 @@ def run_async(fn, on_result=None, on_error=None) -> None:
 
         return deliver
 
-    job.signals.reports.connect(_show_reports)
+    job.signals.reports.connect(on_reports or _show_reports)
     job.signals.result.connect(finish(on_result))
     job.signals.error.connect(finish(on_error or _default_error))
     QThreadPool.globalInstance().start(job)

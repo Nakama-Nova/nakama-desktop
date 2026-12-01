@@ -23,6 +23,25 @@ class StaffService:
     def users(self) -> list:
         return self._api._get("/auth/", self._t()) or []
 
+    def options(self) -> dict:
+        """Every HR choice list (pay types, ID proofs, weekdays, leave types, shifts, holidays) as
+        the server holds it, so the screens hardcode none."""
+        return self._api._get("/people/options", self._t(), quiet=True) or {}
+
+    def id_card_pdf(self, user: dict):
+        """The staff ID card (a two-page credit-card-size PDF), saved to a temporary folder."""
+        import tempfile
+        from pathlib import Path
+
+        pdf = self._api._get_bytes(f"/people/users/{user['id']}/id-card.pdf", self._t())
+        if pdf is None:
+            raise RuntimeError("The ID card could not be fetched. Try again.")
+        folder = Path(tempfile.gettempdir()) / "vriksha-letters"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"id-card-{user.get('staff_code') or user['id']}.pdf"
+        path.write_bytes(pdf)
+        return path
+
     def create(self, data: dict) -> dict:
         return self._api._post("/auth/register", self._t(), json=data)
 

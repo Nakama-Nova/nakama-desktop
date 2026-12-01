@@ -40,6 +40,7 @@ from ui.errors import handle_permissions
 from ui.places_screen import _button_row, _right, _table
 from ui.theme import Colors, Fonts, Theme
 from ui.workers import load_async
+from ui.forms import run_form, toast
 
 DUE_SOON_DAYS = 14
 STATUS_WORDS = {
@@ -213,10 +214,7 @@ class MachineDialog(QDialog):
         form.addRow(row)
 
     def _check(self):
-        if not self.tag.text().strip() or not self.name.text().strip():
-            QMessageBox.warning(self, "Required", "Tag and name are required.")
-            return
-        self.accept()
+        self.accept()  # the form that shows this dialog checks the tag and name (ui/forms.run_form)
 
     def get_data(self) -> dict:
         data = {
@@ -377,10 +375,7 @@ class ToolDialog(QDialog):
         form.addRow(row)
 
     def _check(self):
-        if not self.tag.text().strip() or not self.name.text().strip():
-            QMessageBox.warning(self, "Required", "Tag and name are required.")
-            return
-        self.accept()
+        self.accept()  # the form that shows this dialog checks the tag and name (ui/forms.run_form)
 
     def get_data(self) -> dict:
         data = {
@@ -605,8 +600,8 @@ class MachinesScreen(QWidget):
     @handle_permissions
     def _edit_machine(self, m: dict):
         d = MachineDialog(self, self._places, m)
-        if d.exec() == QDialog.DialogCode.Accepted:
-            self._svc.save_machine(d.get_data(), m["id"])
+        if run_form(d, lambda data: self._svc.save_machine(data, m["id"]) or True, [(d.tag, "Tag"), (d.name, "Name")], "Could not save the machine"):
+            toast(self, "Machine saved")
             self.refresh_data()
 
     # ------------------------------------------------------------------ tools
@@ -702,8 +697,8 @@ class MachinesScreen(QWidget):
     @handle_permissions
     def _edit_tool(self, t: dict):
         d = ToolDialog(self, self._places, t)
-        if d.exec() == QDialog.DialogCode.Accepted:
-            self._svc.save_tool(d.get_data(), t["id"])
+        if run_form(d, lambda data: self._svc.save_tool(data, t["id"]) or True, [(d.tag, "Tag"), (d.name, "Name")], "Could not save the tool"):
+            toast(self, "Tool saved")
             self.refresh_data()
 
     # ------------------------------------------------------------------ add
@@ -711,11 +706,11 @@ class MachinesScreen(QWidget):
     def _add(self, _checked=False):
         if self._on_machines():
             d = MachineDialog(self, self._places)
-            if d.exec() == QDialog.DialogCode.Accepted:
-                self._svc.save_machine(d.get_data())
+            if run_form(d, lambda data: self._svc.save_machine(data) or True, [(d.tag, "Tag"), (d.name, "Name")], "Could not add the machine"):
+                toast(self, "Machine added")
                 self.refresh_data()
         else:
             d = ToolDialog(self, self._places)
-            if d.exec() == QDialog.DialogCode.Accepted:
-                self._svc.save_tool(d.get_data())
+            if run_form(d, lambda data: self._svc.save_tool(data) or True, [(d.tag, "Tag"), (d.name, "Name")], "Could not add the tool"):
+                toast(self, "Tool added")
                 self.refresh_data()

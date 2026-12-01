@@ -149,7 +149,7 @@ def test_a_new_product_offers_its_photos_straight_away(qapp, monkeypatch):
     monkeypatch.setattr(inv.StockService, "rows", lambda self, kind: [])
     monkeypatch.setattr(InventoryService, "create", lambda self, **d: made)
     monkeypatch.setattr(InventoryService, "get_items", lambda self: [])
-    monkeypatch.setattr(inv.ItemDialog, "exec", lambda self: QDialog.DialogCode.Accepted)
+    monkeypatch.setattr(inv.ItemDialog, "exec", lambda self: (self.name.setText("Chair"), QDialog.DialogCode.Accepted)[-1])
     monkeypatch.setattr(inv.ItemDialog, "get_data", lambda self: {"name": "Chair"})
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: next(answers)))
     monkeypatch.setattr(inv, "PhotosDialog", lambda parent, svc, item: type("D", (), {"exec": lambda s: opened.append(item["id"])})())

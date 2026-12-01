@@ -16,7 +16,7 @@ A dialog that fits is left exactly as it was. Message boxes, file and print dial
 and size themselves, so they are not touched.
 """
 
-from PyQt6.QtCore import QTimer
+from PyQt6.QtCore import QEasingCurve, QPropertyAnimation, QTimer
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import QDialog, QFileDialog, QFrame, QMessageBox, QProgressDialog, QScrollArea, QVBoxLayout, QWidget
 
@@ -74,6 +74,30 @@ def fit_dialog(dialog: QDialog) -> None:
     QTimer.singleShot(0, lambda d=dialog: _move_onto_screen(d))
 
 
+def fade_in(dialog: QDialog, ms: int = 120) -> None:
+    """Open with a quick fade (0.12 s) so a dialog appears instead of snapping on."""
+    if isinstance(dialog, _SKIP) or dialog.property("faded_in"):
+        return
+    if QGuiApplication.platformName() in ("offscreen", "minimal"):  # tests and headless runs: nothing to see, no animation
+        return
+    dialog.setProperty("faded_in", True)
+    dialog.setWindowOpacity(0.0)
+    anim = QPropertyAnimation(dialog, b"windowOpacity", dialog)
+    anim.setDuration(ms)
+    anim.setStartValue(0.0)
+    anim.setEndValue(1.0)
+    anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+    def finished(d=dialog):
+        try:
+            d.setWindowOpacity(1.0)
+        except RuntimeError:  # the dialog closed and was deleted first
+            pass
+
+    anim.finished.connect(finished)
+    dialog._fade = anim
+    anim.start()
+
+
 def _move_onto_screen(dialog: QDialog) -> None:
     try:
         if not dialog.isVisible():
@@ -105,5 +129,9 @@ def install() -> None:
         except Exception:  # fitting is a courtesy: never let it stop a dialog from opening
             pass
         original(self, event)
+        try:
+            fade_in(self)
+        except Exception:  # so is the fade
+            pass
 
     QDialog.showEvent = show_event
