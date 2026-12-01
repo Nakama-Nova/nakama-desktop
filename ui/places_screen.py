@@ -226,6 +226,10 @@ class PlaceDialog(QDialog):
         self.kind.setCurrentIndex(max(self.kind.findData(p.get("kind") or "plant"), 0))
         self.till = QCheckBox("Has a till (takes payment at the counter)")
         self.till.setChecked(bool(p.get("has_till")))
+        self.need_till = QCheckBox("Refuse bills here until a till shift is open")
+        self.need_till.setChecked(bool(p.get("require_till")))
+        self.need_till.setEnabled(self.till.isChecked())
+        self.till.toggled.connect(lambda on: (self.need_till.setEnabled(on), None if on else self.need_till.setChecked(False)))
         self.lat, self.lng = QDoubleSpinBox(), QDoubleSpinBox()
         for box, lo, hi, v in ((self.lat, -90, 90, p.get("latitude")), (self.lng, -180, 180, p.get("longitude"))):
             box.setRange(lo, hi)
@@ -256,6 +260,7 @@ class PlaceDialog(QDialog):
             ("Code *", self.code),
             ("Kind", self.kind),
             ("", self.till),
+            ("", self.need_till),
             ("Latitude", self.lat),
             ("Longitude", self.lng),
             ("Attendance radius", self.radius),
@@ -323,6 +328,7 @@ class PlaceDialog(QDialog):
             "code": self.code.text().strip(),
             "kind": self.kind.currentData(),
             "has_till": self.till.isChecked(),
+            "require_till": self.need_till.isChecked(),
             "latitude": self.lat.value(),
             "longitude": self.lng.value(),
             "radius_m": self.radius.value(),

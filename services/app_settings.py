@@ -27,6 +27,8 @@ DEFAULTS = {
     "open_bill_pdf": True,  # open the bill's PDF as soon as it is created
     "auto_updates": True,  # check for a newer version in the background (installed program only)
     "theme": "light",  # "light", "dark" or "glass"; read when the program starts
+    "shop_upi_id": "",  # the shop's UPI ID (shopname@bank): the counter shows a QR for it
+    "shop_upi_name": "",  # the name the buyer sees when they pay
     "recent_items": [],  # ids of the last products put on a bill here, newest first (quick-add chips)
 }
 _CHOICES = {"default_payment": ("cash", "none"), "theme": ("light", "dark", "glass")}
@@ -43,6 +45,10 @@ def _valid(key: str, value) -> bool:
         return value in _CHOICES[key]
     if key == "recent_items":
         return isinstance(value, list) and all(isinstance(v, str) for v in value)
+    if key == "shop_upi_id":
+        from services.upi import valid_vpa
+
+        return isinstance(value, str) and (value == "" or valid_vpa(value))
     return isinstance(value, type(DEFAULTS[key]))
 
 
