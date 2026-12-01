@@ -28,7 +28,7 @@ class StaffService:
         the server holds it, so the screens hardcode none."""
         return self._api._get("/people/options", self._t(), quiet=True) or {}
 
-    def id_card_pdf(self, user: dict) -> "Path":
+    def id_card_pdf(self, user: dict):
         """The staff ID card (a two-page credit-card-size PDF), saved to a temporary folder."""
         import tempfile
         from pathlib import Path
