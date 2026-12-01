@@ -78,6 +78,8 @@ def fade_in(dialog: QDialog, ms: int = 120) -> None:
     """Open with a quick fade (0.12 s) so a dialog appears instead of snapping on."""
     if isinstance(dialog, _SKIP) or dialog.property("faded_in"):
         return
+    if QGuiApplication.platformName() in ("offscreen", "minimal"):  # tests and headless runs: nothing to see, no animation
+        return
     dialog.setProperty("faded_in", True)
     dialog.setWindowOpacity(0.0)
     anim = QPropertyAnimation(dialog, b"windowOpacity", dialog)
