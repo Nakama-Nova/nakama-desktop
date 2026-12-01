@@ -166,7 +166,7 @@ EMOJI = {
     "⚠": "alert", "\U0001f50d": "search", "\U0001f9fe": "bill", "✅": "check",
     "\U0001f4be": "save", "\U0001f4b0": "money", "\U0001f4dc": "file", "\U0001f558": "clock",
     "\U0001f552": "clock", "✉": "mail", "\U0001f477": "person", "\U0001f9ca": "cube",
-    "\U0001f91d": "swap", "\U0001f4cd": "pin", "\U0001f464": "person", "\U0001f4e6": "box",
+    "\U0001f91d": "swap", "\U0001f4cd": "pin", "\U0001f464": "person", "\U0001faaa": "tag", "\U0001f4e6": "box",
     "\U0001f3a8": "palette", "\U0001f4b8": "money", "\U0001f4f7": "camera", "\U0001f4cb": "list",
     "\U0001f333": "box", "\U0001f3db": "restore", "\U0001f4b9": "chart", "\U0001f511": "key",
     "⬆": "arrow-up", "\U0001f514": "bell", "\U0001f3af": "target", "\U0001fab5": "box",

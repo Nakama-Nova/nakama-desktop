@@ -38,6 +38,7 @@ from ui.expenses_screen import dialog_buttons, money_spin
 from ui.restoration_screen import TransferThread, _size
 from ui.theme import Colors, Fonts, Theme
 from ui.workers import load_async
+from ui.forms import run_form, toast
 
 KIND_LABEL = {value: label for label, value in PROJECT_KINDS}
 
@@ -357,9 +358,9 @@ class DesignsScreen(QWidget):
     @handle_permissions
     def _new(self, _checked=False):
         d = DesignDialog(self, self._restorations())
-        if d.exec() == QDialog.DialogCode.Accepted:
-            made = self._svc.create(d.get_data())
-            QMessageBox.information(self, "Saved", f"{made['name']} was saved as {made['sku']}.")
+        made = run_form(d, self._svc.create, failed="Could not save the design")
+        if made:
+            toast(self, f"{made['name']} saved as {made['sku']}")
             self.refresh_data()
 
     @handle_permissions
@@ -368,8 +369,8 @@ class DesignsScreen(QWidget):
         if not cur:
             return
         d = DesignDialog(self, self._restorations(), cur)
-        if d.exec() == QDialog.DialogCode.Accepted:
-            self._svc.update(cur["id"], d.get_data())
+        if run_form(d, lambda data: self._svc.update(cur["id"], data) or True, failed="Could not save the design"):
+            toast(self, "Design saved")
             self.refresh_data()
 
     @handle_permissions

@@ -43,12 +43,14 @@ from services.letters_service import (
     LettersService,
     may_issue,
 )
-from services.money_service import rupees
+from services.money_service import MoneyService, rupees
+from services.staff_service import StaffService
 from services.orders_service import OrdersService, amount_of
 from services.restoration_service import RestorationService
 from services.session import Session
 from services.stock_service import StockService
 from ui.errors import handle_permissions
+from ui.forms import run_form
 from ui.expenses_screen import METHODS, date_edit, dialog_buttons, iso, money_spin
 from ui.item_scan import open_file
 from ui.theme import Colors, Fonts, Theme
@@ -366,6 +368,86 @@ class LetterheadDialog(QDialog):
         return {key: e.text().strip() for key, e in self.fields.items()}
 
 
+class _StaffLetterDialog(QDialog):
+    """Shared start of the three staff letters: pick the person."""
+
+    def __init__(self, parent, title: str, staff: list[dict]):
+        super().__init__(parent)
+        self.form = _form_dialog(self, title, 520)
+        self.person = _combo()
+        for u in staff:
+            code = f"  ·  {u['staff_code']}" if u.get("staff_code") else ""
+            self.person.addItem(f"{u.get('full_name') or u['username']}{code}", u["id"])
+        self.designation = _line(placeholder="optional; the server uses their role if empty")
+
+
+class OfferLetterDialog(_StaffLetterDialog):
+    def __init__(self, parent, staff: list[dict]):
+        super().__init__(parent, "Offer letter", staff)
+        self.probation = QSpinBox()
+        self.probation.setRange(0, 24)
+        self.probation.setValue(3)
+        self.probation.setSuffix(" months")
+        self.notice = QSpinBox()
+        self.notice.setRange(0, 180)
+        self.notice.setValue(30)
+        self.notice.setSuffix(" days")
+        self.notes = _text("optional, printed on the letter")
+        self.terms = _text("optional extra terms")
+        _rows(self.form, [("Person *", self.person), ("Designation", self.designation), ("Probation", self.probation), ("Notice", self.notice), ("Notes", self.notes), ("Terms", self.terms)])
+        self.form.addRow(dialog_buttons(self, "Issue letter"))
+
+    def _check(self):
+        self.accept() if self.person.currentData() else QMessageBox.warning(self, "Check the form", "There is no one to write to.")
+
+    def get_data(self) -> dict:
+        return {
+            "user_id": self.person.currentData(),
+            "designation": _none(self.designation.text()),
+            "probation_months": self.probation.value(),
+            "notice_days": self.notice.value(),
+            "notes": _none(self.notes.toPlainText()),
+            "terms": _none(self.terms.toPlainText()),
+        }
+
+
+class ExperienceLetterDialog(_StaffLetterDialog):
+    def __init__(self, parent, staff: list[dict]):
+        super().__init__(parent, "Experience and relieving letter", staff)
+        self.remarks = _text("optional, printed on the letter")
+        note = QLabel("The person must be marked as having left (Staff, Offboard) and have a joining date.")
+        note.setWordWrap(True)
+        note.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
+        self.form.addRow(note)
+        _rows(self.form, [("Person *", self.person), ("Designation", self.designation), ("Remarks", self.remarks)])
+        self.form.addRow(dialog_buttons(self, "Issue letter"))
+
+    def _check(self):
+        self.accept() if self.person.currentData() else QMessageBox.warning(self, "Check the form", "There is no one to write to.")
+
+    def get_data(self) -> dict:
+        return {"user_id": self.person.currentData(), "designation": _none(self.designation.text()), "remarks": _none(self.remarks.toPlainText())}
+
+
+class PayslipDialog(QDialog):
+    """Pick a salary payment; asking again for the same payment returns the same slip."""
+
+    def __init__(self, parent, payments: list[dict], names: dict):
+        super().__init__(parent)
+        form = _form_dialog(self, "Payslip", 520)
+        self.payment = _combo()
+        for p in payments:
+            self.payment.addItem(f"{p['paid_on']}  ·  {names.get(p['user_id'], 'former staff')}  ·  {rupees(p['net_paid'])}", p["id"])
+        _rows(form, [("Payment *", self.payment)])
+        form.addRow(dialog_buttons(self, "Issue payslip"))
+
+    def _check(self):
+        self.accept() if self.payment.currentData() else QMessageBox.warning(self, "Check the form", "There is no salary payment yet.")
+
+    def get_data(self) -> dict:
+        return {"payment_id": self.payment.currentData()}
+
+
 # ------------------------------------------------------------------- screen
 def issue_letter(parent, kind: str, order: dict | None = None, restoration: dict | None = None, svc: LettersService | None = None):
     """Ask for the details and issue the letter; None if cancelled. `order` / `restoration` fix
@@ -378,12 +460,16 @@ def issue_letter(parent, kind: str, order: dict | None = None, restoration: dict
         dialog = OrderConfirmationDialog(parent, orders)
     elif kind == "purchase_receipt":
         dialog = PurchaseReceiptDialog(parent, StockService().rows("suppliers"), InventoryService().get_items(allow_cached=True) or [])
+    elif kind in ("offer_letter", "experience_letter"):
+        staff = [u for u in StaffService().users() if u.get("is_active", True)]
+        dialog = (OfferLetterDialog if kind == "offer_letter" else ExperienceLetterDialog)(parent, staff)
+    elif kind == "payslip":
+        names = {u["id"]: u.get("full_name") or u["username"] for u in StaffService().users()}
+        dialog = PayslipDialog(parent, MoneyService().payments()[:60], names)
     else:
         projects = [restoration] if restoration else [p for p in RestorationService().projects("restored") if p.get("kind", "temple") == "temple"]
         dialog = CertificateDialog(parent, projects)
-    if dialog.exec() != QDialog.DialogCode.Accepted:
-        return None
-    return svc.issue(kind, dialog.get_data())
+    return run_form(dialog, lambda data: svc.issue(kind, data), failed="Could not issue the letter")
 
 
 def show_letter(letter: dict, svc: LettersService | None = None, opener=None) -> None:

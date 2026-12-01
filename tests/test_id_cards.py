@@ -161,17 +161,17 @@ USERS = [{"id": "u1", "username": "asha", "full_name": "Asha", "email": "a@x.com
 
 
 @pytest.mark.parametrize("allowed,shown", [(["people:user:update"], True), (["people:user:read"], False)])
-def test_staff_row_has_an_id_card_button_only_for_those_who_may_issue(qapp, monkeypatch, allowed, shown):
+def test_staff_row_has_an_attendance_qr_button_only_for_those_who_may_issue(qapp, monkeypatch, allowed, shown):
     monkeypatch.setattr(Session, "_allowed", allowed)
     monkeypatch.setattr(StaffService, "me", lambda self: {"id": "u0", "username": "me", "role": "owner", "is_active": True})
     monkeypatch.setattr(StaffService, "users", lambda self: USERS)
     s = StaffScreen()
     s.refresh_data()
     texts = [b.text() for b in s.table.cellWidget(0, s.COL_ACTIONS).findChildren(QPushButton)]
-    assert any("ID card" in t for t in texts) is shown
+    assert any("Attendance QR" in t for t in texts) is shown
 
 
-def test_id_card_button_issues_then_opens_the_print_dialog(qapp, monkeypatch, dialogs):
+def test_attendance_qr_button_issues_then_opens_the_print_dialog(qapp, monkeypatch, dialogs):
     from PyQt6.QtWidgets import QDialog
 
     import ui.staff_screen as mod
@@ -184,6 +184,6 @@ def test_id_card_button_issues_then_opens_the_print_dialog(qapp, monkeypatch, di
     monkeypatch.setattr(mod.CardPrintDialog, "exec", lambda self: shown.append(self._person) or QDialog.DialogCode.Accepted)
     s = StaffScreen()
     s.refresh_data()
-    s._id_card(USERS[0])  # the "dialogs" fixture answers Yes to the confirmation
+    s._scan_card(USERS[0])  # the "dialogs" fixture answers Yes to the confirmation
     assert issued == ["u1"]
     assert shown == [{"name": "Asha", "role": "Achari (carpenter)", "code": CODE}]

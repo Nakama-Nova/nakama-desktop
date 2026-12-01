@@ -38,6 +38,7 @@ from ui.item_form import GST_CHOICES
 from ui.stock_dialogs import SUPPLIER_FIELDS, ManageRowsDialog
 from ui.theme import Colors, Fonts, Theme
 from ui.workers import load_async
+from ui.forms import run_form, toast
 
 STATUS_WORDS = {"pending": "Waiting for goods", "confirmed": "Received"}
 TYPE_CHOICES = [("Bill from the supplier", "tax_invoice"), ("Voucher (no bill)", "purchase_voucher")]
@@ -303,8 +304,8 @@ class PurchasesScreen(QWidget):
             self._svc.materials(),
             self._inventory.get_items() or [],
         )
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            self._svc.create_purchase(dialog.get_data())
+        if run_form(dialog, lambda data: self._svc.create_purchase(data) or True, failed="Could not save the purchase"):
+            toast(self, "Purchase saved")
             self.refresh_data()
 
     @handle_permissions
