@@ -45,3 +45,14 @@ def test_the_id_card_is_fetched_from_the_people_route_and_saved(tmp_path, monkey
 def test_hr_options_come_from_the_server():
     api = FakeApi()
     assert StaffService(api).options() == {"pay_types": []} and api.calls == [("get", "/people/options")]
+
+
+def test_the_servers_payslip_pdf_is_fetched_by_payment_and_saved(tmp_path, monkeypatch):
+    import tempfile
+
+    from services.money_service import MoneyService
+
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path))
+    api = FakeApi()
+    path = MoneyService(api).payslip_pdf("pay7")
+    assert api.calls == [("bytes", "/payroll/payments/pay7/payslip.pdf")] and path.read_bytes().startswith(b"%PDF")

@@ -6,6 +6,7 @@ and move stock from one place to another. Owner and manager move stock, sales st
 and only the owner adds or changes a place (the plant units and the shop).
 """
 
+import re
 from datetime import datetime
 
 from PyQt6.QtCore import Qt
@@ -20,6 +21,7 @@ from PyQt6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
+    QPlainTextEdit,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
@@ -36,6 +38,8 @@ from ui.errors import handle_permissions
 from ui.theme import Colors, Fonts, Theme
 from ui.workers import load_async
 from ui.forms import run_form, toast
+from services.outline import outline_text, parse_outline, to_polygon
+from ui.components.glass import AsyncWorker
 
 KIND_WORDS = {"item": "Product", "material": "Material"}
 PLACE_KINDS = [("Plant unit", "plant"), ("Shop", "shop")]
@@ -232,7 +236,19 @@ class PlaceDialog(QDialog):
         self.radius.setValue(float(p.get("radius_m") or 100))
         self.active = QCheckBox("In use")
         self.active.setChecked(p.get("is_active", True))
-        for w in (self.name, self.code, self.kind, self.lat, self.lng, self.radius):
+        self._had_outline = bool(p.get("boundary"))
+        self.outline = QPlainTextEdit(outline_text(p.get("boundary")))
+        self.outline.setPlaceholderText("Optional. One corner a line: latitude, longitude\n13.628800, 77.490000\n13.628800, 77.490400\n13.629200, 77.490400")
+        self.outline.setFixedHeight(96)
+        self.field_map = {"boundary": self.outline, "coordinates": self.outline}  # where the server's reasons are shown
+        self.probe = QLineEdit()
+        self.probe.setPlaceholderText("latitude, longitude to try")
+        self.probe_btn = IconButton("Which place is this?")
+        self.probe_btn.setStyleSheet(Theme.btn("secondary", "sm", outline=True))
+        self.probe_btn.clicked.connect(self._probe)
+        self.probe_note = QLabel("")
+        self.probe_note.setWordWrap(True)
+        for w in (self.name, self.code, self.kind, self.lat, self.lng, self.radius, self.outline, self.probe):
             w.setStyleSheet(Theme.input_style())
         for label, w in [
             ("Name *", self.name),
@@ -242,9 +258,19 @@ class PlaceDialog(QDialog):
             ("Latitude", self.lat),
             ("Longitude", self.lng),
             ("Attendance radius", self.radius),
+            ("Outline", self.outline),
             ("", self.active),
         ]:
             form.addRow(QLabel(label, styleSheet=Theme.label()), w)
+        hint = QLabel("With an outline, attendance counts only inside it (the radius is then unused). Leave it empty to keep using the circle.")
+        hint.setWordWrap(True)
+        hint.setStyleSheet(f"color: {Colors.TEXT_SECONDARY}; font-size: {Fonts.BODY_SM}px;")
+        form.addRow(hint)
+        probe_row = QHBoxLayout()
+        probe_row.addWidget(self.probe, 1)
+        probe_row.addWidget(self.probe_btn)
+        form.addRow(QLabel("Try a point", styleSheet=Theme.label()), probe_row)
+        form.addRow(self.probe_note)
         row, ok = _button_row(self, "Save")
         ok.clicked.connect(self._check)
         form.addRow(row)
@@ -255,7 +281,42 @@ class PlaceDialog(QDialog):
             return
         self.accept()
 
+    def problems(self):
+        """Checked by run_form before Save is sent: an outline that cannot be read points at its line."""
+        try:
+            parse_outline(self.outline.toPlainText())
+        except ValueError as exc:
+            return [(self.outline, str(exc))]
+        return []
+
+    def _probe(self):
+        try:
+            lat, lng = (float(p) for p in re.split(r"[,\s;]+", self.probe.text().strip()) if p)
+        except ValueError:
+            self.probe_note.setText("Write the point as latitude, longitude.")
+            return
+        self.probe_btn.setEnabled(False)
+        worker = AsyncWorker(lambda: PlacesService().locate(lat, lng), self)
+        worker.success.connect(self._probed)
+        worker.error.connect(lambda _e: self.probe_note.setText("Could not ask the server. Check the connection."))
+        worker.loading.connect(lambda on: self.probe_btn.setEnabled(not on))
+        self._probe_worker = worker
+        worker.start()
+
+    def _probed(self, answer: dict):
+        name = answer.get("name")
+        self.probe_note.setText(f"That point counts as {name}." if name else "That point is outside every place (off site).")
+
     def get_data(self) -> dict:
+        data = self._get_data()
+        corners = parse_outline(self.outline.toPlainText())
+        if corners:
+            data["boundary"] = to_polygon(corners)
+        elif self._had_outline:
+            data["boundary"] = None  # cleared on purpose: the circle is used again
+        return data  # no outline and never had one: left out, so the server keeps what it has
+
+    def _get_data(self) -> dict:
         return {
             "name": self.name.text().strip(),
             "code": self.code.text().strip(),

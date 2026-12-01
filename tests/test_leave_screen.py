@@ -103,3 +103,22 @@ def test_a_leave_type_with_no_limit_does_not_break_the_balances(qapp, monkeypatc
     s = LeaveScreen(Fake(data))
     s.refresh_data()
     assert "Unpaid leave: no limit (3 taken)" in s.balances.text()
+
+
+def test_an_approver_sees_what_the_person_asking_has_left(qapp, monkeypatch):
+    import time
+
+    from PyQt6.QtCore import QCoreApplication
+
+    monkeypatch.setattr(Session, "can", staticmethod(lambda action: True))
+    data = {**DATA, "requests": [{**DATA["requests"][1], "user_id": "u9"}]}
+    fake = Fake(data)
+    fake.balances_of = lambda user_id: [{"leave_type_id": "t2", "name": "Unpaid leave", "left": None, "used": 3}] if user_id == "u9" else []
+    s = LeaveScreen(fake)
+    s.refresh_data()
+    s.table.selectRow(0)
+    end = time.monotonic() + 5
+    while "no limit" not in s.person_balance.text() and time.monotonic() < end:
+        QCoreApplication.processEvents()
+        time.sleep(0.005)
+    assert "Ravi" in s.person_balance.text() and "no limit (3 taken" in s.person_balance.text()
