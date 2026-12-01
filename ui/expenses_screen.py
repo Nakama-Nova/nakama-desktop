@@ -34,6 +34,7 @@ from services.session import Session
 from ui.errors import handle_permissions
 from ui.theme import Colors, Fonts, Theme
 from ui.workers import load_async
+from ui.forms import run_form, toast
 
 CATEGORIES = [
     "Shop rent",
@@ -281,15 +282,15 @@ class ExpensesScreen(QWidget):
     @handle_permissions
     def _add(self, _checked=False):
         d = ExpenseDialog(self, extra_categories=self._headings(), projects=self._projects())
-        if d.exec() == QDialog.DialogCode.Accepted:
-            self._svc.add_expense(d.get_data())
+        if run_form(d, lambda data: self._svc.add_expense(data) or True, failed="Could not add the entry"):
+            toast(self, "Entry added")
             self.refresh_data()
 
     @handle_permissions
     def _edit(self, e: dict):
         d = ExpenseDialog(self, e, self._headings(), projects=self._projects())
-        if d.exec() == QDialog.DialogCode.Accepted:
-            self._svc.edit_expense(e["id"], d.get_data())
+        if run_form(d, lambda data: self._svc.edit_expense(e["id"], data) or True, failed="Could not save the entry"):
+            toast(self, "Entry saved")
             self.refresh_data()
 
     @handle_permissions

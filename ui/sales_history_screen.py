@@ -36,6 +36,7 @@ from ui.receipt_render import receipt_from_sale
 from ui.bill_payments import PaymentsDialog, ReturnDialog
 from ui.components.interactive import ChipBar
 from ui.errors import handle_permissions
+from ui.components.metric_card import MetricCard
 from ui.theme import Colors, Fonts, Theme
 from ui.workers import load_async
 
@@ -208,6 +209,15 @@ class SalesHistoryScreen(QWidget):
         header_row.addWidget(refresh_btn)
         layout.addLayout(header_row)
 
+        stats = QHBoxLayout()
+        stats.setSpacing(14)
+        self.stat_bills = MetricCard("Bills shown", "0", Colors.BRAND_BROWN, icon="🧾")
+        self.stat_total = MetricCard("Billed", "₹0", Colors.GREEN, icon="💰")
+        self.stat_unpaid = MetricCard("Not fully paid", "0", Colors.ORANGE, icon="⏳")
+        for card in (self.stat_bills, self.stat_total, self.stat_unpaid):
+            stats.addWidget(card)
+        layout.addLayout(stats)
+
         self.chips = ChipBar()
         self.chips.changed.connect(lambda _k: self._show())
         layout.addWidget(self.chips)
@@ -300,6 +310,10 @@ class SalesHistoryScreen(QWidget):
 
     def _show(self):
         self._shown = self._visible()
+        live = [s for s in self._shown if not is_cancelled(s)]
+        self.stat_bills.set_value(len(self._shown))
+        self.stat_total.set_value(inr(sum(float(s.get("total_amount") or 0) for s in live)))
+        self.stat_unpaid.set_value(sum(1 for s in live if (s.get("payment_status") or "pending") != "paid"))
         self.table.setRowCount(0)
         for row, sale in enumerate(self._shown):
             self.table.insertRow(row)

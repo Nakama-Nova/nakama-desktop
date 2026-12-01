@@ -56,6 +56,7 @@ from ui.components.interactive import action_buttons
 from ui.errors import handle_permissions
 from ui.expenses_screen import METHODS, date_edit, dialog_buttons, iso, money_spin
 from ui.letters_screen import issue_letter, show_letter
+from ui.components.metric_card import MetricCard
 from ui.theme import Colors, Fonts, Theme
 from ui.workers import load_async
 
@@ -490,6 +491,15 @@ class OrdersScreen(QWidget):
         head.addWidget(self.new_btn)
         root.addLayout(head)
 
+        stats = QHBoxLayout()
+        stats.setSpacing(14)
+        self.stat_shown = MetricCard("Orders shown", "0", Colors.BRAND_BROWN, icon="📦")
+        self.stat_advance = MetricCard("Advance held", "₹0", Colors.GREEN, icon="💰")
+        self.stat_due = MetricCard("Balance to collect", "₹0", Colors.ORANGE, icon="⏳")
+        for card in (self.stat_shown, self.stat_advance, self.stat_due):
+            stats.addWidget(card)
+        root.addLayout(stats)
+
         self.table = _table(["Order", "Date", "Customer", "Items", "Amount", "Paid", "Due", "Status", "Delivery"], self.COL_ITEMS)
         self.table.setItemDelegateForColumn(self.COL_STATUS, PillDelegate(ORDER_TONES, self.table))
         self.table.setMaximumHeight(250)
@@ -595,6 +605,9 @@ class OrdersScreen(QWidget):
             if o["id"] == keep:
                 self.table.selectRow(r)
         self.table.blockSignals(False)
+        self.stat_shown.set_value(len(rows))
+        self.stat_advance.set_value(rupees(sum(float(o.get("advance_paid") or 0) for o in rows)))
+        self.stat_due.set_value(rupees(sum(float(o.get("balance_due") or 0) for o in rows)))
         self.count.setText(f"{len(rows)} order{'s' if len(rows) != 1 else ''}" + ("  (the newest 100)" if len(rows) >= 100 else ""))
         match = next((o for o in rows if o["id"] == keep), None)
         if match:

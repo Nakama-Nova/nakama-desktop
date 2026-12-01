@@ -30,6 +30,7 @@ from ui.errors import handle_permissions
 from ui.stock_dialogs import AdjustStockDialog, MovementsDialog
 from ui.theme import Colors, Fonts, Theme
 from ui.workers import load_async
+from ui.forms import run_form, toast
 
 
 class MaterialDialog(QDialog):
@@ -195,15 +196,15 @@ class MaterialsScreen(QWidget):
     @handle_permissions
     def _add(self, _checked=False):
         d = MaterialDialog(self)
-        if d.exec() == QDialog.DialogCode.Accepted:
-            self._svc.create_material(d.get_data())
+        if run_form(d, lambda data: self._svc.create_material(data) or True, failed="Could not add the material"):
+            toast(self, "Material added")
             self.refresh_data()
 
     @handle_permissions
     def _edit(self, m: dict):
         d = MaterialDialog(self, m)
-        if d.exec() == QDialog.DialogCode.Accepted:
-            self._svc.update_material(m["id"], d.get_data())
+        if run_form(d, lambda data: self._svc.update_material(m["id"], data) or True, failed="Could not save the material"):
+            toast(self, "Material saved")
             self.refresh_data()
 
     @handle_permissions
