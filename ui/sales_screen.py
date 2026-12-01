@@ -53,6 +53,7 @@ from services.inventory_service import InventoryService
 from services.event_bus import EventBus, SALE_CREATED
 from services import app_settings
 from services.money import inr
+from services.upi import valid_vpa
 from services import gst
 from services.billing import change_or_balance, discount_amount, payment_status, received_total
 
@@ -281,6 +282,11 @@ class SalesScreen(QWidget):
         self.till_hint.setStyleSheet(f"color: {Colors.WARNING};")
         self.till_hint.setVisible(False)
         col.addWidget(self.till_hint)
+        self.counter_btn = IconButton("Counter mode (F11)")
+        self.counter_btn.setToolTip("Full screen for the till: F11 or Esc to leave. Ctrl+2 New Bill, Ctrl+3 Till.")
+        self.counter_btn.setStyleSheet(Theme.btn("secondary", "sm", outline=True))
+        self.counter_btn.clicked.connect(lambda _c=False: self.counter_mode_requested.emit())
+        col.addWidget(self.counter_btn)
         self.place_pick.currentIndexChanged.connect(lambda _i: self._till_hint_refresh())
 
         col.addSpacing(6)
@@ -343,6 +349,11 @@ class SalesScreen(QWidget):
         self.received_in.setStyleSheet(Theme.input_style())
         self.received_in.valueChanged.connect(self._received_changed)
         self.pay_pick.currentIndexChanged.connect(self._pay_pick_changed)
+        self.upi_btn = IconButton("Show UPI QR")
+        self.upi_btn.setStyleSheet(Theme.btn("secondary", "sm", outline=True))
+        self.upi_btn.setVisible(False)
+        self.upi_btn.clicked.connect(self._show_upi)
+        col.addWidget(self.upi_btn)
         rrow.addWidget(rrow_lbl)
         rrow.addWidget(self.received_in, 1)
         col.addLayout(rrow)
@@ -498,7 +509,11 @@ class SalesScreen(QWidget):
     def _till_hint_show(self, place: dict, shift) -> None:
         if self._till_target() != place:
             return  # the place changed while we asked
-        self.till_hint.setText(f"No till is open at {place['name']}. Open it on the Till page so today's cash adds up.")
+        must = place.get("require_till")
+        self.till_hint.setText(
+            f"No till is open at {place['name']}. "
+            + ("Bills here are refused until you open it on the Till page." if must else "Open it on the Till page so today's cash adds up.")
+        )
         self.till_hint.setVisible(shift is None)
 
     def _sold_from(self) -> str | None:
@@ -864,7 +879,20 @@ class SalesScreen(QWidget):
             self.gstin_note.setText(f"GSTIN looks right. State: {state}.")
             self.gstin_note.setVisible(True)
 
+    def _upi_ready(self) -> bool:
+        return self.pay_pick.currentData() == "upi" and valid_vpa(app_settings.get("shop_upi_id"))
+
+    def _show_upi(self, _checked=False):
+        from ui.upi_dialog import UpiDialog
+
+        amount = self.received_in.value() or self._total
+        try:
+            UpiDialog(self, app_settings.get("shop_upi_id"), app_settings.get("shop_upi_name"), amount).exec()
+        except ValueError as exc:
+            QMessageBox.information(self, "UPI", str(exc))
+
     def _pay_pick_changed(self, _i=0):
+        self.upi_btn.setVisible(self._upi_ready())
         paying = self.pay_pick.currentData() is not None  # "Not paid yet": nothing handed over
         self.received_in.setEnabled(paying)
         self.split_btn.setEnabled(paying)
@@ -950,6 +978,7 @@ class SalesScreen(QWidget):
     # Invoice generation: checked here, sent from a worker thread, finished here
     # ------------------------------------------------------------------
     _bill_in_flight = False
+    counter_mode_requested = pyqtSignal()  # the Counter mode button: the window goes full screen
     bill_finished = pyqtSignal(str)  # how it ended: created, offline, buyer_failed, server_refused, no_invoice, failed
 
     @handle_permissions

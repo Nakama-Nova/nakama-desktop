@@ -348,6 +348,7 @@ class MainWindow(QMainWindow):
         # Initialize screens
         self.dashboard_view = DashboardWindow()
         self.sales_view = SalesScreen()
+        self.sales_view.counter_mode_requested.connect(self.toggle_counter_mode)
         self.inventory_view = InventoryWindow()
         self.customers_view = CustomersScreen()
         self.sales_history_view = SalesHistoryScreen()
@@ -745,7 +746,7 @@ class MainWindow(QMainWindow):
     def _install_shortcuts(self):
         """F5 refreshes this screen, Ctrl+F jumps to its search box, Ctrl+1..9 open the first nine
         sidebar entries (the ones this role can see, in the order shown)."""
-        keys = {"F5": self._refresh_current, "Ctrl+F": self._focus_search, "Ctrl+K": self._open_goto, "Ctrl+,": self._open_settings}
+        keys = {"F11": self.toggle_counter_mode, "F5": self._refresh_current, "Ctrl+F": self._focus_search, "Ctrl+K": self._open_goto, "Ctrl+,": self._open_settings}
         for n in range(1, 10):
             keys[f"Ctrl+{n}"] = lambda n=n: self._go_to_nth(n)
         self._shortcuts = []
@@ -753,6 +754,28 @@ class MainWindow(QMainWindow):
             sc = QShortcut(QKeySequence(key), self)
             sc.activated.connect(slot)
             self._shortcuts.append(sc)
+
+    counter_mode = False
+
+    def toggle_counter_mode(self) -> None:
+        """Full screen with the side panel out of the way, for a till all day: the bill, the till and
+        the keyboard shortcuts stay. F11 or Esc leaves it."""
+        self.counter_mode = not self.counter_mode
+        self.sidebar.setVisible(not self.counter_mode)
+        if self.counter_mode:
+            self._was_maximised = self.isMaximized()
+            self.showFullScreen()
+            new_bill = next((i for _, label, i in self.NAV_ITEMS if label == "New Bill"), None)
+            if new_bill is not None and self._can_see("New Bill"):
+                self._switch_page(new_bill)
+        else:
+            self.showMaximized() if getattr(self, "_was_maximised", True) else self.showNormal()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape and self.counter_mode:
+            self.toggle_counter_mode()
+            return
+        super().keyPressEvent(event)
 
     def _open_settings(self):
         """Ctrl+, or the account menu: this computer's settings."""
