@@ -59,6 +59,7 @@ from ui.orders_screen import OrdersScreen
 from ui.designs_screen import DesignsScreen
 from ui.letters_screen import LettersScreen
 from ui.places_screen import PlacesScreen
+from ui.till_screen import TillScreen
 from ui.machines_screen import MachinesScreen
 from ui.budgets_screen import BudgetsScreen
 from ui.finance_screen import FinanceScreen
@@ -117,6 +118,7 @@ class MainWindow(QMainWindow):
     NAV_ITEMS = [
         ("🏠", "Home", 0),
         ("🧾", "New Bill", 1),
+        ("🧮", "Till", 24),
         ("📜", "Bill History", 4),
         ("📋", "Orders", 15),
         ("👤", "Buyers", 3),
@@ -141,7 +143,7 @@ class MainWindow(QMainWindow):
         ("🔑", "Roles", 22),
     ]
     NAV_SECTIONS = {
-        "Selling": ["New Bill", "Bill History", "Orders", "Buyers", "Letters"],
+        "Selling": ["New Bill", "Till", "Bill History", "Orders", "Buyers", "Letters"],
         "Stock and buying": ["Stock", "Materials", "Purchases", "Places"],
         "Workshop": ["3D Lab", "Restoration", "Designs", "Machines and tools"],
         "People and pay": ["Attendance", "Leave", "Wages", "Staff"],
@@ -152,6 +154,7 @@ class MainWindow(QMainWindow):
     NAV_ACTIONS = {
         "Home": ("items:item:read", "attendance:record:read_own", "sales:sale:create", "reports:dashboard:read"),
         "New Bill": ("sales:sale:create",),
+        "Till": ("pos:till:open", "pos:till:manage"),
         "Bill History": ("sales:sale:read",),
         "Orders": ("sales:order:read",),
         "Buyers": ("sales:customer:read",),
@@ -367,6 +370,7 @@ class MainWindow(QMainWindow):
         self.finance_view = FinanceScreen()
         self.roles_view = RolesScreen()
         self.leave_view = LeaveScreen()
+        self.till_view = TillScreen()
 
         self.content_stack.addWidget(self.dashboard_view)  # 0
         self.content_stack.addWidget(self.sales_view)  # 1
@@ -392,6 +396,7 @@ class MainWindow(QMainWindow):
         self.content_stack.addWidget(self.finance_view)  # 21
         self.content_stack.addWidget(self.roles_view)  # 22
         self.content_stack.addWidget(self.leave_view)  # 23
+        self.content_stack.addWidget(self.till_view)  # 24
 
         Theme.stripe_tables(self)
         self._decorate_empty_states()

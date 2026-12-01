@@ -46,6 +46,8 @@ from ui.components.glass import AsyncWorker, GlassCard, ResponsiveSplitWorkspace
 from ui.theme import tabular, tabular_font
 from services.api_client import ForbiddenError
 from services.sales_service import BillPdfError, SalesService
+from services.session import Session
+from services.till_service import OPEN_ACTION, TillService
 from services.customer_service import CustomerService
 from services.inventory_service import InventoryService
 from services.event_bus import EventBus, SALE_CREATED
@@ -273,6 +275,13 @@ class SalesScreen(QWidget):
         place_col.addWidget(self.place_pick)
         self.place_box.setVisible(False)
         col.addWidget(self.place_box)
+        # A reminder, never a block: a counter with a till and no open shift is told so
+        self.till_hint = QLabel()
+        self.till_hint.setWordWrap(True)
+        self.till_hint.setStyleSheet(f"color: {Colors.WARNING};")
+        self.till_hint.setVisible(False)
+        col.addWidget(self.till_hint)
+        self.place_pick.currentIndexChanged.connect(lambda _i: self._till_hint_refresh())
 
         col.addSpacing(6)
         self.subtotal_lbl = self._money_row(col, "Subtotal")
@@ -463,6 +472,34 @@ class SalesScreen(QWidget):
         sellers = selling_places(places)
         self.place_pick.set_places(sellers)
         self.place_box.setVisible(len(sellers) >= 2)
+        self._sellers = sellers
+        self._till_hint_refresh()
+
+    def _till_target(self) -> dict | None:
+        """The counter this bill will be rung at, when it has a till this person may open."""
+        sellers = getattr(self, "_sellers", [])
+        pid = self._sold_from()
+        place = next((p for p in sellers if p["id"] == pid), None) if pid else (sellers[0] if len(sellers) == 1 else None)
+        if place and place.get("has_till") and Session.can(OPEN_ACTION, place["id"]):
+            return place
+        return None
+
+    def _till_hint_refresh(self) -> None:
+        place = self._till_target()
+        if place is None:
+            self.till_hint.setVisible(False)
+            return
+        run_async(
+            lambda: TillService().current(place["id"]),
+            lambda shift, p=place: self._till_hint_show(p, shift),
+            lambda _e: self.till_hint.setVisible(False),
+        )
+
+    def _till_hint_show(self, place: dict, shift) -> None:
+        if self._till_target() != place:
+            return  # the place changed while we asked
+        self.till_hint.setText(f"No till is open at {place['name']}. Open it on the Till page so today's cash adds up.")
+        self.till_hint.setVisible(shift is None)
 
     def _sold_from(self) -> str | None:
         return self.place_pick.place_id() if not self.place_box.isHidden() else None
