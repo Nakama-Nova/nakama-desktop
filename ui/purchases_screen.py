@@ -31,6 +31,8 @@ from PyQt6.QtWidgets import (
 from ui.icons import IconButton
 from services.money import inr
 from services.inventory_service import InventoryService
+from services.money_service import MoneyService
+from ui.expenses_screen import CATEGORIES, METHODS
 from services.places_service import NOT_PLACED, PlacesService
 from services.stock_service import StockService
 from ui.errors import handle_permissions
@@ -75,7 +77,19 @@ class NewPurchaseDialog(QDialog):
         self.paid = _combo(PAY_CHOICES)
         self.notes = QLineEdit()
         self.notes.setStyleSheet(Theme.input_style())
+        self.mode = _combo([
+            ("Stock: materials and products (adds to stock when received)", "stock"),
+            ("General: tools, packing, repairs, anything not kept in stock", "general"),
+        ])
+        self.heading = QComboBox()  # general purchases are entered as an expense under this heading
+        self.heading.setEditable(True)
+        self.heading.addItems(CATEGORIES)
+        self.heading.setStyleSheet(Theme.input_style())
+        self.method = _combo(METHODS)  # how a general purchase was paid
         for label, w in [
+            ("This is", self.mode),
+            ("Heading", self.heading),
+            ("Paid by", self.method),
             ("Supplier", self.supplier),
             ("Bill number", self.invoice),
             ("Date", self.date),
@@ -84,10 +98,14 @@ class NewPurchaseDialog(QDialog):
             ("Note", self.notes),
         ]:
             form.addRow(QLabel(label, styleSheet=Theme.label()), w)
+        self.form = form
         root.addLayout(form)
 
         # one line: what, how much, price
         add_row = QHBoxLayout()
+        self.what_text = QLineEdit()  # general purchases: what was bought, in words
+        self.what_text.setPlaceholderText("What you bought, for example 12 mm chisel set")
+        self.what_text.setStyleSheet(Theme.input_style())
         self.what = QComboBox()
         for m in materials:
             self.what.addItem(f"Material: {m['name']} ({m.get('unit') or ''})", ("raw_material_id", m["id"]))
@@ -106,12 +124,15 @@ class NewPurchaseDialog(QDialog):
         add = IconButton("➕ Add line")
         add.setStyleSheet(Theme.btn_secondary())
         add.clicked.connect(self._add_line)
-        for w in (self.what, self.qty, self.price, self.gst, add):
+        for w in (self.what, self.what_text, self.qty, self.price, self.gst, add):
             if isinstance(w, QDoubleSpinBox):
                 w.setStyleSheet(Theme.input_style())
             add_row.addWidget(w)
         add_row.setStretch(0, 3)
+        add_row.setStretch(1, 3)
         root.addLayout(add_row)
+        self.mode.currentIndexChanged.connect(self._mode_changed)
+        self._mode_changed()
 
         self.table = QTableWidget(0, 5)
         self.table.setHorizontalHeaderLabels(["What", "Qty", "Price", "GST", ""])
@@ -136,7 +157,36 @@ class NewPurchaseDialog(QDialog):
         bottom.addWidget(save)
         root.addLayout(bottom)
 
+    def _general(self) -> bool:
+        return self.mode.currentData() == "general"
+
+    def _mode_changed(self, _i=0):
+        """A stock purchase picks materials and products; a general one is typed in words and is
+        recorded as an expense (the server's purchase lines must name a material or a product)."""
+        general = self._general()
+        self.what.setVisible(not general)
+        self.what_text.setVisible(general)
+        for w in (self.heading, self.method):
+            self.form.setRowVisible(w, general)
+        for w in (self.kind, self.paid):
+            self.form.setRowVisible(w, not general)
+        if self._lines:  # lines of the other kind do not carry over
+            self._lines.clear()
+            self._redraw()
+
     def _add_line(self):
+        if self._general():
+            label = self.what_text.text().strip()
+            if not label or self.qty.value() <= 0:
+                QMessageBox.warning(self, "Line", "Say what you bought and a quantity above zero.")
+                return
+            self._lines.append(
+                {"label": label, "quantity": self.qty.value(), "unit_price": self.price.value(), "gst_percent": self.gst.currentData()}
+            )
+            self.what_text.clear()
+            self.qty.setValue(0)
+            self._redraw()
+            return
         if self.what.count() == 0 or self.qty.value() <= 0:
             QMessageBox.warning(self, "Line", "Choose what you bought and a quantity above zero.")
             return
@@ -183,6 +233,23 @@ class NewPurchaseDialog(QDialog):
     def get_data(self) -> dict:
         d = self.date.date()
         when = datetime(d.year(), d.month(), d.day(), 12, 0)
+        if self._general():
+            total = sum(l["quantity"] * l["unit_price"] * (1 + l["gst_percent"] / 100) for l in self._lines)
+            what = "; ".join(f"{l['quantity']:g} x {l['label']} at {inr(l['unit_price'])}" + (f" +{l['gst_percent']}% GST" if l["gst_percent"] else "") for l in self._lines)
+            bill = self.invoice.text().strip()
+            note = " | ".join(x for x in (what, f"Bill {bill}" if bill else "", self.notes.text().strip()) if x)
+            supplier = self.supplier.currentText() if self.supplier.currentData() else ""
+            return {
+                "general": True,
+                "expense": {
+                    "spent_on": when.date().isoformat(),
+                    "category": self.heading.currentText().strip() or CATEGORIES[0],
+                    "amount": round(total, 2),
+                    "payee": supplier or None,
+                    "method": self.method.currentData(),
+                    "notes": note[:500] or None,
+                },
+            }
         return {
             "supplier_id": self.supplier.currentData(),
             "invoice_number": self.invoice.text().strip() or None,
@@ -304,9 +371,17 @@ class PurchasesScreen(QWidget):
             self._svc.materials(),
             self._inventory.get_items() or [],
         )
-        if run_form(dialog, lambda data: self._svc.create_purchase(data) or True, failed="Could not save the purchase"):
-            toast(self, "Purchase saved")
+        made = run_form(dialog, self._save_purchase, failed="Could not save the purchase")
+        if made:
+            toast(self, "General purchase saved as an expense" if made == "general" else "Purchase saved")
             self.refresh_data()
+
+    def _save_purchase(self, data: dict):
+        """A stock purchase goes to the server's purchases; a general one has no material or product
+        for a line to name, so it is entered as an expense."""
+        if data.get("general"):
+            return "general" if MoneyService().add_expense(data["expense"]) is not None else None
+        return "stock" if self._svc.create_purchase(data) is not None else None
 
     @handle_permissions
     def _view(self, p: dict):

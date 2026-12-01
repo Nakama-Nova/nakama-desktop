@@ -16,7 +16,7 @@ class FakeApi:
         self.calls.append(("get", path))
         return {"pay_types": []}
 
-    def _get_bytes(self, path, token):
+    def get_pdf(self, path, token, what="document"):
         self.calls.append(("bytes", path))
         return b"%PDF-1.4"
 
@@ -56,3 +56,25 @@ def test_the_servers_payslip_pdf_is_fetched_by_payment_and_saved(tmp_path, monke
     api = FakeApi()
     path = MoneyService(api).payslip_pdf("pay7")
     assert api.calls == [("bytes", "/payroll/payments/pay7/payslip.pdf")] and path.read_bytes().startswith(b"%PDF")
+
+
+def test_an_old_server_without_the_route_is_told_so_plainly(monkeypatch):
+    import pytest
+
+    from services.api_client import APIClient, APIError
+
+    api = APIClient(base_url="http://x")
+
+    def missing(self, path, token):
+        raise APIError(404, '{"detail": "Not Found"}')
+
+    monkeypatch.setattr(APIClient, "_get_file", missing)
+    with pytest.raises(RuntimeError, match="cannot make a ID card yet"):
+        api.get_pdf("/people/users/u/id-card.pdf", "t", "ID card")
+
+    def gone(self, path, token):
+        raise APIError(404, '{"detail": "Staff member not found"}')
+
+    monkeypatch.setattr(APIClient, "_get_file", gone)
+    with pytest.raises(RuntimeError, match="Staff member not found"):
+        api.get_pdf("/people/users/u/id-card.pdf", "t", "ID card")

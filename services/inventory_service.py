@@ -58,6 +58,14 @@ class InventoryService:
             pass  # the cache is a convenience; never break billing over it
 
     @staticmethod
+    def clear_cache() -> None:
+        """Forget the saved stock list (at sign-out: it is shop data, not the next user's)."""
+        try:
+            ITEMS_CACHE.unlink()
+        except OSError:
+            pass
+
+    @staticmethod
     def _read_cache() -> list | None:
         try:
             return json.loads(ITEMS_CACHE.read_text(encoding="utf-8"))

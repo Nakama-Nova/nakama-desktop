@@ -72,11 +72,37 @@ def paint_barcode(p: QPainter, sku: str, box: QRectF, k: float) -> bool:
     return True
 
 
+MIN_TEXT_PX = 14  # about 1.2 mm at 300 dpi: the smallest print that is still read
+
+
+def fit_text(p, rect: QRectF, text: str, px: float, bold=False, wrap=False, min_px: float = MIN_TEXT_PX):
+    """(px, text) that fit `rect`: the text is made smaller until it fits (a long name on a small
+    label gets a smaller type, not a cut-off one); only when even the smallest type is too big is
+    the end replaced with an ellipsis."""
+    flags = int(Qt.TextFlag.TextWordWrap) if wrap else 0
+    min_px = min(min_px, px)
+
+    def fits(size, s):
+        p.setFont(_font(size, bold))
+        box = p.fontMetrics().boundingRect(QRectF(0, 0, rect.width(), 1e6).toRect(), flags, s)
+        return box.height() <= rect.height() + 0.5 and (wrap or box.width() <= rect.width() + 0.5)
+
+    size = px
+    while size > min_px and not fits(size, text):
+        size = max(min_px, size * 0.92)
+    if not fits(size, text):
+        words = text.rstrip("… ")
+        while len(words) > 1 and not fits(size, words + "…"):
+            words = words[:-1].rstrip()
+        text = words + "…"
+    return size, text
+
+
 def _text(p, rect: QRectF, text: str, px: float, bold=False, align=Qt.AlignmentFlag.AlignLeft, lines=1):
-    p.setFont(_font(px, bold))
+    size, text = fit_text(p, rect, text, px, bold, wrap=lines != 1)
+    p.setFont(_font(size, bold))
     p.setPen(BLACK)
     if lines == 1:
-        text = QFontMetricsF(p.font()).elidedText(text, Qt.TextElideMode.ElideRight, rect.width())
         p.drawText(rect, int(align | Qt.AlignmentFlag.AlignVCenter), text)
     else:
         p.save()
@@ -102,7 +128,7 @@ def paint_label(p: QPainter, k: float, x: float, y: float, fmt: LabelFormat, ite
             bw_, bh_ = brand.width() * s, brand.height() * s
             p.drawImage(QRectF(X + (W - bw_) / 2, top, bw_, bh_), brand)
             top += bh_ + pad
-        _text(p, QRectF(X + pad, top, W - 2 * pad, 0.12 * H), name, 0.045 * H, True, CENTER, lines=2)
+        _text(p, QRectF(X + pad, top, W - 2 * pad, 0.12 * H), name, 0.045 * H, True, CENTER, lines=3)
         top += 0.12 * H + pad / 2
         q = min(W - 2 * pad, 0.42 * H)
         paint_qr(p, sku, QRectF(X + (W - q) / 2, top, q, q), logo)
@@ -120,8 +146,8 @@ def paint_label(p: QPainter, k: float, x: float, y: float, fmt: LabelFormat, ite
         rx = X + pad + q + pad
         rw = X + W - pad - rx
         row = H - 2 * pad
-        _text(p, QRectF(rx, Y + pad, rw, row * 0.38), name, row * 0.17, True, lines=2)
-        cur = Y + pad + row * 0.40
+        _text(p, QRectF(rx, Y + pad, rw, row * 0.42), name, row * 0.17, True, lines=3)
+        cur = Y + pad + row * 0.44
         if price:
             _text(p, QRectF(rx, cur, rw, row * 0.2), price, row * 0.17, True)
             cur += row * 0.21

@@ -33,9 +33,7 @@ class StaffService:
         import tempfile
         from pathlib import Path
 
-        pdf = self._api._get_bytes(f"/people/users/{user['id']}/id-card.pdf", self._t())
-        if pdf is None:
-            raise RuntimeError("The ID card could not be fetched. Try again.")
+        pdf = self._api.get_pdf(f"/people/users/{user['id']}/id-card.pdf", self._t(), "ID card")
         folder = Path(tempfile.gettempdir()) / "vriksha-letters"
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"id-card-{user.get('staff_code') or user['id']}.pdf"

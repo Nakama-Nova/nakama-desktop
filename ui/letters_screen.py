@@ -10,7 +10,7 @@ opens as a PDF; a wrong one is voided, never deleted. The owner edits the letter
 import shutil
 from pathlib import Path
 
-from PyQt6.QtCore import QTimer
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -50,7 +50,8 @@ from services.restoration_service import RestorationService
 from services.session import Session
 from services.stock_service import StockService
 from ui.errors import handle_permissions
-from ui.forms import run_form
+from ui.forms import run_form, toast
+from services import gst
 from ui.expenses_screen import METHODS, date_edit, dialog_buttons, iso, money_spin
 from ui.item_scan import open_file
 from ui.theme import Colors, Fonts, Theme
@@ -345,27 +346,111 @@ class CertificateDialog(QDialog):
         }
 
 
+class _Box(QPlainTextEdit):
+    """A few lines of text that reads and writes like a one-line field (so the form treats both alike)."""
+
+    def text(self) -> str:
+        return self.toPlainText()
+
+    def setText(self, value: str) -> None:
+        self.setPlainText(value)
+
+
+# what each letterhead field is for, in plain words, and whether it takes more than one line
+LETTERHEAD_HELP = {
+    "name": "Printed large at the top of every letter. Required.",
+    "tagline": "A short line under the name, for example what the shop makes.",
+    "address": "The full address; press Enter for a new line.",
+    "phone": "The number customers call. Printed under the address.",
+    "email": "Printed next to the phone number.",
+    "gstin": "Leave empty until the shop is registered; it is printed only when given.",
+    "signatory_name": "Whose name goes under the signature line.",
+    "signatory_title": "Their position, for example Proprietor.",
+    "footer_note": "A line at the bottom of every letter, for example thanks or bank details.",
+}
+LETTERHEAD_MULTILINE = {"address": 3, "footer_note": 2}
+
+
 class LetterheadDialog(QDialog):
-    """The name, address and signatory printed at the top of every letter (owner only)."""
+    """The name, address and signatory printed at the top of every letter (owner only), with a
+    preview that shows what will be printed as it is typed."""
 
     def __init__(self, parent, profile: dict):
         super().__init__(parent)
-        form = _form_dialog(self, "Letterhead", 520)
-        self.fields = {key: _line(profile.get(key) or "") for key, _label in LETTERHEAD_FIELDS}
-        _rows(form, [(label, self.fields[key]) for key, label in LETTERHEAD_FIELDS])
+        form = _form_dialog(self, "Letterhead", 640)
+        self.fields = {}
+        for key, _label in LETTERHEAD_FIELDS:
+            if key in LETTERHEAD_MULTILINE:
+                box = _Box(profile.get(key) or "")
+                box.setFixedHeight(22 * LETTERHEAD_MULTILINE[key] + 24)
+                self.fields[key] = box
+            else:
+                self.fields[key] = _line(profile.get(key) or "")
+        for key, label in LETTERHEAD_FIELDS:
+            widget = self.fields[key]
+            widget.setToolTip(LETTERHEAD_HELP[key])
+            hint = QLabel(LETTERHEAD_HELP[key])
+            hint.setWordWrap(True)
+            hint.setStyleSheet(f"color: {Colors.TEXT_MUTED}; font-size: {Fonts.BODY_SM}px;")
+            holder = QWidget()
+            column = QVBoxLayout(holder)
+            column.setContentsMargins(0, 0, 0, 0)
+            column.setSpacing(2)
+            column.addWidget(widget)
+            column.addWidget(hint)
+            form.addRow(QLabel(label + (" *" if key == "name" else ""), styleSheet=Theme.label()), holder)
+            widget.textChanged.connect(self._preview)
+        self.preview = QLabel()
+        self.preview.setWordWrap(True)
+        self.preview.setTextFormat(Qt.TextFormat.RichText)
+        self.preview.setStyleSheet(f"background: {Colors.CARD_BG}; border: 1px solid {Colors.CARD_BORDER}; border-radius: 10px; padding: 14px;")
+        form.addRow(QLabel("How it prints", styleSheet=Theme.label()), self.preview)
         note = QLabel("Letters already issued keep the letterhead they were issued with.")
         note.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
         form.addRow(note)
         form.addRow(dialog_buttons(self))
+        self._preview()
+
+    def _preview(self, *_):
+        from html import escape
+
+        v = {k: escape(w.text().strip()) for k, w in self.fields.items()}
+        lines = [f"<div style='font-size:18px; font-weight:700;'>{v['name'] or '(name)'}</div>"]
+        if v["tagline"]:
+            lines.append(f"<div style='font-style:italic;'>{v['tagline']}</div>")
+        if v["address"]:
+            lines.append(v["address"].replace("\n", "<br>"))
+        contact = " · ".join(x for x in (v["phone"], v["email"]) if x)
+        if contact:
+            lines.append(contact)
+        if v["gstin"]:
+            lines.append(f"GSTIN: {v['gstin'].upper()}")
+        if v["footer_note"]:
+            lines.append(f"<div style='color:gray; font-size:11px;'>{v['footer_note'].replace(chr(10), '<br>')}</div>")
+        if v["signatory_name"]:
+            who = v["signatory_name"] + (f", {v['signatory_title']}" if v["signatory_title"] else "")
+            lines.append(f"<div style='margin-top:6px;'>Signed by {who}</div>")
+        self.preview.setText("<br>".join(lines))
 
     def _check(self):
+        self.accept()  # the form that shows this dialog checks the fields (run_form calls problems())
+
+    def problems(self):
+        found = []
         if not self.fields["name"].text().strip():
-            QMessageBox.warning(self, "Check the form", "The letterhead needs a name.")
-        else:
-            self.accept()
+            found.append((self.fields["name"], "The letterhead needs a name"))
+        email = self.fields["email"].text().strip()
+        if email and ("@" not in email or "." not in email.split("@")[-1]):
+            found.append((self.fields["email"], "That email address does not look right"))
+        problem = gst.gstin_problem(self.fields["gstin"].text())
+        if problem:
+            found.append((self.fields["gstin"], problem))
+        return found
 
     def get_data(self) -> dict:
-        return {key: e.text().strip() for key, e in self.fields.items()}
+        data = {key: e.text().strip() for key, e in self.fields.items()}
+        data["gstin"] = gst.clean(data["gstin"]) if data["gstin"] else ""
+        return data
 
 
 class _StaffLetterDialog(QDialog):
@@ -675,6 +760,5 @@ class LettersScreen(QWidget):
     @handle_permissions
     def _letterhead(self):
         d = LetterheadDialog(self, self._svc.profile())
-        if d.exec() == QDialog.DialogCode.Accepted:
-            self._svc.save_profile(d.get_data())
-            QMessageBox.information(self, "Saved", "The letterhead is saved. New letters will use it.")
+        if run_form(d, lambda data: self._svc.save_profile(data) or True, [(d.fields["name"], "Name")], "Could not save the letterhead"):
+            toast(self, "Letterhead saved: new letters will use it")
