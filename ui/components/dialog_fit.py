@@ -85,7 +85,13 @@ def fade_in(dialog: QDialog, ms: int = 120) -> None:
     anim.setStartValue(0.0)
     anim.setEndValue(1.0)
     anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-    anim.finished.connect(lambda d=dialog: d.setWindowOpacity(1.0))
+    def finished(d=dialog):
+        try:
+            d.setWindowOpacity(1.0)
+        except RuntimeError:  # the dialog closed and was deleted first
+            pass
+
+    anim.finished.connect(finished)
     dialog._fade = anim
     anim.start()
 

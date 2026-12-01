@@ -82,7 +82,7 @@ def flag(widget: QWidget, message: str = "") -> None:
         for name in _CHANGED:
             signal = getattr(widget, name, None)
             if signal is not None:
-                signal.connect(lambda *_a, w=widget: unflag(w))
+                signal.connect(lambda *_a, w=widget: _safe_unflag(w))
                 break
     if widget.isVisible():
         _shake(widget)
@@ -92,6 +92,13 @@ def unflag(widget: QWidget) -> None:
     if widget.property("invalid"):
         widget.setProperty("invalid", False)
         _repolish(widget)
+
+
+def _safe_unflag(widget: QWidget) -> None:
+    try:
+        unflag(widget)
+    except RuntimeError:  # the form closed first
+        pass
 
 
 def _is_empty(widget: QWidget) -> bool:
@@ -306,12 +313,15 @@ def toast(parent: QWidget | None, text: str, ms: int = 2200) -> None:
     appear.start()
 
     def leave() -> None:
-        out = QPropertyAnimation(fade, b"opacity", label)
-        out.setDuration(220)
-        out.setStartValue(1.0)
-        out.setEndValue(0.0)
-        out.finished.connect(label.deleteLater)
-        label._out = out
-        out.start()
+        try:
+            out = QPropertyAnimation(fade, b"opacity", label)
+            out.setDuration(220)
+            out.setStartValue(1.0)
+            out.setEndValue(0.0)
+            out.finished.connect(label.deleteLater)
+            label._out = out
+            out.start()
+        except RuntimeError:  # the window closed while the toast was showing: nothing left to fade
+            pass
 
     QTimer.singleShot(ms, leave)
