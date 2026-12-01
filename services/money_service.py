@@ -75,6 +75,20 @@ class MoneyService:
         params = {"user_id": user_id}
         return self._api._get("/payroll/payments", self._t(), params=params) or []
 
+    def payslip_pdf(self, payment_id: str):
+        """The server's own payslip for a pay-out (period, attendance, each extra, net pay in words), saved to a temporary folder."""
+        import tempfile
+        from pathlib import Path
+
+        pdf = self._api._get_bytes(f"/payroll/payments/{payment_id}/payslip.pdf", self._t())
+        if pdf is None:
+            raise RuntimeError("The payslip could not be fetched. Try again.")
+        folder = Path(tempfile.gettempdir()) / "vriksha-letters"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"payslip-{payment_id}.pdf"
+        path.write_bytes(pdf)
+        return path
+
     def add_work_entry(self, data: dict) -> dict:
         return self._api._post("/payroll/work-entries", self._t(), json=data)
 

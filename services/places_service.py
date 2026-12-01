@@ -23,6 +23,10 @@ class PlacesService:
     def places(self) -> list:
         return self._api._get("/plant-units/", self._t()) or []
 
+    def locate(self, latitude: float, longitude: float) -> dict:
+        """Which place a point counts as ({"plant_unit_id": None} means off site), for trying an outline."""
+        return self._api._get("/plant-units/locate", self._t(), params={"latitude": latitude, "longitude": longitude}) or {}
+
     def save_place(self, data: dict, place_id: str | None = None) -> dict:
         if place_id:
             return self._api._put(f"/plant-units/{place_id}", self._t(), json=data)

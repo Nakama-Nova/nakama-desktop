@@ -27,6 +27,7 @@ from PyQt6.QtWidgets import (
 from services.api_client import APIError
 from services.leave_service import STATUS_WORDS, LeaveService
 from services.session import Session
+from ui.components.glass import AsyncWorker
 from ui.errors import handle_permissions
 from ui.icons import IconButton
 from ui.theme import Colors, Fonts, Theme
@@ -91,6 +92,11 @@ class LeaveScreen(QWidget):
         self.table.verticalHeader().setVisible(False)
         Theme.style_table(self.table)
         v.addWidget(self.table, 1)
+        self.person_balance = QLabel("")  # for the people who approve: what the person asking has left
+        self.person_balance.setWordWrap(True)
+        self.person_balance.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
+        v.addWidget(self.person_balance)
+        self.table.itemSelectionChanged.connect(self._show_person_balance)
         row = QHBoxLayout()
         row.addStretch()
         self.approve_btn = QPushButton("Approve selected")
@@ -151,6 +157,32 @@ class LeaveScreen(QWidget):
                 cells.insert(0, r.get("user_name") or (r.get("user") or {}).get("full_name") or "")
             for c, text in enumerate(cells):
                 self.table.setItem(i, c, QTableWidgetItem(text))
+
+    def _show_person_balance(self) -> None:
+        """Select a request and see what that person has left of that kind, before deciding."""
+        r = self._selected()
+        if not self._can_decide or not r or not r.get("user_id"):
+            self.person_balance.setText("")
+            return
+        who = r.get("user_name") or "They"
+        self.person_balance.setText(f"Looking up what {who} has left…")
+        worker = AsyncWorker(lambda: self._svc.balances_of(r["user_id"]), self)
+        worker.success.connect(lambda rows, rid=r["id"], w=who, kind=r.get("leave_type_id"): self._person_balance_in(rid, w, kind, rows))
+        worker.error.connect(lambda _e: self.person_balance.setText(""))  # not allowed or no connection: the request itself is enough
+        self._balance_worker = worker
+        worker.start()
+
+    def _person_balance_in(self, request_id: str, who: str, kind, rows: list) -> None:
+        current = self._selected()
+        if not current or current["id"] != request_id:
+            return  # they moved on to another row while this was coming
+        mine = next((b for b in rows if b.get("leave_type_id") == kind), None)
+        if mine is None:
+            self.person_balance.setText("")
+        elif mine.get("left") is None:
+            self.person_balance.setText(f"{who}: {mine['name']} has no limit ({mine.get('used') or 0:g} taken this year).")
+        else:
+            self.person_balance.setText(f"{who} has {mine['left']:g} day(s) of {mine['name']} left this year (of {mine.get('yearly_days') or 0:g}).")
 
     def _selected(self) -> dict | None:
         row = self.table.currentRow()
