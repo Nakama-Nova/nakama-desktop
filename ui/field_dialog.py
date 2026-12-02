@@ -23,14 +23,17 @@ class _OptionalDate(QWidget):
         super().__init__()
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
-        self.on = QCheckBox()
+        self.on = QCheckBox("Set a date")  # words, so it can be found whatever the theme
         self.date = QDateEdit(QDate.fromString(value, "yyyy-MM-dd") if value else QDate.currentDate())
         self.date.setCalendarPopup(True)
+        self.date.setDisplayFormat("dd MMM yyyy")
+        self.date.setStyleSheet(Theme.input_style())
         self.on.setChecked(bool(value))
-        self.date.setEnabled(bool(value))
-        self.on.toggled.connect(self.date.setEnabled)
+        self.date.setVisible(bool(value))  # a locked date box looked like a broken one
+        self.on.toggled.connect(self.date.setVisible)
         row.addWidget(self.on)
         row.addWidget(self.date, 1)
+        row.addStretch()
 
 
 class FieldDialog(QDialog):

@@ -12,6 +12,10 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "2.31.1",
+        [("Statutory pay", "Dates and tick boxes", "Tick Set a date to choose a date, for example under Joining details or a demolition building. Tick boxes now show clearly in the dark theme.")],
+    ),
+    (
         "2.31.0",
         [
             ("Statutory pay", "Joining details", "Pick a full-time person: what is still needed from them is listed, and Joining details records it."),

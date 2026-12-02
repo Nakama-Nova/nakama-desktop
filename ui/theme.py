@@ -193,6 +193,21 @@ class Theme:
             QMessageBox {{
                 font-size: {Fonts.BODY}px;
             }}
+            QCheckBox::indicator {{
+                width: 15px;
+                height: 15px;
+                border: 1.5px solid {Colors.TEXT_SECONDARY};
+                border-radius: 4px;
+                background: {Colors.CARD_BG};
+            }}
+            QCheckBox::indicator:checked {{
+                background: {Colors.SIDEBAR_ACCENT};
+                border-color: {Colors.TEXT_PRIMARY};
+            }}
+            QCheckBox::indicator:disabled {{
+                border-color: {Colors.INPUT_BORDER};
+                background: {Colors.INPUT_DISABLED_BG};
+            }}
             QMessageBox QPushButton {{
                 min-width: 80px;
                 padding: 6px 16px;
