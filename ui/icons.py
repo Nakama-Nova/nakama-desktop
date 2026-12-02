@@ -85,6 +85,7 @@ FOR_LABEL = {
     "Machines and tools": "tool",
     "Attendance": "clock",
     "Wages": "money",
+    "Statutory pay": "ledger",
     "Staff": "person",
     "Expenses": "money",
     "Profit": "chart",
