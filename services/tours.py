@@ -12,6 +12,10 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "2.32.0",
+        [("Demolition", "Pictures of the site", "Open a building, then Pictures: add photos from your GPS map camera app. The place printed on them is read for you; check it. Write a short account under Edit.")],
+    ),
+    (
         "2.31.0",
         [
             ("Statutory pay", "Joining details", "Pick a full-time person: what is still needed from them is listed, and Joining details records it."),
