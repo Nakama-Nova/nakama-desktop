@@ -44,6 +44,9 @@ class FakeSvc:
         self.calls.append(("preview", uid, month, paid_days))
         return PREVIEW
 
+    def pt_states(self):
+        return [{"state": "Andhra Pradesh", "half_yearly": False}, {"state": "Tamil Nadu", "half_yearly": True}]
+
     def rates(self):
         return [{"key": "pf.employee_pct", "value": "12.0000"}, {"key": "esi.wage_ceiling", "value": "21000.0000"}]
 
@@ -206,3 +209,38 @@ def test_the_service_talks_to_the_right_routes(monkeypatch):
 def test_the_month_helpers():
     assert ss.month_text(2026, 3) == "2026-03" and ss.days_in(2026, 2) == 28 and ss.days_in(2028, 2) == 29
     assert scr.NOTICE.startswith("Check the rates with your accountant")
+
+
+def test_the_professional_tax_states_come_from_the_server(screen):
+    s = screen()
+    states = [s.pt.itemText(i) for i in range(s.pt.count())]
+    assert states == ["None (no professional tax)", "Andhra Pradesh", "Tamil Nadu"]
+
+
+def test_a_new_structure_starts_with_the_state_of_the_place_they_work_at(screen, qapp, monkeypatch):
+    from services.places_service import PlacesService
+
+    monkeypatch.setattr(PlacesService, "places", lambda self: [{"id": "p1", "name": "Vizag", "state": "Tamil Nadu"}])
+    monkeypatch.setattr(FakeStaff, "users", lambda self: [{**ASHA, "plant_unit_id": "p1"}])
+    s = screen(history=[])
+    pick(s, qapp)
+    assert s.pt.currentData() == "Tamil Nadu"
+    # a saved structure keeps its own state, wherever the person works now
+    s2 = screen(history=[{**STRUCT, "pt_state": "Andhra Pradesh"}])
+    pick(s2, qapp)
+    assert s2.pt.currentData() == "Andhra Pradesh"
+
+
+def test_a_half_yearly_tax_is_marked_as_an_estimate():
+    shown = dict((a, b) for a, b, _ in breakdown_rows({**PREVIEW, "professional_tax": "1250", "pt_estimated": True}))
+    assert shown["Professional tax (half-yearly: estimated from this month's pay)"] == "- ₹1,250.00"
+    assert "Professional tax" in dict((a, b) for a, b, _ in breakdown_rows(PREVIEW))
+
+
+def test_the_place_form_asks_for_the_state(qapp):
+    from ui.places_screen import PlaceDialog
+
+    d = PlaceDialog(None, {"name": "Vizag", "code": "VZ", "kind": "shop", "latitude": 17.7, "longitude": 83.2, "radius_m": 30, "state": "Andhra Pradesh"})
+    assert d.state.currentText() == "Andhra Pradesh" and d.get_data()["state"] == "Andhra Pradesh"
+    d.state.setCurrentText("")
+    assert d.get_data()["state"] == ""  # blank clears it on the server
