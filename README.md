@@ -20,6 +20,8 @@ Plus a Home dashboard, notifications, and in-app updates (below).
 
 **Offline.** A counter sale made with no server is saved in a local SQLite outbox (`data/nakama_local.db`) and pushed to `POST /sync/push` by a background sync every 60 seconds, in batches of 200. The server numbers the bill, so a printable bill appears only after the sale syncs. Pages show the last data they have, or an empty state, when the server is down. Other offline writes and a full local read cache are not built yet; see [docs/DESKTOP_BLUEPRINT.md](docs/DESKTOP_BLUEPRINT.md) for what is and is not covered.
 
+**Ask.** The **Ask** button in the top bar (or Ctrl+J) opens a chat window: type a question about the shop in plain words ("how are sales today?", "which orders are ready?", "how many leave days do I have left?") and read the answer. The server answers only from what the signed-in role may see and can look things up but never change them, so the window has nothing that does anything except ask. The button shows only when the server says the assistant is on for that person (`GET /assistant/capabilities`; the backend needs `ANTHROPIC_API_KEY`, see its `docs/ASSISTANT.md`). The conversation is kept in the window only, not saved on the PC, and ends at sign-out. Each question and the shop data that answers it go to the assistant service, which the window says.
+
 **Sign-in.** The token and role are kept in the Windows credential store (`keyring`), not in a file, and the token's expiry is checked when the app reopens.
 
 ## Tech
