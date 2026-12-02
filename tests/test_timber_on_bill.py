@@ -115,3 +115,16 @@ def test_the_receipt_shows_the_units_billed_not_the_pieces():
         [{"item_name": "Teak", "quantity": 6, "price_at_sale": "1000", "timber_qty": "10.000", "timber_unit": "cft", "gst_percent": "18", "total_price": "11977"}],
     )
     assert r["lines"][0]["qty"] == 10 and r["lines"][0]["amount"] == 11977
+
+
+def test_gst_is_picked_from_a_few_rates_or_typed(qapp):
+    d = TimberLineDialog(None, [LOT])
+    d.rate.setValue(100)
+    assert d.line()["gst"] == 18  # the usual one comes first
+    d.gst.setCurrentIndex(2)
+    assert d.line()["gst"] == 0 and d.line()["server"]["gst_percent"] == "0.00"
+    d.gst.setEditText("12.5")
+    assert d.line()["gst"] == 12.5 and d._problem() == ""
+    for bad in ("", "abc", "140"):
+        d.gst.setEditText(bad)
+        assert "GST" in d._problem()
