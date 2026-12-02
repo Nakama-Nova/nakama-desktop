@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLineEdit,
     QMessageBox,
+    QPlainTextEdit,
     QWidget,
 )
 
@@ -72,6 +73,10 @@ class FieldDialog(QDialog):
                 w.setCalendarPopup(True)
             elif kind == "date?":
                 w = _OptionalDate(value)
+            elif kind == "long":
+                w = QPlainTextEdit("" if value is None else str(value))
+                w.setFixedHeight(84)
+                w.setTabChangesFocus(True)
             else:
                 w = QLineEdit("" if value is None else str(value))
             if not isinstance(w, _OptionalDate):
@@ -103,6 +108,8 @@ class FieldDialog(QDialog):
                 out[key] = w.date().toString("yyyy-MM-dd")
             elif kind == "date?":
                 out[key] = w.date.date().toString("yyyy-MM-dd") if w.on.isChecked() else None
+            elif kind == "long":
+                out[key] = w.toPlainText().strip()[:2000] or None
             else:
                 out[key] = w.text().strip() or None
         return out

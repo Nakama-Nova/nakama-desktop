@@ -30,6 +30,8 @@ UNITS = [("Pieces", "pc"), ("Cubic feet", "cft"), ("Kg", "kg"), ("Tonnes", "ton"
 STATES = [("At the site", "at_site"), ("In the yard", "in_yard"), ("Sold", "sold"), ("Used by us", "used"), ("Written off", "written_off")]
 
 
+STAGES = [("Before", "before"), ("During the work", "during"), ("After clearing", "after"), ("Something that came out", "item"), ("A paper or slip", "paper")]
+
 BASES = [("—", None), ("By weight (weighbridge)", "weight"), ("By the load", "load"), ("By the piece", "piece")]
 
 
@@ -101,6 +103,20 @@ class DemolitionService:
 
     def edit_recovered(self, item_id: str, data: dict) -> dict:
         return self._api._put(f"/demolition/recovered/{item_id}", self._t(), json=data)
+
+    def upload_photo(self, building_id: str, path: str, stage: str, caption: str | None) -> dict:
+        fields = {"stage": stage, **({"caption": caption} if caption else {})}
+        return self._api._upload(f"/demolition/buildings/{building_id}/photos", self._t(), path, fields=fields)
+
+    def photo_bytes(self, photo_id: str) -> bytes:
+        return self._api._get_file(f"/demolition/photos/{photo_id}/image", self._t())
+
+    def delete_photo(self, photo_id: str) -> None:
+        self._api._delete(f"/demolition/photos/{photo_id}", self._t())
+
+    def set_photo_place(self, photo_id: str, text: str) -> dict:
+        """The place typed or pasted from the stamp on the picture."""
+        return self._api._put(f"/demolition/photos/{photo_id}/place", self._t(), json={"text": text})
 
     def undo(self, what: str, row_id: str, why: str) -> dict:
         """what: "payments" or "costs"."""

@@ -26,6 +26,7 @@ from services import demolition_service as ds
 from services.money import inr
 from services.places_service import PlacesService
 from services.session import Session
+from ui.demolition_photos import PhotoWall, open_map
 from ui.field_dialog import FieldDialog
 from ui.forms import toast
 from ui.icons import IconButton
@@ -38,6 +39,7 @@ def building_fields(places: list) -> list:
     return [
         ("name", "Building *", "text"), ("client_kind", "Contract with", "choice", ds.CLIENTS),
         ("client_name", "Owner or department", "text"), ("contact", "Phone", "text"), ("address", "Address", "text"),
+        ("about", "About the building", "long"),
         ("order_no", "Tender or work order no.", "text"), ("agreement_date", "Agreed on", "date?"), ("deadline", "To be cleared by", "date?"),
         ("direction", "Who pays", "choice", ds.DIRECTIONS), ("agreed_amount", "Agreed amount", "money"),
         ("status", "Status", "choice", ds.STATUSES), ("place_id", "Managed from *", "choice", [(p["name"], p["id"]) for p in places]),
@@ -143,7 +145,11 @@ class DemolitionScreen(QWidget):
         self.name.setWordWrap(True)
         self.edit_btn = _button("Edit")
         self.edit_btn.clicked.connect(lambda _=False: self._edit_building(self.current["building"]))
+        self.map_btn = _button("Open on map")
+        self.map_btn.clicked.connect(lambda _=False: open_map(self.current["building"]["latitude"], self.current["building"]["longitude"]))
+        self.map_btn.setVisible(False)
         top.addWidget(self.name, 1)
+        top.addWidget(self.map_btn)
         top.addWidget(self.edit_btn)
         right.addLayout(top)
         self.summary = QLabel()
@@ -165,6 +171,8 @@ class DemolitionScreen(QWidget):
         self.found_btn = _button("Add what came out", primary=True)
         self.found = _table(["What", "Description", "Quantity", "Worth about", "Now", "Sold for", ""], 1)
         self._tab("What came out", [self.found_btn], [self.found])
+        self.photos = PhotoWall(self._svc, self.refresh_async)
+        self.tabs.addTab(self.photos, "Pictures")
         self.due_btn.clicked.connect(lambda _=False: self._add("dues", "Instalment", DUE))
         self.pay_btn.clicked.connect(lambda _=False: self._add("payments", "Payment", PAYMENT))
         self.cost_btn.clicked.connect(lambda _=False: self._add("costs", "Cost", COST))
@@ -241,7 +249,10 @@ class DemolitionScreen(QWidget):
         who = " · ".join(x for x in (b.get("client_name"), b.get("address"), b.get("order_no")) if x)
         self.name.setText(f"{b['code']}  {b['name']}" + (f"\n{who}" if who else ""))
         tax = f"\nTax: {b['tax_note']}" if b.get("tax_note") else ""
-        self.summary.setText(ds.summary(s) + tax)
+        about = f"{b['about']}\n\n" if b.get("about") else ""
+        self.summary.setText(about + ds.summary(s) + tax)
+        self.map_btn.setVisible(b.get("latitude") is not None)
+        self.photos.show_photos(b["id"], s.get("photos") or [], bool(Session.can(ds.WRITE, b["place_id"])))
         self._fill(self.dues, [[x["due_date"], inr(x["amount"]), x.get("note") or ""] for x in s["dues"]])
         self._fill(
             self.payments,

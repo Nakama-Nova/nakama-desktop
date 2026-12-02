@@ -355,7 +355,7 @@ class APIClient:
             raise self._fail(response)
         return response.json()
 
-    def _upload(self, path: str, token: str, file_path: str, alt: str = "") -> Any:
+    def _upload(self, path: str, token: str, file_path: str, alt: str = "", fields: dict | None = None) -> Any:
         """Send one file as multipart (product photos and models)."""
         ext = os.path.splitext(file_path)[1].lower()
         content_type = {
@@ -371,7 +371,7 @@ class APIClient:
                 f"{self._base_url}{path}",
                 headers=self._headers(token),
                 files={"file": (os.path.basename(file_path), f, content_type)},
-                data={"alt": alt} if alt else None,
+                data={**({"alt": alt} if alt else {}), **(fields or {})} or None,
                 timeout=UPLOAD_TIMEOUT,
             )
         if response.status_code == 403:
