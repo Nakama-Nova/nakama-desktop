@@ -26,6 +26,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from services import demolition_service as ds
 from services import labour_service as ls
 from services.money import inr
 from services.places_service import PlacesService
@@ -166,17 +167,20 @@ class SheetLine:
     def changed(self) -> bool:
         return not self.paid and self.state() != self.before
 
-    def body(self, place_id: str, day: str) -> dict:
+    def body(self, place_id: str, day: str, building_id: str | None = None) -> dict:
+        extra = {"building_id": building_id} if building_id else {}  # left out: it stays as it was
         return {
+            **extra,
             "worker_id": self.worker["id"], "place_id": place_id, "work_date": day, "portion": self.portion.currentData(),
             "rate": f"{self.rate.value():.2f}", "extra": f"{self.extra.value():.2f}", "note": self.note.text().strip() or None,
         }
 
 
 class LabourScreen(QWidget):
-    def __init__(self, svc=None, places=None):
+    def __init__(self, svc=None, places=None, demolition=None):
         super().__init__()
         self._svc, self._places_svc = svc or ls.LabourService(), places or PlacesService()
+        self._demolition = demolition or ds.DemolitionService()
         self._places: list[dict] = []
         self._workers: list[dict] = []
         self.lines: list[SheetLine] = []
@@ -211,6 +215,12 @@ class LabourScreen(QWidget):
         self.day.setMaximumDate(QDate.currentDate())
         bar.addWidget(self.place)
         bar.addWidget(self.day)
+        self.building = QComboBox()
+        self.building.setStyleSheet(Theme.input_style())
+        self.building.setToolTip("Marks saved now count on this demolition building")
+        self.building.addItem("No demolition building", None)
+        self.building.setVisible(Session.can(ds.READ))
+        bar.addWidget(self.building)
         bar.addStretch()
         self.all_btn = _button("Everyone full day")
         self.all_btn.clicked.connect(self._all_full)
@@ -256,7 +266,13 @@ class LabourScreen(QWidget):
     # ------------------------------------------------------------------ loading
     def _fetch(self):
         places = [p for p in self._places_svc.places() if p.get("is_active", True) and Session.can(ls.READ, p["id"])]
-        return places, self._svc.workers(include_off=True), self._svc.dues(), self._svc.payments()
+        buildings = []
+        if Session.can_any(ds.READ):
+            try:
+                buildings = [b for b in self._demolition.buildings() if b["status"] != "closed"]
+            except Exception:  # an older server: coolies still work without it
+                buildings = []
+        return places, self._svc.workers(include_off=True), self._svc.dues(), self._svc.payments(), buildings
 
     def refresh_data(self):
         self._show(self._fetch())
@@ -268,7 +284,14 @@ class LabourScreen(QWidget):
         return next((p["name"] for p in self._places if p["id"] == place_id), "")
 
     def _show(self, data):
-        self._places, self._workers, dues, payments = data
+        self._places, self._workers, dues, payments, buildings = data
+        chosen = self.building.currentData()
+        self.building.clear()
+        self.building.addItem("No demolition building", None)
+        for b in buildings:
+            self.building.addItem(f"{b['code']}  {b['name']}", b["id"])
+        self.building.setCurrentIndex(max(0, self.building.findData(chosen)))
+        self.building.setVisible(bool(buildings))
         keep = self.place.currentData()
         self.place.blockSignals(True)
         self.place.clear()
@@ -328,7 +351,7 @@ class LabourScreen(QWidget):
 
     def _save_day(self, _checked=False):
         place, day = self.place.currentData(), self.day.date().toString("yyyy-MM-dd")
-        bodies = [line.body(place, day) for line in self.lines if line.changed()]
+        bodies = [line.body(place, day, self.building.currentData()) for line in self.lines if line.changed()]
         if not bodies:
             toast(self, "Nothing has changed")
             return

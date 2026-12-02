@@ -32,7 +32,7 @@ def test_after_skipping_releases_everything_since_is_shown_oldest_first():
 def test_only_screens_the_person_has_and_nothing_from_the_future():
     got = tours.pending("2.25.0", "2.27.0", {"New Bill"})
     assert [s["page"] for s in got] == ["New Bill"]
-    assert versions(tours.pending("2.28.0", "0.0.0-dev", MENU))[0] == tours.newest()
+    assert versions(tours.pending("2.28.0", "0.0.0-dev", MENU))[-1] == tours.newest()
 
 
 def test_releases_are_listed_newest_first_and_each_can_be_found():
@@ -63,7 +63,8 @@ def test_it_is_offered_once_per_person_and_can_be_replayed(qapp, monkeypatch):
     w = MainWindow()
     w._sync_timer.stop()
     first = w.show_tour()
-    assert first is not None and w.content_stack.currentIndex() == 28
+    opens = tours.latest("0.0.0-dev", {label for _, label, _ in w.NAV_ITEMS})[0]["page"]
+    assert first is not None and w.content_stack.currentIndex() == next(i for _, label, i in w.NAV_ITEMS if label == opens)
     first.reject()  # skipped counts as seen
     assert tours.seen_by("asha") == tours.newest() and w.show_tour() is None
     again = w.show_tour(replay=True)

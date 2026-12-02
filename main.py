@@ -26,6 +26,7 @@ from ui.assets import icon_path
 from ui.fonts import load_brand_fonts
 from ui.theme import Theme
 from services.api_client import APIClient, ForbiddenError, APIError, SessionExpiredError
+from services import activity_service
 from services.session import Session
 
 
@@ -76,6 +77,7 @@ def main():
         window = MainWindow()
     else:
         window = LoginWindow()
+    activity_service.enable_reporting()  # screens opened and signing out, for the owner's log
     window.show()
     if hasattr(window, "welcome"):  # signed in already: show what is new
         window.welcome()

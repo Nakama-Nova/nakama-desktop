@@ -49,8 +49,9 @@ from ui.attendance_screen import AttendanceScreen
 from ui.lab_screen import LabScreen
 from ui.materials_screen import MaterialsScreen
 from ui.purchases_screen import PurchasesScreen
-from services import tours
+from services import activity_service, tours
 from ui.activity_screen import ActivityScreen
+from ui.demolition_screen import DemolitionScreen
 from ui.labour_screen import LabourScreen
 from ui.tour_dialog import TourDialog
 from ui.roles_screen import RolesScreen
@@ -132,6 +133,7 @@ class MainWindow(QMainWindow):
         ("📦", "Stock", 2),
         ("🌳", "Materials", 8),
         ("🪵", "Timber", 25),
+        ("🏚️", "Demolition", 29),
         ("🛒", "Purchases", 9),
         ("📍", "Places", 18),
         ("🧊", "3D Lab", 7),
@@ -154,7 +156,7 @@ class MainWindow(QMainWindow):
     ]
     NAV_SECTIONS = {
         "Selling": ["New Bill", "Till", "Bill History", "Orders", "Buyers", "Letters"],
-        "Stock and buying": ["Stock", "Materials", "Timber", "Purchases", "Places"],
+        "Stock and buying": ["Stock", "Materials", "Timber", "Demolition", "Purchases", "Places"],
         "Workshop": ["3D Lab", "Restoration", "Designs", "Machines and tools"],
         "People and pay": ["Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff"],
         "Money": ["Expenses", "Profit", "Budgets", "Accounts", "Reports"],
@@ -190,6 +192,7 @@ class MainWindow(QMainWindow):
         "Reports": ("reports:report:read",),
         "Roles": ("iam:role:read",),
         "Activity": ("activity:log:read",),
+        "Demolition": ("demolition:building:read",),
         "Daily labour": ("labour:casual:read",),
     }
 
@@ -405,6 +408,7 @@ class MainWindow(QMainWindow):
         self.statutory_view = StatutoryScreen()
         self.activity_view = ActivityScreen()
         self.labour_view = LabourScreen()
+        self.demolition_view = DemolitionScreen()
 
         self.content_stack.addWidget(self.dashboard_view)  # 0
         self.content_stack.addWidget(self.sales_view)  # 1
@@ -435,6 +439,7 @@ class MainWindow(QMainWindow):
         self.content_stack.addWidget(self.statutory_view)  # 26
         self.content_stack.addWidget(self.activity_view)  # 27
         self.content_stack.addWidget(self.labour_view)  # 28
+        self.content_stack.addWidget(self.demolition_view)  # 29
 
         Theme.stripe_tables(self)
         self._decorate_empty_states()
@@ -788,6 +793,9 @@ class MainWindow(QMainWindow):
         self.content_stack.setCurrentIndex(index)
         label = next((name for icon, name, i in self.NAV_ITEMS if i == index), "")
         self.navbar.set_title(label)
+        if label and label != self._reported_page:  # the owner's activity log
+            self._reported_page = label
+            activity_service.report("screen", label)
 
         # Update active state on nav buttons
         for i, btn in self._nav_mapping.items():
@@ -919,6 +927,7 @@ class MainWindow(QMainWindow):
     # The quick tour after an update (services/tours.py)
     # ------------------------------------------------------------------
     _tour = None
+    _reported_page = None
     _tour_marked = None
 
     def welcome(self) -> None:
@@ -1027,6 +1036,7 @@ class MainWindow(QMainWindow):
         self._sync_timer.stop()
         self.notifier.stop()
         self._flush_outbox()
+        activity_service.report("sign_out", wait=True)  # while the sign-in still works
 
         from services.auth_service import AuthService
 
