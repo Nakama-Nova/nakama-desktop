@@ -13,6 +13,7 @@ from services.session import Session
 
 READ = "statutory:payroll:read"
 WRITE = "statutory:structure:write"
+RATES = "statutory:rates:write"  # change the figures themselves (the owner)
 
 # The states the shop works in or will (a place carries one). The professional tax states come
 # from the server; these are what the place form offers and what is used if the list cannot be read.
@@ -29,6 +30,20 @@ RATE_LABELS = {
     "esi.employee_pct": "ESI, employee share (% of gross)",
     "esi.employer_pct": "ESI, employer share (% of gross)",
     "esi.wage_ceiling": "ESI applies up to a monthly gross of",
+}
+
+
+# The usual figures offered for each rate; any other can be typed. The accountant confirms.
+RATE_CHOICES = {
+    "pf.employee_pct": ["12", "10"],
+    "pf.employer_total_pct": ["12", "10"],
+    "pf.eps_pct": ["8.33"],
+    "pf.edli_pct": ["0.5"],
+    "pf.admin_pct": ["0.5"],
+    "pf.wage_ceiling": ["25000", "15000"],
+    "esi.employee_pct": ["0.75"],
+    "esi.employer_pct": ["3.25"],
+    "esi.wage_ceiling": ["21000"],
 }
 
 
@@ -49,6 +64,16 @@ class StatutoryService:
 
     def rates(self) -> list:
         return self._api._get("/statutory/rates", self._t()) or []
+
+    def save_rates(self, from_date: str, rates: dict) -> list:
+        """New figures from the 1st of a month: {"pf.wage_ceiling": "25000", ...}."""
+        return self._api._put("/statutory/rates", self._t(), json={"from_date": from_date, "rates": rates})
+
+    def pt_slabs(self, state: str) -> dict:
+        return self._api._get("/statutory/pt-slabs", self._t(), params={"state": state}, quiet=True) or {}
+
+    def save_pt_slabs(self, body: dict) -> dict:
+        return self._api._put("/statutory/pt-slabs", self._t(), json=body)
 
     def pt_states(self) -> list:
         """[{state, half_yearly}] for the states that have professional tax slabs."""

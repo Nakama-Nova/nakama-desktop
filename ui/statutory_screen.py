@@ -3,11 +3,11 @@ ui/statutory_screen.py
 
 Statutory pay: pick a person, set what they earn each month (basic, DA, HRA, other, and the PF,
 ESI and professional-tax switches), then work out a month: gross, PF, ESI, professional tax and
-net pay, with the employer's side below. It only calculates; nothing is paid from here, and the
-rates are shown on a button so the accountant can check them.
+net pay, with the employer's side below. It only calculates; nothing is paid from here. The rates
+are on a button, where the owner can also change them and the professional tax tables.
 """
 
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from PyQt6.QtCore import QDate, Qt
 from PyQt6.QtWidgets import (
@@ -38,6 +38,7 @@ from services.staff_service import StaffService
 from services.statutory_service import StatutoryService
 from ui.forms import toast
 from ui.icons import IconButton
+from ui.pt_slabs_dialog import PtSlabsDialog
 from ui.theme import Colors, Fonts, Theme
 from ui.till_screen import reason
 from ui.workers import load_async, run_async
@@ -94,27 +95,99 @@ def breakdown_rows(p: dict) -> list[tuple[str, str, bool]]:
 
 
 class RatesDialog(QDialog):
-    """The statutory rates in force today, for the accountant to check."""
+    """The statutory rates in force today. Someone allowed to change them picks a usual figure or
+    types one, says from which month it applies, and saves only what changed."""
 
-    def __init__(self, parent, rates: list):
+    def __init__(self, parent, rates: list, svc=None, states: list | None = None):
         super().__init__(parent)
         self.setWindowTitle("Statutory rates in force")
-        self.setMinimumSize(520, 420)
+        self.setMinimumSize(560, 480)
         self.setStyleSheet(f"background-color: {Colors.BG};")
+        self._svc, self._rows, self._states = svc, rates, states
+        self.boxes: dict = {}
+        editable = svc is not None and Session.can(ss.RATES)
         root = QVBoxLayout(self)
-        note = QLabel("These come from the server. A change in the law is a new dated row there, so an old month always recomputes with the rate it used.")
+        note = QLabel(
+            "Pick a figure or type one, choose the month it starts, and save. Earlier months keep the old figure."
+            if editable
+            else "These come from the server. Only the owner can change them; an old month always recomputes with the figure it used."
+        )
         note.setWordWrap(True)
         root.addWidget(note)
         self.table = _table(["Rate", "Value"])
         self.table.setRowCount(len(rates))
         for r, row in enumerate(rates):
+            value = f"{_d(row['value']).normalize():f}"
             self.table.setItem(r, 0, QTableWidgetItem(ss.RATE_LABELS.get(row["key"], row["key"])))
-            self.table.setItem(r, 1, QTableWidgetItem(f"{_d(row['value']).normalize():f}"))
+            self.table.setItem(r, 1, QTableWidgetItem("" if editable else value))
+            if editable:
+                box = QComboBox()
+                box.setEditable(True)
+                box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+                choices = ss.RATE_CHOICES.get(row["key"], [])
+                box.addItems(choices if value in choices else [value, *choices])
+                box.setCurrentText(value)
+                self.table.setCellWidget(r, 1, box)
+                self.boxes[row["key"]] = box
         root.addWidget(self.table)
+        bottom = QHBoxLayout()
+        if editable:
+            today = QDate.currentDate()
+            self.from_month = QDateEdit(QDate(today.year(), today.month(), 1))
+            self.from_month.setDisplayFormat("MMMM yyyy")
+            self.from_month.setCalendarPopup(True)
+            bottom.addWidget(QLabel("Changes apply from"))
+            bottom.addWidget(self.from_month)
+            slabs = IconButton("Professional tax tables")
+            slabs.setStyleSheet(Theme.btn_secondary())
+            slabs.clicked.connect(self._slabs)
+            bottom.addWidget(slabs)
+        bottom.addStretch()
         close = IconButton("Close")
         close.setStyleSheet(Theme.btn_secondary())
         close.clicked.connect(self.accept)
-        root.addWidget(close, 0, Qt.AlignmentFlag.AlignRight)
+        bottom.addWidget(close)
+        if editable:
+            self.save_btn = IconButton("Save changes")
+            self.save_btn.setStyleSheet(Theme.btn_primary())
+            self.save_btn.clicked.connect(self._save)
+            bottom.addWidget(self.save_btn)
+        root.addLayout(bottom)
+
+    def changes(self) -> tuple[dict, str]:
+        """({key: new figure} for the boxes that differ, "") or ({}, what is wrong)."""
+        out = {}
+        for row in self._rows:
+            key = row["key"]
+            if key not in self.boxes:
+                continue
+            label = ss.RATE_LABELS.get(key, key)
+            try:
+                value = Decimal(self.boxes[key].currentText().replace(",", "").strip())
+            except InvalidOperation:
+                return {}, f"{label}: type a number."
+            if not value.is_finite() or value < 0 or (key.endswith("_pct") and value > 100):
+                return {}, f"{label}: that figure is out of range."
+            if value != _d(row["value"]):
+                out[key] = f"{value:f}"
+        return out, ""
+
+    def _slabs(self, _checked=False):
+        PtSlabsDialog(self, self._svc, self._states).exec()
+
+    def _save(self, _checked=False):
+        changed, problem = self.changes()
+        if not problem and not changed:
+            problem = "Nothing has been changed."
+        if problem:
+            QMessageBox.warning(self, "Statutory rates", problem)
+            return
+        since = self.from_month.date().toString("yyyy-MM-01")
+        run_async(
+            lambda: self._svc.save_rates(since, changed),
+            lambda _r: (toast(self, "Saved"), self.accept()),
+            lambda exc: QMessageBox.warning(self, "Statutory rates", reason(exc)),
+        )
 
 
 class StatutoryScreen(QWidget):
@@ -365,6 +438,7 @@ class StatutoryScreen(QWidget):
 
     def _rates(self, _checked=False):
         def show(rows):
-            RatesDialog(self, rows).exec()
+            states = [self.pt.itemData(i) for i in range(self.pt.count()) if self.pt.itemData(i)]
+            RatesDialog(self, rows, self._svc, states).exec()
 
         self._run(self._svc.rates, show)
