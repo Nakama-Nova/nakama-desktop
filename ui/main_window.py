@@ -186,6 +186,10 @@ class MainWindow(QMainWindow):
         super().__init__()
         self._signing_out = False
         self._sync_running = False
+        self._assistant_info = None  # what the server says this person may ask; None = off, old server or unreachable
+        self._assistant_dialog = None
+        self._assistant_loading = False
+        self._assistant_tried_at = None  # monotonic time of the last check, so a failed one is retried only now and then
         self.session_expired.connect(self._on_session_expired)
         set_session_expired_hook(self.session_expired.emit)
         self.setWindowTitle("Vriksha Studios — Staff desk")
@@ -327,6 +331,12 @@ class MainWindow(QMainWindow):
 
         # Navbar: page title on the left; notifications, who is signed in, sign out on the right
         self.navbar = CommandTopBar()
+        # Ask: the chat box. Hidden until the server says the assistant is on for this person.
+        self.ask_btn = Button("Ask", "secondary", "sm", outline=True)
+        self.ask_btn.setToolTip("Ask about your shop (Ctrl+J)")
+        self.ask_btn.setVisible(False)
+        self.ask_btn.clicked.connect(self._open_assistant)
+        self.navbar.add_right(self.ask_btn)
         # Notifications: a count of what is new, and the list
         self.bell_btn = Button("🔔", "secondary", "sm", outline=True)
         self.bell_btn.setToolTip("Notifications")
@@ -435,6 +445,11 @@ class MainWindow(QMainWindow):
 
         # Desktop notifications (website orders, money received, low stock, finished scans)
         QTimer.singleShot(2500, self._load_person)  # who is signed in, for the top bar, once the window is up
+        # and whether the chat box is on (its own timer, so closing the window cancels it)
+        self._assistant_timer = QTimer(self)
+        self._assistant_timer.setSingleShot(True)
+        self._assistant_timer.timeout.connect(self._load_assistant)
+        self._assistant_timer.start(3000)
         self.notifier = Notifier(self)
         self.notifier.changed.connect(self._show_unread)
         self.notifier.open_screen.connect(self._open_screen)
@@ -460,6 +475,47 @@ class MainWindow(QMainWindow):
 
         run_async(lambda: APIClient()._get("/auth/me", Session.get_token(), quiet=True), apply, lambda _exc: None)
 
+    # ------------------------------------------------------------------
+    # The chat box (backend /assistant)
+    # ------------------------------------------------------------------
+    ASSISTANT_RETRY_SECONDS = 60
+
+    def _load_assistant(self):
+        """Ask the server whether the assistant is on for this person; show the Ask button if so."""
+        import time
+
+        from services.assistant_service import AssistantService
+
+        if self._assistant_loading or self._assistant_info is not None or self._signing_out:
+            return
+        self._assistant_loading = True
+        self._assistant_tried_at = time.monotonic()
+
+        def apply(info):
+            self._assistant_loading = False
+            if info and not self._signing_out:
+                self._assistant_info = info
+                self.ask_btn.setVisible(True)
+
+        def failed(_exc):
+            self._assistant_loading = False  # off, old server or no connection: try again later
+
+        run_async(AssistantService().capabilities, apply, failed)
+
+    def _open_assistant(self):
+        """Ctrl+J or the Ask button: the chat window (one per sign-in, so the conversation stays)."""
+        if self._assistant_info is None:
+            return
+        from services.assistant_service import suggestions
+        from ui.assistant_dialog import AssistantDialog
+
+        if self._assistant_dialog is None:
+            self._assistant_dialog = AssistantDialog(self, suggestions=suggestions(self._assistant_info))
+        self._assistant_dialog.show()
+        self._assistant_dialog.raise_()
+        self._assistant_dialog.activateWindow()
+        self._assistant_dialog.input.setFocus()
+
     def _refresh_connection(self):
         """Online unless the last request found the server down; waiting = bills not yet sent."""
         import time
@@ -471,7 +527,16 @@ class MainWindow(QMainWindow):
             waiting = len(OutboxRepository().get_pending())
         except Exception:  # a locked or missing local database must not break the window
             waiting = 0
-        self.navbar.set_connection(time.monotonic() >= api_client._down_until, waiting)
+        online = time.monotonic() >= api_client._down_until
+        self.navbar.set_connection(online, waiting)
+        # the chat box was not reachable at start-up (no connection, or the server was updating): look again now and then
+        if (
+            online
+            and self._assistant_info is None
+            and self._assistant_tried_at is not None
+            and time.monotonic() - self._assistant_tried_at >= self.ASSISTANT_RETRY_SECONDS
+        ):
+            self._load_assistant()
 
     def _show_unread(self):
         n = self.notifier.unread
@@ -751,7 +816,7 @@ class MainWindow(QMainWindow):
     def _install_shortcuts(self):
         """F5 refreshes this screen, Ctrl+F jumps to its search box, Ctrl+1..9 open the first nine
         sidebar entries (the ones this role can see, in the order shown)."""
-        keys = {"F11": self.toggle_counter_mode, "F5": self._refresh_current, "Ctrl+F": self._focus_search, "Ctrl+K": self._open_goto, "Ctrl+,": self._open_settings}
+        keys = {"F11": self.toggle_counter_mode, "F5": self._refresh_current, "Ctrl+F": self._focus_search, "Ctrl+K": self._open_goto, "Ctrl+,": self._open_settings, "Ctrl+J": self._open_assistant}
         for n in range(1, 10):
             keys[f"Ctrl+{n}"] = lambda n=n: self._go_to_nth(n)
         self._shortcuts = []
@@ -881,6 +946,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         """Closing the program closes everything it opened, so nothing keeps running or showing."""
+        self._assistant_timer.stop()
         self._close_open_dialogs()
         super().closeEvent(event)
 

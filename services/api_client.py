@@ -35,6 +35,7 @@ LOGIN_TIMEOUT = 10  # seconds; a dead link must not leave "Signing in..." foreve
 # for ever, because every call runs on the screen's own thread.
 REQUEST_TIMEOUT = (5, 30)
 UPLOAD_TIMEOUT = (5, 120)  # photos and models are bigger
+ASSISTANT_TIMEOUT = (5, 90)  # one question can take several model calls on the server
 
 
 # One shared session keeps connections open, so each call does not pay for a new
@@ -689,6 +690,36 @@ class APIClient:
             return self._get("/dashboard/summary", token)
         except APIError:
             return None
+
+    # ------------------------------------------------------------------
+    # AI assistant  (GET /assistant/capabilities, POST /assistant/chat)
+    # ------------------------------------------------------------------
+    def get_assistant_capabilities(self, token: str) -> dict | None:
+        """{"enabled", "role", "can_ask": [{name, description, example}]}; None from a server too old
+        to have the assistant, or one that cannot be reached right now."""
+        try:
+            return self._get("/assistant/capabilities", token, quiet=True)
+        except ForbiddenError:
+            return None
+        except APIError:
+            return None
+
+    def ask_assistant(self, token: str, message: str, history: list) -> dict:
+        """POST /assistant/chat -> {"reply", "tools_used"}. A model call can take a while, so it waits
+        longer than other calls. Failures raise APIError with the server's reason (no pop-up: the chat
+        window shows it in the conversation); an expired login raises SessionExpiredError."""
+        response = _send(
+            "post",
+            f"{self._base_url}/assistant/chat",
+            headers=self._headers(token),
+            json={"message": message, "history": history},
+            timeout=ASSISTANT_TIMEOUT,
+        )
+        if response.status_code == 200:
+            return response.json()
+        if response.status_code == 401:
+            raise _session_expired(response)
+        raise APIError(response.status_code, response.text)
 
     # ------------------------------------------------------------------
     # Attendance / Workforce
