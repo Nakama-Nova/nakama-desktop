@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import (
 from services import timber_bill as tb
 from services.money import inr
 from ui.icons import IconButton
+from ui.offcut_fields import OffcutFields
 from ui.theme import Colors, Theme
 
 
@@ -51,6 +52,7 @@ class TimberLineDialog(QDialog):
         self.unit.setStyleSheet(Theme.input_style())
         for label, value in tb.UNITS:
             self.unit.addItem(label, value)
+        self.offcut = OffcutFields("Cut to size: keep the offcut in stock")
         self.qty = _spin(1_000_000, 3)
         self.qty.setToolTip("What is billed. Worked out from the pieces; change it for a cut piece, or type the weight for kg")
         self.rate = _spin(10_000_000, 2)
@@ -74,6 +76,7 @@ class TimberLineDialog(QDialog):
             ("Lot *", self.lot),
             ("Pieces *", self.pieces),
             ("Sold by *", self.unit),
+            ("Cutting", self.offcut),
             ("Billed quantity *", self.qty),
             ("Rate per unit *", self.rate),
             ("Extra charge", self.charge),
@@ -96,6 +99,7 @@ class TimberLineDialog(QDialog):
         self.lot.currentIndexChanged.connect(self._lot_changed)
         self.pieces.valueChanged.connect(self._refill)
         self.unit.currentIndexChanged.connect(self._unit_changed)
+        self.offcut.changed.connect(self._refill)
         self.qty.valueChanged.connect(self._qty_edited)
         for w in (self.rate, self.charge):
             w.valueChanged.connect(self._show_total)
@@ -106,6 +110,8 @@ class TimberLineDialog(QDialog):
         return self.lot.currentData() or {}
 
     def _lot_changed(self, _i=0):
+        self.offcut.set_form(self._current().get("form"))
+        self.offcut.on.setChecked(False)
         self.pieces.setMaximum(max(1, int(self._current().get("pieces", 1))))
         self._qty_touched = False
         self._refill()
@@ -123,7 +129,9 @@ class TimberLineDialog(QDialog):
         """The billed quantity follows the pieces and the unit until the cashier types one."""
         if not self._qty_touched:
             self._filling = True
-            derived = tb.derived_qty(self.unit.currentData(), self.pieces.value(), self._current())
+            derived = tb.billed_after_offcut(
+                self.unit.currentData(), self.pieces.value(), self._current(), self.offcut.value()
+            )
             self.qty.setValue(float(derived) if derived is not None else 0)
             self._filling = False
         self._show_total()
@@ -141,6 +149,8 @@ class TimberLineDialog(QDialog):
     def _problem(self) -> str:
         if not self._current():
             return "Pick a lot."
+        if self.offcut.problem():
+            return self.offcut.problem()
         if self.qty.value() <= 0:
             return "Enter the billed quantity (weigh it for kg)."
         if self.rate.value() <= 0:
@@ -156,7 +166,6 @@ class TimberLineDialog(QDialog):
             return
         self.accept()
 
-    # ponytail: a cut piece leaves the lot whole; receive a usable offcut back as its own lot
     def line(self) -> dict:
         """What the bill needs: the cart's display fields and the server's line."""
         lot, unit = self._current(), self.unit.currentData()
@@ -169,9 +178,12 @@ class TimberLineDialog(QDialog):
             self.charge.value(),
             self.charge_note.text().strip(),
             self._gst(),
+            self.offcut.value(),
         )
         base, _ = tb.amounts(self.rate.value(), self.qty.value(), self.charge.value(), self._gst())
         words = f"{lot['label']}: {self.pieces.value()} pc, {self.qty.value():g} {tb.SHORT[unit]}"
+        if self.offcut.value():
+            words += " (cut to size)"
         if self.charge.value():
             words += f" + {self.charge_note.text().strip() or 'charges'}"
         return {

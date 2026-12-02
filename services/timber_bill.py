@@ -48,13 +48,34 @@ def derived_qty(unit: str, pieces: int, lot: dict) -> Decimal | None:
     return None
 
 
+def billed_after_offcut(unit: str, pieces: int, lot: dict, offcut: dict | None) -> Decimal | None:
+    """The units billed when part is cut off and kept: for cubic feet and running feet the
+    offcut comes off; pieces and weight are for the cashier to settle."""
+    qty = derived_qty(unit, pieces, lot)
+    if qty is None or not offcut:
+        return qty
+    n, length = offcut["pieces"], d(offcut["length_ft"])
+    if unit == "rft":
+        return max(qty - length * n, Decimal(0))
+    if unit == "cft":
+        if lot.get("form") == "log":
+            girth = d(offcut.get("girth_in") or lot.get("girth_in"))
+            one = (girth / 4) ** 2 * length / 144
+        else:
+            width = d(offcut.get("width_in") or lot.get("width_in"))
+            thick = d(offcut.get("thickness_in") or lot.get("thickness_in"))
+            one = width * thick * length / 144
+        return max(qty - (one * n).quantize(Decimal("0.001")), Decimal(0))
+    return qty
+
+
 def amounts(rate, qty, charge, gst_pct) -> tuple[Decimal, Decimal]:
     """(taxable amount, GST) for a line: rate x units, plus the charge, then GST on all of it."""
     base = q2(d(rate) * d(qty)) + q2(charge)
     return base, q2(base * d(gst_pct) / 100)
 
 
-def request_line(lot_id: str, pieces: int, unit: str, rate, qty, charge, note, gst_pct) -> dict:
+def request_line(lot_id: str, pieces: int, unit: str, rate, qty, charge, note, gst_pct, offcut=None) -> dict:
     """The line as POST /sales takes it."""
     line = {
         "timber_lot_id": lot_id,
@@ -68,4 +89,6 @@ def request_line(lot_id: str, pieces: int, unit: str, rate, qty, charge, note, g
         line["charge"] = str(q2(charge))
         if note:
             line["charge_note"] = note
+    if offcut:
+        line["offcut"] = offcut
     return line
