@@ -17,7 +17,10 @@ from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkReques
 from PyQt6.QtWidgets import QWidget
 
 TILE = 256
-MIN_ZOOM, MAX_ZOOM = 3, 19
+MIN_ZOOM, MAX_ZOOM = 3, 20
+# The closest tiles each layer really has; nearer than this the last one is enlarged. (Satellite
+# pictures often stop at 18 outside big cities and answer "no data" beyond it.)
+NATIVE_MAX = {"street": 19, "satellite": 18}
 HIT_PX = 10  # how close a click must be to a corner to grab it
 # Street: OpenStreetMap. Satellite: Esri World Imagery. Both need their credit shown (drawn
 # bottom-right). Heavy use of the free OSM server is against its policy: set these to your own
@@ -85,6 +88,7 @@ class MapView(QWidget):
         self._net = QNetworkAccessManager(self) if tiles else None
         self._drag = None  # ("pan", last_pos) | ("vertex", index) | None
         self._moved = False
+        self._wheel = 0  # wheel movement not yet worth a zoom step (touchpads send many small ones)
 
     # ------------------------------------------------------------ outline
     def set_ring(self, ring_lonlat: list | None) -> None:
@@ -182,6 +186,26 @@ class MapView(QWidget):
             self.update()
         reply.deleteLater()
 
+    def _picture(self, layer: str, zoom: int, x: int, y: int):
+        """(pixmap, the part of it) for a tile: the tile itself, or while it is loading (or the
+        layer has nothing that close) the matching corner of a farther one, enlarged."""
+        native = NATIVE_MAX.get(layer, MAX_ZOOM)
+        for up in range(0, 6):
+            z = zoom - up
+            if z < MIN_ZOOM:
+                break
+            if z > native:
+                continue
+            key = (layer, z, x >> up, y >> up)
+            # ask for the closest tile that exists; farther ones are only used if already here
+            first_real = z == min(zoom, native)
+            pix = self._tile(key) if first_real else self._cache.get(key)
+            if pix is None:
+                continue
+            side = pix.width() / 2**up
+            return pix, QRectF((x % 2**up) * side, (y % 2**up) * side, side, side)
+        return None, None
+
     # ------------------------------------------------------------ painting
     def paintEvent(self, _event):
         p = QPainter(self)
@@ -193,10 +217,10 @@ class MapView(QWidget):
             for ty in range(int(oy // TILE), int((oy + self.height()) // TILE) + 1):
                 if not 0 <= ty < n:
                     continue
-                pix = self._tile((self.layer, self.zoom, tx % n, ty))
+                pix, part = self._picture(self.layer, self.zoom, tx % n, ty)
                 target = QRectF(tx * TILE - ox, ty * TILE - oy, TILE, TILE)
                 if pix is not None:
-                    p.drawPixmap(target, pix, QRectF(pix.rect()))
+                    p.drawPixmap(target, pix, part)
                 else:
                     p.setPen(QPen(QColor("#d6d3cc")))
                     p.drawRect(target)
@@ -301,19 +325,35 @@ class MapView(QWidget):
         if self.mode == "draw" and not self.closed and self.points:
             self.close_loop()
 
-    def wheelEvent(self, e):
-        step = 1 if e.angleDelta().y() > 0 else -1
-        new = max(MIN_ZOOM, min(MAX_ZOOM, self.zoom + step))
+    def zoom_by(self, steps: int, at: QPointF | None = None) -> None:
+        """Zoom in (positive) or out, keeping the point at `at` (default: the middle) still."""
+        new = max(MIN_ZOOM, min(MAX_ZOOM, self.zoom + steps))
         if new == self.zoom:
             return
-        under = self.to_geo(e.position())  # keep the point under the cursor where it is
+        at = at or QPointF(self.width() / 2, self.height() / 2)
+        under = self.to_geo(at)
         self.zoom = new
         ux, uy = to_world(*under, self.zoom)
-        self.lat, self.lon = from_world(ux - (e.position().x() - self.width() / 2), uy - (e.position().y() - self.height() / 2), self.zoom)
+        self.lat, self.lon = from_world(ux - (at.x() - self.width() / 2), uy - (at.y() - self.height() / 2), self.zoom)
         self.update()
 
+    def wheelEvent(self, e):
+        e.accept()
+        delta = e.angleDelta().y()
+        if delta * self._wheel < 0:  # turned the other way: forget what was left over
+            self._wheel = 0
+        self._wheel += delta
+        steps = int(self._wheel / 120)  # one notch of a mouse wheel; sideways movement adds nothing
+        if steps:
+            self._wheel -= steps * 120
+            self.zoom_by(steps, e.position())
+
     def keyPressEvent(self, e):
-        if e.key() in (Qt.Key.Key_Backspace, Qt.Key.Key_Delete) and self.mode == "draw":
+        if e.key() in (Qt.Key.Key_Plus, Qt.Key.Key_Equal):
+            self.zoom_by(1)
+        elif e.key() == Qt.Key.Key_Minus:
+            self.zoom_by(-1)
+        elif e.key() in (Qt.Key.Key_Backspace, Qt.Key.Key_Delete) and self.mode == "draw":
             self.undo()
         else:
             super().keyPressEvent(e)

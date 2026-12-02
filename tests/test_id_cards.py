@@ -167,8 +167,8 @@ def test_staff_row_has_an_attendance_qr_button_only_for_those_who_may_issue(qapp
     monkeypatch.setattr(StaffService, "users", lambda self: USERS)
     s = StaffScreen()
     s.refresh_data()
-    texts = [b.text() for b in s.table.cellWidget(0, s.COL_ACTIONS).findChildren(QPushButton)]
-    assert any("Attendance QR" in t for t in texts) is shown
+    more = s.table.cellWidget(0, s.COL_ACTIONS).findChildren(QPushButton)[1]
+    assert ("Attendance QR" in [x.text() for x in more.menu().actions()]) is shown
 
 
 def test_attendance_qr_button_issues_then_opens_the_print_dialog(qapp, monkeypatch, dialogs):

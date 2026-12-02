@@ -7,7 +7,7 @@ from services.enums import UserRole
 from services.session import Session
 from services.staff_service import StaffService
 from ui.main_window import MainWindow
-from ui.staff_screen import PasswordDialog, StaffDialog, StaffScreen, password_problem
+from ui.staff_screen import PasswordDialog, StaffDialog, StaffScreen, password_problem, pay_text
 
 ME = {"id": "u0", "username": "owner", "full_name": "Shop Owner", "email": "o@x.com", "role": "owner", "is_active": True, "base_daily_wage": "0"}
 ASHA = {"id": "u1", "username": "asha", "full_name": "Asha K", "email": "a@x.com", "phone": "98765", "role": "achari", "is_active": True, "base_daily_wage": "800"}
@@ -25,8 +25,14 @@ def fake(monkeypatch):
     return calls
 
 
+def menu(screen, row):
+    more = screen.table.cellWidget(row, screen.COL_ACTIONS).findChildren(QPushButton)[1]
+    return {a.text(): a for a in more.menu().actions()}
+
+
 def buttons(screen, row):
-    return [b.text() for b in screen.table.cellWidget(row, screen.COL_ACTIONS).findChildren(QPushButton)]
+    """Every action on the row: the Edit button, then what is under More."""
+    return ["Edit", *menu(screen, row)]
 
 
 def test_lists_active_people_first_and_marks_you(qapp, fake):
@@ -52,10 +58,10 @@ def test_switch_off_asks_first_then_sends_only_the_flag(qapp, fake, monkeypatch)
     s = StaffScreen()
     s.refresh_data()
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.No))
-    s.table.cellWidget(0, s.COL_ACTIONS).findChildren(QPushButton)[3].click()
+    menu(s, 0)["Switch off"].trigger()
     assert fake == []  # said no
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
-    s.table.cellWidget(0, s.COL_ACTIONS).findChildren(QPushButton)[3].click()
+    menu(s, 0)["Switch off"].trigger()
     assert fake == [("update", "u1", {"is_active": False})]
 
 
@@ -112,7 +118,7 @@ def test_only_the_owner_sees_staff_in_the_menu(qapp, monkeypatch, role, sees):
 def test_emailing_a_code_asks_the_server_and_tells_the_owner(qapp, fake, dialogs):
     s = StaffScreen()
     s.refresh_data()
-    s.table.cellWidget(0, s.COL_ACTIONS).findChildren(QPushButton)[1].click()
+    menu(s, 0)["Email code"].trigger()
     assert fake == [("invite", "u1")]
     assert dialogs and dialogs[0][1] == "Code sent"
 
@@ -337,3 +343,20 @@ def test_an_older_server_without_the_list_says_so(qapp, monkeypatch):
     monkeypatch.setattr(StaffService, "credentials", old)
     d = CredentialsDialog(None, ASHA, StaffService(), lambda u: None)
     assert _wait(lambda: "cannot list" in d.note.text()) and not d.rfid_btn.isEnabled()
+
+
+def test_an_owner_draws_no_pay(qapp):
+    d = StaffDialog(None, {**ME, "pay_type": "monthly", "pay_amount": "18000", "paid_without_attendance": True}, is_me=True, pay_types=True)
+    assert d.wage.isHidden() and d.pay_type.isHidden() and not d.owner_note.isHidden()
+    data = d.get_data()
+    assert data["pay_amount"] == 0 and data["base_daily_wage"] == 0 and data["paid_without_attendance"] is False
+    other = StaffDialog(None, ASHA)
+    assert not other.wage.isHidden() and other.owner_note.isHidden()
+    other.role.setCurrentIndex(other.role.findData("owner"))
+    assert other.wage.isHidden()
+
+
+def test_the_pay_column_says_how_someone_is_paid():
+    assert pay_text({"role": "owner", "base_daily_wage": "581"}) == "—"
+    assert pay_text({"role": "worker", "pay_type": "monthly", "pay_amount": "18000"}) == "₹18,000 / month"
+    assert pay_text({"role": "worker", "pay_type": "daily", "base_daily_wage": "700"}) == "₹700"

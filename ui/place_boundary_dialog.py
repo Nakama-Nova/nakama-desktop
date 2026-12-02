@@ -50,6 +50,12 @@ class PlaceBoundaryDialog(QDialog):
         self.layer.addItem("Street map", "street")
         self.layer.setStyleSheet(Theme.input_style())
         bar.addWidget(self.layer)
+        self.zoom_in, self.zoom_out, self.fit_btn = QPushButton("＋"), QPushButton("－"), QPushButton("Fit")
+        for b, tip in ((self.zoom_in, "Zoom in (+)"), (self.zoom_out, "Zoom out (-)"), (self.fit_btn, "Show the whole outline")):
+            b.setStyleSheet(Theme.btn_secondary())
+            b.setToolTip(tip)
+            b.setAutoDefault(False)
+            bar.addWidget(b)
         bar.addStretch()
         self.undo_btn = IconButton("Undo corner")
         self.close_btn = IconButton("Close the loop")
@@ -64,7 +70,7 @@ class PlaceBoundaryDialog(QDialog):
         root.addWidget(self.map, 1)
         self.help = QLabel(
             "Click to add corners along the boundary. Click the yellow first corner (or double-click) to close the loop. "
-            "Drag a corner to move it; right-click a corner to delete it. Scroll to zoom, drag the map to move it."
+            "Drag a corner to move it; right-click a corner to delete it. Scroll or use ＋ and － to zoom, drag the map to move it."
         )
         self.help.setWordWrap(True)
         root.addWidget(self.help)
@@ -89,6 +95,9 @@ class PlaceBoundaryDialog(QDialog):
         self.map.changed.connect(self._refresh)
         self.map.point_clicked.connect(self._test_point)
         self.layer.currentIndexChanged.connect(lambda _i: self.map.set_layer(self.layer.currentData()))
+        self.zoom_in.clicked.connect(lambda _=False: self.map.zoom_by(1))
+        self.zoom_out.clicked.connect(lambda _=False: self.map.zoom_by(-1))
+        self.fit_btn.clicked.connect(lambda _=False: self.map.fit())
         self.undo_btn.clicked.connect(self.map.undo)
         self.close_btn.clicked.connect(lambda: self.map.close_loop())
         self.clear_btn.clicked.connect(self.map.clear)

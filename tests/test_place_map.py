@@ -171,3 +171,43 @@ def test_places_screen_saves_the_outline_with_the_rest_of_the_place(qapp, monkey
     (pid, data), = saved
     assert pid == "p1" and data["name"] == "Yard" and data["radius_m"] == 50
     assert data["boundary"]["coordinates"][0][0] == data["boundary"]["coordinates"][0][-1]
+
+
+def test_zoom_moves_one_step_per_wheel_notch_and_keeps_the_point_under_the_pointer(qapp):
+    from PyQt6.QtCore import QPoint, QPointF, Qt
+    from PyQt6.QtGui import QWheelEvent
+
+    from ui.map_widget import MAX_ZOOM, MapView
+
+    m = MapView(tiles=False)
+    m.resize(600, 400)
+
+    def wheel(dy, dx=0):
+        at = QPointF(100, 100)
+        m.wheelEvent(QWheelEvent(at, at, QPoint(), QPoint(dx, dy), Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False))
+
+    start, under = m.zoom, m.to_geo(QPointF(100, 100))
+    for _ in range(3):
+        wheel(30)  # a touchpad: small movements add up
+    assert m.zoom == start
+    wheel(30)
+    assert m.zoom == start + 1 and m.to_geo(QPointF(100, 100)) == pytest.approx(under, abs=1e-6)
+    wheel(0, 120)  # sideways does nothing
+    assert m.zoom == start + 1
+    wheel(-120)
+    assert m.zoom == start
+    m.zoom_by(99)
+    assert m.zoom == MAX_ZOOM
+
+
+def test_past_the_closest_tile_the_last_one_is_enlarged(qapp):
+    from PyQt6.QtGui import QPixmap
+
+    from ui.map_widget import MapView
+
+    m = MapView(tiles=False)
+    tile = QPixmap(256, 256)
+    m._cache[("satellite", 18, 10, 20)] = tile
+    pix, part = m._picture("satellite", 19, 21, 41)  # the lower right quarter of the tile above
+    assert pix is not None and (part.x(), part.y(), part.width()) == (128, 128, 128)
+    assert m._picture("satellite", 19, 400, 400) == (None, None)

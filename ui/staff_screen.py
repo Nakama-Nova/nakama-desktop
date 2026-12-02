@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QMenu,
     QMessageBox,
     QPushButton,
     QTableWidget,
@@ -351,6 +352,17 @@ class CredentialsDialog(QDialog):
             self.reload()
 
 
+def pay_text(u: dict) -> str:
+    """What the list shows for someone's pay: owners draw none; others by how they are paid."""
+    if u.get("role") == "owner":
+        return "—"
+    kind = u.get("pay_type")
+    if kind in ("weekly", "monthly", "hourly") and u.get("pay_amount") is not None:
+        unit = {"weekly": "week", "monthly": "month", "hourly": "hour"}[kind]
+        return f"{inr(float(u['pay_amount']), 0)} / {unit}"
+    return inr(float(u.get("base_daily_wage") or 0), 0)
+
+
 class StaffDialog(QDialog):
     """Add a person (they are emailed a code to choose their own password) or edit one (role
     locked for yourself)."""
@@ -408,7 +420,7 @@ class StaffDialog(QDialog):
             self._pay_suffix()
         self.full_pay = None  # older servers do not know it: leave it out
         if pay_types and "paid_without_attendance" in user:
-            self.full_pay = QCheckBox("Paid the full salary even when attendance is not marked (an owner)")
+            self.full_pay = QCheckBox("Paid the full salary even when attendance is not marked")
             self.full_pay.setChecked(bool(user.get("paid_without_attendance")))
             self.full_pay.setToolTip("A weekly or monthly salary normally counts only the days marked present. Switch this on for someone nobody marks.")
         self.history_btn = QPushButton("Salary history…")
@@ -452,7 +464,26 @@ class StaffDialog(QDialog):
             note.setWordWrap(True)
             note.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
             form.addRow(note)
+        self.owner_note = QLabel("Owners draw no pay: they are left out of wages and statutory pay.")
+        self.owner_note.setWordWrap(True)
+        self.owner_note.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
+        form.addRow(self.owner_note)
         form.addRow(_buttons(self))
+        self._pay_rows = [self.wage, self.overtime]
+        self._pay_rows += [self.pay_type, self.employment] if pay_types else []
+        self._pay_rows += [w for w in (self.full_pay, self.history_btn if pay_types and not self._adding else None) if w]
+        self._form = form
+        self.role.currentIndexChanged.connect(self._role_changed)
+        self._role_changed()
+
+    def _is_owner(self) -> bool:
+        return self.role.currentData() == "owner"
+
+    def _role_changed(self, _i=0):
+        owner = self._is_owner()
+        for w in self._pay_rows:
+            self._form.setRowVisible(w, not owner)
+        self._form.setRowVisible(self.owner_note, owner)
 
     def _pay_suffix(self, _i=0):
         self.wage.setSuffix({v: suffix for _l, v, suffix in PAY_TYPES}[self.pay_type.currentData()])
@@ -484,6 +515,13 @@ class StaffDialog(QDialog):
                 data.pop("base_daily_wage")  # the server works the daily figure out from the rate
         if self.full_pay is not None:
             data["paid_without_attendance"] = self.full_pay.isChecked()
+        if self._is_owner():  # owners draw no pay: any old figure is cleared
+            data["overtime_rate_per_hour"] = None
+            if self._pay_types:
+                data.update(pay_type="daily", pay_amount=0)
+            data["base_daily_wage"] = 0
+            if self.full_pay is not None:
+                data["paid_without_attendance"] = False
         if self.place is not None:
             data["plant_unit_id"] = self.place.currentData()  # None clears it; left out, the server keeps it
         if self.role.isEnabled():
@@ -649,7 +687,7 @@ class StaffScreen(QWidget):
 
         hint = QLabel(
             "Switching someone off stops them signing in; their history stays. The daily wage"
-            " is what attendance uses to work out wages."
+            " is what attendance uses to work out wages. Owners draw no pay."
         )
         hint.setWordWrap(True)
         hint.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
@@ -657,13 +695,13 @@ class StaffScreen(QWidget):
 
         self.table = QTableWidget(0, 7)
         self.table.setHorizontalHeaderLabels(
-            ["Name", "Username", "Role", "Phone", "Daily wage", "Status", ""]
+            ["Name", "Username", "Role", "Phone", "Pay", "Status", ""]
         )
         h = self.table.horizontalHeader()
         h.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         h.setSectionResizeMode(self.COL_NAME, QHeaderView.ResizeMode.Stretch)
         h.setSectionResizeMode(self.COL_ACTIONS, QHeaderView.ResizeMode.Fixed)
-        self.table.setColumnWidth(self.COL_ACTIONS, 520)
+        self.table.setColumnWidth(self.COL_ACTIONS, 200)
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
@@ -695,7 +733,7 @@ class StaffScreen(QWidget):
                 u["username"],
                 self._role_words.get(u.get("role"), u.get("role") or ""),
                 u.get("phone") or "",
-                f"{inr(float(u.get('base_daily_wage') or 0), 0)}",
+                pay_text(u),
                 "Active" if u.get("is_active") else "Switched off",
             ]
             for c, text in enumerate(values):
@@ -709,30 +747,36 @@ class StaffScreen(QWidget):
             self.table.setRowHeight(r, 52)
 
     def _actions(self, u: dict) -> QWidget:
+        """Edit, and everything else under More: a row of eight buttons could not be read."""
         box = QWidget()
         h = QHBoxLayout(box)
         h.setContentsMargins(4, 4, 4, 4)
         h.setSpacing(6)
         is_me = u["id"] == self._me
-        buttons = [("✏️ Edit", self._edit), ("✉️ Email code", self._send_code)]
+        items = [("Email code", self._send_code)]
         if not is_me and Session.can("iam:user_role:assign"):
-            buttons.append(("🔑 Extra roles", self._extra_roles))
+            items.append(("Extra roles", self._extra_roles))
         if not is_me:  # you cannot switch yourself off
-            buttons.append(("Switch on" if not u.get("is_active") else "Switch off", self._toggle))
+            items.append(("Switch on" if not u.get("is_active") else "Switch off", self._toggle))
         if not is_me and getattr(self, "_home_places", False) and Session.can("people:user:update"):
-            buttons.append(("🔑 Cards and chips", self._cards_and_chips))
+            items.append(("Cards and chips", self._cards_and_chips))
         if is_me or Session.can("people:user:id_card"):
-            buttons.append(("🪪 ID card", self._id_card))  # the printed card from the server
+            items.append(("ID card", self._id_card))  # the printed card from the server
         if Session.can("people:user:update"):
-            buttons.append(("🪪 Attendance QR", self._scan_card))  # the QR card that marks attendance
-        buttons.append(("👤 Record", self._record))  # last, so the buttons before it keep their places
-        for text, slot in buttons:
-            b = IconButton(text)
+            items.append(("Attendance QR", self._scan_card))  # the QR card that marks attendance
+        items.append(("Record", self._record))
+        edit, more = IconButton("✏️ Edit"), QPushButton("More")
+        menu = QMenu(more)
+        for text, slot in items:
+            menu.addAction(text).triggered.connect(lambda _=False, uu=u, sl=slot: sl(uu))
+        more.setMenu(menu)
+        edit.clicked.connect(lambda _=False, uu=u: self._edit(uu))
+        for b in (edit, more):
             b.setFixedHeight(30)
             b.setStyleSheet(Theme.btn_table_action())
             b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.clicked.connect(lambda _=False, uu=u, s=slot: s(uu))
             h.addWidget(b)
+        h.addStretch()
         return box
 
     @handle_permissions
