@@ -1,0 +1,173 @@
+"""Add timber to the bill: pick a lot, say how many pieces and how it is sold (cubic foot,
+running foot, piece or kg), the rate, and any charge (cutting, planing, carriage)."""
+
+from PyQt6.QtWidgets import (
+    QComboBox,
+    QDialog,
+    QDoubleSpinBox,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QSpinBox,
+)
+
+from services import timber_bill as tb
+from services.money import inr
+from ui.icons import IconButton
+from ui.theme import Colors, Theme
+
+
+def _spin(maximum: float, decimals: int, suffix: str = "") -> QDoubleSpinBox:
+    s = QDoubleSpinBox()
+    s.setRange(0, maximum)
+    s.setDecimals(decimals)
+    s.setSuffix(suffix)
+    s.setStyleSheet(Theme.input_style())
+    return s
+
+
+class TimberLineDialog(QDialog):
+    def __init__(self, parent, lots: list):
+        super().__init__(parent)
+        self.setWindowTitle("Add timber")
+        self.setMinimumWidth(480)
+        self.setStyleSheet(f"background-color: {Colors.BG};")
+        self._qty_touched = False
+        self._filling = False
+        form = QFormLayout(self)
+        form.setContentsMargins(24, 20, 24, 20)
+        form.setSpacing(10)
+
+        self.lot = QComboBox()
+        self.lot.setStyleSheet(Theme.input_style())
+        for lot in lots:
+            self.lot.addItem(f"{lot['label']}  ({lot['pieces']} pc, {tb.d(lot['cft']):.2f} cft left)", lot)
+        self.pieces = QSpinBox()
+        self.pieces.setRange(1, 100000)
+        self.pieces.setStyleSheet(Theme.input_style())
+        self.unit = QComboBox()
+        self.unit.setStyleSheet(Theme.input_style())
+        for label, value in tb.UNITS:
+            self.unit.addItem(label, value)
+        self.qty = _spin(1_000_000, 3)
+        self.qty.setToolTip("What is billed. Worked out from the pieces; change it for a cut piece, or type the weight for kg")
+        self.rate = _spin(10_000_000, 2)
+        self.rate.setPrefix("₹ ")
+        self.charge = _spin(10_000_000, 2)
+        self.charge.setPrefix("₹ ")
+        self.charge_note = QLineEdit()
+        self.charge_note.setPlaceholderText("e.g. cutting, planing, carriage")
+        self.charge_note.setMaxLength(80)
+        self.charge_note.setStyleSheet(Theme.input_style())
+        self.gst = _spin(100, 2, " %")
+        self.gst.setValue(18)
+        self.gst.setToolTip("GST on this timber. Check the rate for each product with your accountant")
+        self.total = QLabel()
+        self.total.setStyleSheet("font-weight: 600;")
+        for label, w in [
+            ("Lot *", self.lot),
+            ("Pieces *", self.pieces),
+            ("Sold by *", self.unit),
+            ("Billed quantity *", self.qty),
+            ("Rate per unit *", self.rate),
+            ("Extra charge", self.charge),
+            ("Charge for", self.charge_note),
+            ("GST", self.gst),
+            ("Line total", self.total),
+        ]:
+            form.addRow(label, w)
+        row = QHBoxLayout()
+        row.addStretch()
+        cancel, ok = IconButton("Cancel"), IconButton("Add to bill")
+        cancel.setStyleSheet(Theme.btn_secondary())
+        ok.setStyleSheet(Theme.btn_primary())
+        cancel.clicked.connect(self.reject)
+        ok.clicked.connect(self._accept)
+        row.addWidget(cancel)
+        row.addWidget(ok)
+        form.addRow(row)
+
+        self.lot.currentIndexChanged.connect(self._lot_changed)
+        self.pieces.valueChanged.connect(self._refill)
+        self.unit.currentIndexChanged.connect(self._unit_changed)
+        self.qty.valueChanged.connect(self._qty_edited)
+        for w in (self.rate, self.charge, self.gst):
+            w.valueChanged.connect(self._show_total)
+        self._lot_changed()
+
+    def _current(self) -> dict:
+        return self.lot.currentData() or {}
+
+    def _lot_changed(self, _i=0):
+        self.pieces.setMaximum(max(1, int(self._current().get("pieces", 1))))
+        self._qty_touched = False
+        self._refill()
+
+    def _unit_changed(self, _i=0):
+        self._qty_touched = False
+        self._refill()
+
+    def _qty_edited(self, _v=0):
+        if not self._filling:
+            self._qty_touched = True
+        self._show_total()
+
+    def _refill(self, _v=0):
+        """The billed quantity follows the pieces and the unit until the cashier types one."""
+        if not self._qty_touched:
+            self._filling = True
+            derived = tb.derived_qty(self.unit.currentData(), self.pieces.value(), self._current())
+            self.qty.setValue(float(derived) if derived is not None else 0)
+            self._filling = False
+        self._show_total()
+
+    def _show_total(self, _v=0):
+        base, tax = tb.amounts(self.rate.value(), self.qty.value(), self.charge.value(), self.gst.value())
+        self.total.setText(f"{inr(base + tax)}  ({inr(base)} + GST {inr(tax)})")
+
+    def _problem(self) -> str:
+        if not self._current():
+            return "Pick a lot."
+        if self.qty.value() <= 0:
+            return "Enter the billed quantity (weigh it for kg)."
+        if self.rate.value() <= 0:
+            return "Enter the rate."
+        return ""
+
+    def _accept(self):
+        problem = self._problem()
+        if problem:
+            QMessageBox.warning(self, "Add timber", problem)
+            return
+        self.accept()
+
+    # ponytail: a cut piece leaves the lot whole; receive a usable offcut back as its own lot
+    def line(self) -> dict:
+        """What the bill needs: the cart's display fields and the server's line."""
+        lot, unit = self._current(), self.unit.currentData()
+        server = tb.request_line(
+            lot["id"],
+            self.pieces.value(),
+            unit,
+            self.rate.value(),
+            self.qty.value(),
+            self.charge.value(),
+            self.charge_note.text().strip(),
+            self.gst.value(),
+        )
+        base, _ = tb.amounts(self.rate.value(), self.qty.value(), self.charge.value(), self.gst.value())
+        words = f"{lot['label']}: {self.pieces.value()} pc, {self.qty.value():g} {tb.SHORT[unit]}"
+        if self.charge.value():
+            words += f" + {self.charge_note.text().strip() or 'charges'}"
+        return {
+            "server": server,
+            "name": words,
+            "rate": self.rate.value(),
+            "unit": unit,
+            "base": float(base),
+            "pieces": self.pieces.value(),
+            "qty": self.qty.value(),
+            "gst": self.gst.value(),
+        }
