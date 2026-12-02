@@ -1,0 +1,83 @@
+"""
+services/tours.py
+
+The quick tour shown after an update. Add an entry here with every release: the release build
+fails without one (see .github/workflows/windows-installer.yml). A step names a menu entry,
+which the tour opens and highlights; people only see steps for screens they can use.
+"""
+
+from services import app_settings
+from services.version import parse_version
+
+# (release, [(menu entry or None, heading, what to try)]), newest first
+TOURS = [
+    (
+        "2.29.0",
+        [
+            ("Daily labour", "Daily labour (coolies)", "Add your coolies under Workers, tick who came on Today's sheet, and pay them under To pay. Daily and weekly pay both work."),
+            (None, "What's new", "After each update this short tour shows what changed. The What's new button at the bottom of the menu brings it back."),
+        ],
+    ),
+    (
+        "2.28.0",
+        [("Activity", "Activity log", "Who did what, when and from which computer. On each shop PC press Set this computer's place once.")],
+    ),
+    (
+        "2.27.0",
+        [
+            ("Staff", "A tidier staff list", "Each person has Edit and More. Owners draw no pay."),
+            ("Statutory pay", "Pay follows the staff form", "A monthly salary fills in a new salary structure; check the split before saving."),
+            ("Places", "Easier map", "Zoom the outline map with the wheel or the + and - buttons; Fit shows the whole outline."),
+        ],
+    ),
+    (
+        "2.26.0",
+        [("New Bill", "Cut timber and returns", "On Add timber you can keep the offcut in stock. Timber can also be returned from Bill History.")],
+    ),
+]
+
+
+def newest() -> str:
+    return TOURS[0][0]
+
+
+def has_tour(version: str) -> bool:
+    return any(v == version for v, _ in TOURS)
+
+
+def _effective(version: str) -> tuple:
+    """A program run from source (0.0.0-dev) counts as having the newest release."""
+    parsed = parse_version(version)
+    return parsed if parsed and parsed != (0, 0, 0) else parse_version(newest())
+
+
+def pending(seen: str, current: str, menu: set) -> list[dict]:
+    """The steps to show someone who last saw the tour of `seen` ("" = never) and now runs
+    `current`: every release since, oldest first. Someone new gets only the latest release."""
+    now, before = _effective(current), parse_version(seen)
+    releases = [(v, steps) for v, steps in TOURS if parse_version(v) <= now]
+    releases = releases[:1] if before is None else [r for r in releases if parse_version(r[0]) > before]
+    return [
+        {"version": v, "page": page, "title": title, "text": text}
+        for v, steps in reversed(releases)
+        for page, title, text in steps
+        if page is None or page in menu
+    ]
+
+
+def latest(current: str, menu: set) -> list[dict]:
+    """The newest release's steps, for the What's new button."""
+    return pending("", current, menu)
+
+
+def seen_by(username: str) -> str:
+    return app_settings.get("tour_seen").get(username, "")
+
+
+def mark_seen(username: str, current: str) -> None:
+    seen = dict(app_settings.get("tour_seen"))
+    seen[username] = ".".join(str(n) for n in _effective(current))
+    try:
+        app_settings.set_value("tour_seen", seen)
+    except OSError:
+        pass  # it will simply be offered again

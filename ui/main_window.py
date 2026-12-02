@@ -49,7 +49,10 @@ from ui.attendance_screen import AttendanceScreen
 from ui.lab_screen import LabScreen
 from ui.materials_screen import MaterialsScreen
 from ui.purchases_screen import PurchasesScreen
+from services import tours
 from ui.activity_screen import ActivityScreen
+from ui.labour_screen import LabourScreen
+from ui.tour_dialog import TourDialog
 from ui.roles_screen import RolesScreen
 from ui.staff_screen import StaffScreen, change_my_password
 from ui.expenses_screen import ExpensesScreen
@@ -138,6 +141,7 @@ class MainWindow(QMainWindow):
         ("👷", "Attendance", 6),
         ("📅", "Leave", 23),
         ("💰", "Wages", 11),
+        ("🧺", "Daily labour", 28),
         ("🧾", "Statutory pay", 26),
         ("👥", "Staff", 10),
         ("💸", "Expenses", 12),
@@ -152,7 +156,7 @@ class MainWindow(QMainWindow):
         "Selling": ["New Bill", "Till", "Bill History", "Orders", "Buyers", "Letters"],
         "Stock and buying": ["Stock", "Materials", "Timber", "Purchases", "Places"],
         "Workshop": ["3D Lab", "Restoration", "Designs", "Machines and tools"],
-        "People and pay": ["Attendance", "Leave", "Wages", "Statutory pay", "Staff"],
+        "People and pay": ["Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff"],
         "Money": ["Expenses", "Profit", "Budgets", "Accounts", "Reports"],
         "Access": ["Roles", "Activity"],
     }
@@ -186,6 +190,7 @@ class MainWindow(QMainWindow):
         "Reports": ("reports:report:read",),
         "Roles": ("iam:role:read",),
         "Activity": ("activity:log:read",),
+        "Daily labour": ("labour:casual:read",),
     }
 
     def __init__(self):
@@ -324,7 +329,12 @@ class MainWindow(QMainWindow):
         self.update_btn.setStyleSheet(self._footer_button_css())
         self.update_btn.clicked.connect(lambda: self.updater.check(manual=True))
         sidebar_layout.addWidget(self.update_btn)
-        self._footer = [(self.update_btn, "⬆", f"Updates  ·  v{APP_VERSION}")]
+        self.news_btn = IconButton("✨  What's new")
+        self.news_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.news_btn.setStyleSheet(self._footer_button_css())
+        self.news_btn.clicked.connect(lambda _=False: self.show_tour(replay=True))
+        sidebar_layout.addWidget(self.news_btn)
+        self._footer = [(self.update_btn, "⬆", f"Updates  ·  v{APP_VERSION}"), (self.news_btn, "✨", "What's new")]
 
         main_layout.addWidget(self.sidebar)
 
@@ -394,6 +404,7 @@ class MainWindow(QMainWindow):
         self.timber_view = TimberScreen()
         self.statutory_view = StatutoryScreen()
         self.activity_view = ActivityScreen()
+        self.labour_view = LabourScreen()
 
         self.content_stack.addWidget(self.dashboard_view)  # 0
         self.content_stack.addWidget(self.sales_view)  # 1
@@ -423,6 +434,7 @@ class MainWindow(QMainWindow):
         self.content_stack.addWidget(self.timber_view)  # 25
         self.content_stack.addWidget(self.statutory_view)  # 26
         self.content_stack.addWidget(self.activity_view)  # 27
+        self.content_stack.addWidget(self.labour_view)  # 28
 
         Theme.stripe_tables(self)
         self._decorate_empty_states()
@@ -902,6 +914,45 @@ class MainWindow(QMainWindow):
                 self.statusBar().showMessage(
                     "No connection to the server. This screen shows older data.", 8000
                 )
+
+    # ------------------------------------------------------------------
+    # The quick tour after an update (services/tours.py)
+    # ------------------------------------------------------------------
+    _tour = None
+    _tour_marked = None
+
+    def welcome(self) -> None:
+        """Called once the window is on screen after sign-in: offer what is new, if anything."""
+        QTimer.singleShot(800, self.show_tour)
+
+    def show_tour(self, replay: bool = False):
+        if self._tour is not None and self._tour.isVisible():
+            return self._tour
+        user = Session.get_user_id() or ""
+        menu = {label for _, label, _ in self._get_allowed_nav_items()}
+        steps = tours.latest(APP_VERSION, menu) if replay else tours.pending(tours.seen_by(user), APP_VERSION, menu)
+        if not steps:
+            return None
+        self._tour = TourDialog(self, steps, self._tour_page, lambda: tours.mark_seen(user, APP_VERSION))
+        self._tour.show()
+        return self._tour
+
+    def _tour_page(self, label: str | None) -> None:
+        """Open a menu entry and ring its button; None takes the ring off."""
+        if self._tour_marked is not None:
+            marked, self._tour_marked = self._tour_marked, None
+            self._style_nav(marked, active=marked is self._nav_mapping.get(self.content_stack.currentIndex()))
+        index = next((i for _, text, i in self.NAV_ITEMS if text == label), None)
+        button = self._nav_mapping.get(index)
+        if button is None:
+            return
+        group = self._page_group.get(index)
+        if group in self._collapsed:
+            self._toggle_group(group)
+        self._switch_page(index)
+        button.setStyleSheet(button.styleSheet() + f"QPushButton {{ border: 2px solid {Colors.SIDEBAR_ACCENT}; }}")
+        self.nav_scroll.ensureWidgetVisible(button)
+        self._tour_marked = button
 
     # ------------------------------------------------------------------
     # Public method for dashboard quick-action navigation

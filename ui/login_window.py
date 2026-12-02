@@ -275,6 +275,7 @@ class LoginWindow(QWidget):
 
             self.main_window = MainWindow()
             self.main_window.show()
+            getattr(self.main_window, "welcome", lambda: None)()
             self.close()
         else:
             self._login_failed("Invalid username or password. Please try again.")

@@ -16,11 +16,14 @@ is read and written there (read_server_address, write_server_address).
 """
 
 import json
+import os
 import logging
 import re
+import threading
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
+LOCK = threading.RLock()
 
 DEFAULTS = {
     "default_payment": "cash",  # how a new bill starts on New Bill: "cash" or "none" (not paid yet)
@@ -30,6 +33,7 @@ DEFAULTS = {
     "shop_upi_id": "",  # the shop's UPI ID (shopname@bank): the counter shows a QR for it
     "shop_upi_name": "",  # the name the buyer sees when they pay
     "device_id": "",  # this computer's own id, so the activity log can tell the PCs apart
+    "tour_seen": {},  # who has seen the tour of which version on this computer
     "recent_items": [],  # ids of the last products put on a bill here, newest first (quick-add chips)
 }
 _CHOICES = {"default_payment": ("cash", "none"), "theme": ("light", "dark", "glass")}
@@ -57,7 +61,8 @@ def load() -> dict:
     """Every setting, with the default for any that is missing or invalid."""
     values = dict(DEFAULTS)
     try:
-        saved = json.loads(settings_path().read_text(encoding="utf-8"))
+        with LOCK:
+            saved = json.loads(settings_path().read_text(encoding="utf-8"))
     except FileNotFoundError:
         return values
     except (OSError, ValueError):
@@ -75,11 +80,15 @@ def get(key: str):
 def save(values: dict) -> None:
     """Keep these settings (unknown or invalid ones are dropped). Raises OSError if the file
     cannot be written, so the screen can say so."""
-    merged = load()
-    merged.update({k: v for k, v in values.items() if _valid(k, v)})
-    path = settings_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(merged, indent=2), encoding="utf-8")
+    with LOCK:  # background requests save too: two writers must not undo each other
+        merged = load()
+        merged.update({k: v for k, v in values.items() if _valid(k, v)})
+        path = settings_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # written beside the file and swapped in, so a reader never sees half of it
+        draft = path.with_name(path.name + ".new")
+        draft.write_text(json.dumps(merged, indent=2), encoding="utf-8")
+        os.replace(draft, path)
 
 
 def set_value(key: str, value) -> None:
