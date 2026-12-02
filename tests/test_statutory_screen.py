@@ -51,6 +51,14 @@ class FakeSvc:
         return [{"key": "pf.employee_pct", "value": "12.0000"}, {"key": "esi.wage_ceiling", "value": "21000.0000"}]
 
 
+def _details(self, uid):
+    return {"missing": ["PAN", "bank account"], "pan": None}
+
+
+FakeSvc.details = _details
+FakeSvc.save_details = lambda self, uid, data: self.calls.append(("details", uid, data))
+
+
 class FakeStaff:
     def users(self):
         return [BALU, OFF, ASHA]
@@ -266,3 +274,23 @@ def test_a_structure_that_differs_from_the_staff_form_says_so(screen, qapp, monk
     assert s.basic.value() == 10000 and "totals" in s.history.text() and not s.use_pay_btn.isHidden()
     s.use_pay_btn.click()
     assert s.basic.value() == 12500 and s.other.value() == 12500
+
+
+def test_what_is_still_needed_from_a_full_time_person_is_said(screen, qapp, monkeypatch):
+    s = screen()
+    pick(s, qapp)
+    assert "PAN, bank account" in s.details_note.text() and not s.details_btn.isHidden()
+    monkeypatch.setattr(scr.FieldDialog, "exec", lambda self: 1)
+    monkeypatch.setattr(scr.FieldDialog, "data", lambda self: {"pan": "ABCDE1234F"})
+    s.details_btn.click()
+    for _ in range(3):
+        settle(qapp)
+    assert ("details", "u1", {"pan": "ABCDE1234F"}) in s._svc.calls
+
+
+def test_a_part_timer_starts_with_pf_and_esi_off_and_a_caution(screen, qapp, monkeypatch):
+    monkeypatch.setattr(FakeStaff, "users", lambda self: [{**ASHA, "employment": "part_time"}])
+    s = screen(history=[])
+    pick(s, qapp)
+    assert not s.pf.isChecked() and not s.esi.isChecked() and "accountant" in s.history.text()
+    assert s.details_note.isHidden()

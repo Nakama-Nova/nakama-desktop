@@ -53,7 +53,9 @@ from services import activity_service, tours
 from ui.activity_screen import ActivityScreen
 from ui.demolition_screen import DemolitionScreen
 from ui.labour_screen import LabourScreen
+from ui.notice_dialog import NoticeDialog
 from ui.tour_dialog import TourDialog
+from services.notice_service import NoticeService
 from ui.roles_screen import RolesScreen
 from ui.staff_screen import StaffScreen, change_my_password
 from ui.expenses_screen import ExpensesScreen
@@ -928,11 +930,21 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     _tour = None
     _reported_page = None
+    _notices = NoticeService()
     _tour_marked = None
 
     def welcome(self) -> None:
-        """Called once the window is on screen after sign-in: offer what is new, if anything."""
-        QTimer.singleShot(800, self.show_tour)
+        """Called once the window is on screen after sign-in: the staff notice first if it has
+        not been accepted, then what is new, if anything."""
+        QTimer.singleShot(800, lambda: run_async(self._notices.pending, self._after_notice, lambda _e: self.show_tour()))
+
+    def _after_notice(self, notice: dict | None):
+        if notice is None:
+            self.show_tour()
+        elif NoticeDialog(self, notice).exec() != QDialog.DialogCode.Accepted:
+            self._handle_logout()
+        else:
+            run_async(lambda: self._notices.accept(notice["version"]), lambda _r: self.show_tour(), lambda _e: self.show_tour())
 
     def show_tour(self, replay: bool = False):
         if self._tour is not None and self._tour.isVisible():

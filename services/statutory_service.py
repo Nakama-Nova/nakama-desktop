@@ -47,6 +47,23 @@ RATE_CHOICES = {
 }
 
 
+GENDERS = [("Not set", None), ("Female", "female"), ("Male", "male"), ("Other", "other")]
+MARITAL = [("Not set", None), ("Single", "single"), ("Married", "married"), ("Widowed", "widowed"), ("Divorced", "divorced")]
+DETAILS = [
+    ("date_of_birth", "Date of birth", "date?"), ("gender", "Gender", "choice", GENDERS),
+    ("father_or_spouse", "Father's or spouse's name", "text"), ("marital_status", "Marital status", "choice", MARITAL),
+    ("aadhaar_last4", "Aadhaar: last 4 digits only", "text"), ("pan", "PAN", "text"),
+    ("uan", "PF number (UAN), if they have one", "text"), ("esi_number", "ESI number, if they have one", "text"),
+    ("bank_account_number", "Bank account number", "text"), ("ifsc", "IFSC", "text"),
+    ("nominee_name", "Nominee", "text"), ("nominee_relation", "Nominee's relation", "text"),
+    ("nominee_date_of_birth", "Nominee's date of birth", "date?"),
+]
+PART_TIME_NOTE = (
+    "Part-time: PF and ESI are left switched off for a new structure. Check this with your accountant: "
+    "the PF and ESI laws can cover part-time and casual workers once the business has enough employees."
+)
+
+
 def month_text(year: int, month: int) -> str:
     return f"{year:04d}-{month:02d}"
 
@@ -74,6 +91,13 @@ class StatutoryService:
 
     def save_pt_slabs(self, body: dict) -> dict:
         return self._api._put("/statutory/pt-slabs", self._t(), json=body)
+
+    def details(self, user_id: str) -> dict:
+        """The joining details PF, ESI and tax papers need, with what is still missing."""
+        return self._api._get(f"/statutory/details/{user_id}", self._t(), quiet=True) or {}
+
+    def save_details(self, user_id: str, data: dict) -> dict:
+        return self._api._put(f"/statutory/details/{user_id}", self._t(), json=data)
 
     def pt_states(self) -> list:
         """[{state, half_yearly}] for the states that have professional tax slabs."""

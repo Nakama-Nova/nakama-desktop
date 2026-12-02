@@ -19,7 +19,7 @@ OLD_MENU = {
     "accountant": {"Accounts"},
     "worker": {"Home", "Stock", "Attendance", "Wages", "3D Lab"},
 }
-OLD_MENU["manager"] = OLD_MENU["owner"] - {"Staff", "Restoration", "Designs", "Activity"}
+OLD_MENU["manager"] = OLD_MENU["owner"] - {"Staff", "Restoration", "Designs", "Activity", "Demolition"}
 
 # role -> actions the screens check, with the old answer (owner/manager/... lists in the old code)
 OLD_BUTTONS = {

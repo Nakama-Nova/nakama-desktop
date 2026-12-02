@@ -30,12 +30,25 @@ UNITS = [("Pieces", "pc"), ("Cubic feet", "cft"), ("Kg", "kg"), ("Tonnes", "ton"
 STATES = [("At the site", "at_site"), ("In the yard", "in_yard"), ("Sold", "sold"), ("Used by us", "used"), ("Written off", "written_off")]
 
 
+BASES = [("—", None), ("By weight (weighbridge)", "weight"), ("By the load", "load"), ("By the piece", "piece")]
+
+
 def word(choices: list, value) -> str:
     return next((label for label, v in choices if v == value), value or "")
 
 
 def d(v) -> Decimal:
     return Decimal(str(v or 0))
+
+
+def sold_text(x: dict) -> str:
+    """What an item fetched, with its bill and, for a weighbridge sale, the weight and slip."""
+    if x.get("sold_amount") is None:
+        return ""
+    text = f"{inr(x['sold_amount'])} ({x['sale_reference']})"
+    if x.get("weight_kg"):
+        text += f", {number(x['weight_kg'])} kg" + (f" slip {x['weigh_slip']}" if x.get("weigh_slip") else "")
+    return text
 
 
 def number(v) -> str:

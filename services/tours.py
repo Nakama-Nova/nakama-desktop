@@ -12,6 +12,14 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "2.31.0",
+        [
+            ("Statutory pay", "Joining details", "Pick a full-time person: what is still needed from them is listed, and Joining details records it."),
+            ("Demolition", "Weighbridge sales", "A sale can be marked by weight, load or piece, with the weighbridge slip."),
+            (None, "Staff notice", "Everyone is asked once to read and accept what the system records."),
+        ],
+    ),
+    (
         "2.30.0",
         [
             ("Demolition", "Demolition contracts", "Add each old building: what was agreed, instalments and payments, loads and other costs, and the list of what came out. The statement shows where it stands."),
