@@ -32,7 +32,7 @@ from ui.theme import Colors, Fonts, Theme
 from ui.till_screen import reason
 from ui.workers import load_async, run_async
 
-HEADERS = ["Time", "Who", "What", "Result", "Computer", "Place", "Address"]
+HEADERS = ["Time", "Who", "What", "Result", "Computer", "Place", "Address", "Details"]
 LIMIT = 500
 NOT_SET = "Not set"
 
@@ -90,6 +90,7 @@ class ActivityScreen(QWidget):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         Theme.style_table(self.table)
         root.addWidget(self.table, 1)
+        self.table.cellDoubleClicked.connect(self._details)
         self.place_btn.setVisible(Session.can(acts.DEVICES))
         self.day.dateChanged.connect(lambda _d: self.refresh_async())
         self.person.currentIndexChanged.connect(lambda _i: self.refresh_async())
@@ -140,9 +141,13 @@ class ActivityScreen(QWidget):
                 x.get("device_name") or "",
                 where,
                 x.get("ip") or "",
+                acts.sent_text(x.get("details"), 60),
             ]
             for c, text in enumerate(values):
                 cell = QTableWidgetItem(text)
+                if c == 7:
+                    cell.setData(Qt.ItemDataRole.UserRole, acts.sent_text(x.get("details")))
+                    cell.setToolTip(acts.sent_text(x.get("details"), 600))
                 if c == 2:
                     cell.setToolTip(f"{x['method']} {x['path']}\n{x.get('target') or ''}")
                 if c == 3 and int(x["status"]) >= 400:
@@ -150,6 +155,13 @@ class ActivityScreen(QWidget):
                 self.table.setItem(r, c, cell)
         shown = f"{len(lines)} line(s)"
         self.note.setText(shown + (": only the newest are shown, narrow the search" if len(lines) >= LIMIT else ""))
+
+    def _details(self, row: int, _column: int = 0):
+        """Everything kept about one line (double-click it)."""
+        values = [self.table.item(row, c).text() for c in range(7)]
+        sent = self.table.item(row, 7).data(Qt.ItemDataRole.UserRole) or "nothing"
+        lines = [f"{head}: {value}" for head, value in zip(HEADERS, values) if value]
+        QMessageBox.information(self, "Activity line", "\n".join(lines) + f"\n\nSent: {sent}")
 
     # ------------------------------------------------------------------ this computer
     def _set_place(self, _checked=False):

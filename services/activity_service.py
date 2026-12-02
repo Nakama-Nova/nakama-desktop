@@ -7,6 +7,7 @@ computer a request came from.
 
 import logging
 import platform
+import threading
 import uuid
 from datetime import datetime
 
@@ -39,6 +40,47 @@ def device_name() -> str:
 
 def device_headers() -> dict:
     return {"X-Device-Id": device_id(), "X-Device-Name": device_name()}
+
+
+# Only the real program reports what is opened (main.py switches it on).
+_reporting = False
+
+
+def enable_reporting(on: bool = True) -> None:
+    global _reporting
+    _reporting = on
+
+
+def report(event: str, screen: str | None = None, api=None, wait: bool = False) -> None:
+    """Tell the server a screen was opened or someone signed out. Never gets in the way: no
+    dialog, no waiting (except at sign-out, while there is still a sign-in to send it with)."""
+    if not _reporting or not Session.get_token():
+        return
+    token = Session.get_token()
+
+    def send():
+        try:
+            client = api
+            if client is None:
+                from services.api_client import APIClient
+
+                client = APIClient()
+            client._post("/activity/seen", token, json={"event": event, "screen": screen}, quiet=True)
+        except Exception:  # an old server, no connection: the program carries on
+            logger.debug("The activity report was not sent", exc_info=True)
+
+    if wait:
+        send()
+    else:
+        threading.Thread(target=send, daemon=True).start()
+
+
+def sent_text(details: dict | None, limit: int | None = None) -> str:
+    """What was sent with a change, as "name: Teak, pieces: 4"."""
+    if not details:
+        return ""
+    text = ", ".join(f"{k}: {v}" for k, v in details.items() if v not in (None, "", [], {}))
+    return text if limit is None or len(text) <= limit else text[: limit - 3] + "..."
 
 
 def local_time(stamp: str) -> str:

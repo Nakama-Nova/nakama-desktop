@@ -1,0 +1,324 @@
+"""
+ui/demolition_screen.py
+
+Demolition contracts: the buildings on the left; for the chosen one its statement and three
+lists: money (instalments and payments), costs (loads, machines...) and what came out.
+Coolies are marked on Daily labour with the building chosen there.
+"""
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import (
+    QHBoxLayout,
+    QHeaderView,
+    QInputDialog,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QMessageBox,
+    QTableWidget,
+    QTableWidgetItem,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from services import demolition_service as ds
+from services.money import inr
+from services.places_service import PlacesService
+from services.session import Session
+from ui.field_dialog import FieldDialog
+from ui.forms import toast
+from ui.icons import IconButton
+from ui.theme import Fonts, Theme
+from ui.till_screen import reason
+from ui.workers import load_async, run_async
+
+
+def building_fields(places: list) -> list:
+    return [
+        ("name", "Building *", "text"), ("client_kind", "Contract with", "choice", ds.CLIENTS),
+        ("client_name", "Owner or department", "text"), ("contact", "Phone", "text"), ("address", "Address", "text"),
+        ("order_no", "Tender or work order no.", "text"), ("agreement_date", "Agreed on", "date?"), ("deadline", "To be cleared by", "date?"),
+        ("direction", "Who pays", "choice", ds.DIRECTIONS), ("agreed_amount", "Agreed amount", "money"),
+        ("status", "Status", "choice", ds.STATUSES), ("place_id", "Managed from *", "choice", [(p["name"], p["id"]) for p in places]),
+        ("tax_note", "Tax (what the accountant said)", "text"), ("notes", "Notes", "text"),
+    ]
+
+
+DUE = [("due_date", "Due on", "date"), ("amount", "Amount *", "money"), ("note", "Note", "text")]
+PAYMENT = [
+    ("paid_on", "Date", "date"), ("amount", "Amount *", "money"), ("purpose", "For", "choice", ds.PURPOSES),
+    ("method", "By", "choice", ds.METHODS), ("reference", "Reference", "text"),
+]
+COST = [
+    ("spent_on", "Date", "date"), ("kind", "For", "choice", ds.COSTS), ("amount", "Amount *", "money"), ("payee", "Paid to", "text"),
+    ("method", "By", "choice", ds.METHODS), ("vehicle_no", "Vehicle no. (a load)", "text"), ("trips", "Trips", "text"), ("note", "Note", "text"),
+]
+FOUND = [
+    ("kind", "What", "choice", ds.KINDS), ("wood", "Wood", "choice", ds.WOODS), ("description", "Description", "text"),
+    ("quantity", "Quantity *", "number"), ("unit", "Measured in", "choice", ds.UNITS), ("estimated_value", "Worth about", "money"),
+    ("state", "Now", "choice", ds.STATES), ("sold_on", "If sold: date", "date?"), ("sold_amount", "If sold: amount before tax", "money"),
+    ("sold_tax", "If sold: tax", "money"), ("buyer", "If sold: buyer", "text"), ("sale_reference", "If sold: bill or receipt no.", "text"),
+]
+
+
+def tidy(what: str, data: dict) -> tuple[dict, str]:
+    """The form's answers as the server takes them, or what is wrong."""
+    if what == "costs":
+        trips = data.get("trips")
+        if trips and not (trips.isdigit() and 0 < int(trips) <= 1000):
+            return {}, "Trips is a whole number."
+        data["trips"] = int(trips) if trips else None
+    if what == "recovered":
+        data["estimated_value"] = data.get("estimated_value") or "0"
+        if data["state"] == "sold":
+            if not (data["sold_on"] and data["sold_amount"] and data["sale_reference"]):
+                return {}, "A sale needs its date, amount and bill or receipt number."
+        else:
+            for key in ("sold_on", "sold_amount", "sold_tax", "buyer", "sale_reference"):
+                data[key] = None
+    if what == "building":
+        data["agreed_amount"] = data.get("agreed_amount") or "0"
+    return data, ""
+
+
+def _button(text: str, primary: bool = False) -> IconButton:
+    b = IconButton(text)
+    b.setStyleSheet(Theme.btn_primary() if primary else Theme.btn_secondary())
+    return b
+
+
+def _table(headers: list[str], stretch: int) -> QTableWidget:
+    t = QTableWidget(0, len(headers))
+    t.setHorizontalHeaderLabels(headers)
+    t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+    t.horizontalHeader().setSectionResizeMode(stretch, QHeaderView.ResizeMode.Stretch)
+    t.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+    t.verticalHeader().setVisible(False)
+    t.verticalHeader().setDefaultSectionSize(46)
+    Theme.style_table(t)
+    return t
+
+
+class DemolitionScreen(QWidget):
+    def __init__(self, svc=None, places=None):
+        super().__init__()
+        self._svc, self._places_svc = svc or ds.DemolitionService(), places or PlacesService()
+        self._places: list[dict] = []
+        self._buildings: list[dict] = []
+        self.current: dict | None = None  # the statement on show
+        self.setStyleSheet(Theme.content_bg())
+        self._build_ui()
+
+    # ------------------------------------------------------------------ layout
+    def _build_ui(self):
+        root = QVBoxLayout(self)
+        root.setContentsMargins(32, 28, 32, 28)
+        root.setSpacing(12)
+        head = QHBoxLayout()
+        title = QLabel("Demolition")
+        title.setStyleSheet(Theme.heading(Fonts.HEADING_LG))
+        head.addWidget(title)
+        head.addStretch()
+        refresh = _button("🔄  Refresh")
+        refresh.clicked.connect(self.refresh_async)
+        self.add_btn = _button("➕  Add building", primary=True)
+        self.add_btn.clicked.connect(lambda _=False: self._edit_building(None))
+        head.addWidget(refresh)
+        head.addWidget(self.add_btn)
+        root.addLayout(head)
+        body = QHBoxLayout()
+        self.list = QListWidget()
+        self.list.setMaximumWidth(280)
+        self.list.currentRowChanged.connect(self._picked)
+        body.addWidget(self.list)
+        right = QVBoxLayout()
+        top = QHBoxLayout()
+        self.name = QLabel("Pick a building on the left.")
+        self.name.setStyleSheet("font-weight: 700;")
+        self.name.setWordWrap(True)
+        self.edit_btn = _button("Edit")
+        self.edit_btn.clicked.connect(lambda _=False: self._edit_building(self.current["building"]))
+        top.addWidget(self.name, 1)
+        top.addWidget(self.edit_btn)
+        right.addLayout(top)
+        self.summary = QLabel()
+        self.summary.setWordWrap(True)
+        self.summary.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        right.addWidget(self.summary)
+        self.tabs = QTabWidget()
+        right.addWidget(self.tabs, 1)
+        body.addLayout(right, 1)
+        root.addLayout(body, 1)
+
+        self.due_btn, self.pay_btn = _button("Add instalment"), _button("Add payment", primary=True)
+        self.dues = _table(["Due on", "Amount", "Note"], 2)
+        self.payments = _table(["Date", "Amount", "For", "By", "Reference", ""], 4)
+        self._tab("Money", [self.due_btn, self.pay_btn], [QLabel("Instalments expected"), self.dues, QLabel("Payments"), self.payments])
+        self.cost_btn = _button("Add cost", primary=True)
+        self.costs = _table(["Date", "For", "Amount", "Paid to", "Vehicle / note", ""], 4)
+        self._tab("Costs", [self.cost_btn], [self.costs])
+        self.found_btn = _button("Add what came out", primary=True)
+        self.found = _table(["What", "Description", "Quantity", "Worth about", "Now", "Sold for", ""], 1)
+        self._tab("What came out", [self.found_btn], [self.found])
+        self.due_btn.clicked.connect(lambda _=False: self._add("dues", "Instalment", DUE))
+        self.pay_btn.clicked.connect(lambda _=False: self._add("payments", "Payment", PAYMENT))
+        self.cost_btn.clicked.connect(lambda _=False: self._add("costs", "Cost", COST))
+        self.found_btn.clicked.connect(lambda _=False: self._add("recovered", "What came out", FOUND))
+        self.add_btn.setVisible(Session.can(ds.WRITE))
+        self._enable()
+
+    def _tab(self, name: str, buttons: list, widgets: list):
+        page = QWidget()
+        v = QVBoxLayout(page)
+        row = QHBoxLayout()
+        row.addStretch()
+        for b in buttons:
+            row.addWidget(b)
+        v.addLayout(row)
+        for w in widgets:
+            v.addWidget(w, 1 if isinstance(w, QTableWidget) else 0)
+        self.tabs.addTab(page, name)
+
+    def _may(self, action: str) -> bool:
+        return bool(self.current) and Session.can(action, self.current["building"]["place_id"])
+
+    def _enable(self):
+        self.edit_btn.setVisible(self._may(ds.WRITE))
+        for b in (self.due_btn, self.pay_btn):
+            b.setVisible(self._may(ds.MONEY))
+        for b in (self.cost_btn, self.found_btn):
+            b.setVisible(self._may(ds.WRITE))
+
+    # ------------------------------------------------------------------ loading
+    def _fetch(self):
+        places = [p for p in self._places_svc.places() if p.get("is_active", True)]
+        return places, self._svc.buildings()
+
+    def refresh_data(self):
+        self._show(self._fetch())
+
+    def refresh_async(self, _checked=False):
+        load_async(self, self._fetch, self._show)
+
+    def _show(self, data):
+        self._places, self._buildings = data
+        keep = self.current["building"]["id"] if self.current else None
+        self.list.blockSignals(True)
+        self.list.clear()
+        for b in self._buildings:
+            item = QListWidgetItem(f"{b['code']}  {b['name']}\n{ds.word(ds.CLIENTS, b['client_kind'])} · {ds.word(ds.STATUSES, b['status'])}")
+            item.setData(Qt.ItemDataRole.UserRole, b["id"])
+            self.list.addItem(item)
+            if b["id"] == keep:
+                self.list.setCurrentItem(item)
+        self.list.blockSignals(False)
+        if keep:
+            self.load(keep)
+        elif self._buildings:
+            self.list.setCurrentRow(0)
+
+    def _picked(self, row: int):
+        item = self.list.item(row)
+        if item:
+            self.load(item.data(Qt.ItemDataRole.UserRole))
+
+    def load(self, building_id: str):
+        def done(s):
+            item = self.list.currentItem()
+            if s and (item is None or item.data(Qt.ItemDataRole.UserRole) == s["building"]["id"]):
+                self.show_statement(s)
+
+        run_async(lambda: self._svc.statement(building_id), done, self._failed)
+
+    def show_statement(self, s: dict):
+        self.current = s
+        b = s["building"]
+        who = " · ".join(x for x in (b.get("client_name"), b.get("address"), b.get("order_no")) if x)
+        self.name.setText(f"{b['code']}  {b['name']}" + (f"\n{who}" if who else ""))
+        tax = f"\nTax: {b['tax_note']}" if b.get("tax_note") else ""
+        self.summary.setText(ds.summary(s) + tax)
+        self._fill(self.dues, [[x["due_date"], inr(x["amount"]), x.get("note") or ""] for x in s["dues"]])
+        self._fill(
+            self.payments,
+            [[x["paid_on"], inr(x["amount"]), ds.word(ds.PURPOSES, x["purpose"]), ds.word(ds.METHODS, x["method"]),
+              (f"Undone: {x['void_reason']}" if x.get("voided_at") else x.get("reference") or "")] for x in s["payments"]],
+        )
+        self._fill(
+            self.costs,
+            [[x["spent_on"], ds.word(ds.COSTS, x["kind"]), inr(x["amount"]), x.get("payee") or "",
+              (f"Undone: {x['void_reason']}" if x.get("voided_at") else
+               " · ".join(str(v) for v in (x.get("vehicle_no"), f"{x['trips']} trip(s)" if x.get("trips") else None, x.get("note")) if v))]
+             for x in s["costs"]],
+        )
+        self._fill(
+            self.found,
+            [[(ds.word(ds.WOODS, x["wood"]) + " " if x.get("wood") else "") + ds.word(ds.KINDS, x["kind"]), x.get("description") or "",
+              f"{ds.number(x['quantity'])} {x['unit']}", inr(x["estimated_value"]), ds.word(ds.STATES, x["state"]),
+              f"{inr(x['sold_amount'])} ({x['sale_reference']})" if x.get("sold_amount") is not None else ""] for x in s["recovered"]],
+        )
+        for table, rows, what, action in ((self.payments, s["payments"], "payments", ds.MONEY), (self.costs, s["costs"], "costs", ds.WRITE)):
+            for r, row in enumerate(rows):
+                if not row.get("voided_at") and self._may(action):
+                    self._row_button(table, r, 5, "Undo", lambda w=what, x=row: self._undo(w, x))
+        if self._may(ds.WRITE):
+            for r, row in enumerate(s["recovered"]):
+                self._row_button(self.found, r, 6, "Edit / sell", lambda x=row: self._edit_found(x))
+        self._enable()
+
+    def _fill(self, table: QTableWidget, rows: list):
+        table.setRowCount(0)
+        table.setRowCount(len(rows))
+        for r, values in enumerate(rows):
+            for c, text in enumerate(values):
+                table.setItem(r, c, QTableWidgetItem(str(text)))
+
+    def _row_button(self, table, row: int, col: int, text: str, slot):
+        b = IconButton(text)
+        b.setStyleSheet(Theme.btn_table_action())
+        b.clicked.connect(lambda _=False: slot())
+        table.setCellWidget(row, col, b)
+
+    # ------------------------------------------------------------------ changing
+    def _ask(self, title: str, fields: list, what: str, values: dict | None = None) -> dict | None:
+        dialog = FieldDialog(self, title, fields, values)
+        while dialog.exec():
+            data, problem = tidy(what, dialog.data())
+            if not problem:
+                return data
+            QMessageBox.warning(self, title, problem)
+        return None
+
+    def _save(self, work):
+        run_async(work, lambda _r: (toast(self, "Saved"), self.refresh_async()), self._failed)
+
+    def _edit_building(self, building: dict | None):
+        places = [p for p in self._places if Session.can(ds.WRITE, p["id"])]
+        data = self._ask("Edit building" if building else "Add building", building_fields(places), "building", building)
+        if data:
+            self._save(lambda: self._svc.save_building(data, building["id"] if building else None))
+
+    def _add(self, what: str, title: str, fields: list):
+        if not self.current:
+            return
+        bid = self.current["building"]["id"]
+        data = self._ask(title, fields, what)
+        if data:
+            self._save(lambda: self._svc.add(bid, what, data))
+
+    def _edit_found(self, item: dict):
+        data = self._ask("What came out", FOUND, "recovered", item)
+        if data:
+            self._save(lambda: self._svc.edit_recovered(item["id"], data))
+
+    def _undo(self, what: str, row: dict):
+        why, ok = QInputDialog.getText(self, "Undo", f"Why undo {inr(row['amount'])}? (kept on record)")
+        if not ok:
+            return
+        if len(why.strip()) < 3:
+            QMessageBox.warning(self, "Undo", "Say why, in a few words.")
+            return
+        self._save(lambda: self._svc.undo(what, row["id"], why.strip()))
+
+    def _failed(self, exc):
+        QMessageBox.warning(self, "Demolition", reason(exc))

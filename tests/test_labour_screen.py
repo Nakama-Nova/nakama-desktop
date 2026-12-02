@@ -48,6 +48,11 @@ class Svc:
         self.calls.append(("worker", worker_id, data))
 
 
+class Demo:
+    def buildings(self):
+        return [{"id": "b1", "code": "DM-0001", "name": "Old office", "status": "working"}, {"id": "b2", "code": "DM-0002", "name": "Done", "status": "closed"}]
+
+
 class Places:
     def places(self):
         return [{"id": "p1", "name": "Puttur godown", "is_active": True}]
@@ -63,7 +68,7 @@ def settle(qapp):
 def screen(qapp, monkeypatch):
     def build(allowed=("*",)):
         monkeypatch.setattr(Session, "_allowed", list(allowed))
-        s = LabourScreen(Svc(), Places())
+        s = LabourScreen(Svc(), Places(), Demo())
         s.refresh_data()
         settle(qapp)
         return s
@@ -136,3 +141,14 @@ def test_a_worker_needs_a_name_a_place_and_a_rate(qapp):
 
 def test_the_amount_for_a_day():
     assert ls.day_amount("0.5", 600, 50) == Decimal("350.00") and ls.day_amount("0", 600, 50) == Decimal("0.00")
+
+
+def test_marks_saved_with_a_building_chosen_count_on_it(screen, qapp):
+    s = screen()
+    assert [s.building.itemData(i) for i in range(s.building.count())] == [None, "b1"]  # closed ones are left out
+    s.building.setCurrentIndex(1)
+    s.lines[0].portion.setCurrentIndex(s.lines[0].portion.findData("1"))
+    s._save_day()
+    settle(qapp)
+    assert next(c for c in s._svc.calls if c[0] == "mark")[1]["building_id"] == "b1"
+    assert "building_id" not in s.lines[0].body("p1", "2026-12-02")

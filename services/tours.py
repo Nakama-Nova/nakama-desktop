@@ -12,6 +12,14 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "2.30.0",
+        [
+            ("Demolition", "Demolition contracts", "Add each old building: what was agreed, instalments and payments, loads and other costs, and the list of what came out. The statement shows where it stands."),
+            ("Daily labour", "Coolies on a building", "Choose the demolition building above the day's sheet, and those days count on it."),
+            ("Activity", "More in the activity log", "Lines now show what was sent with each change (double-click), screens opened and signing out."),
+        ],
+    ),
+    (
         "2.29.0",
         [
             ("Daily labour", "Daily labour (coolies)", "Add your coolies under Workers, tick who came on Today's sheet, and pay them under To pay. Daily and weekly pay both work."),

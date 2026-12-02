@@ -12,7 +12,7 @@ from ui.workers import wait_for_jobs
 LINE = {
     "id": "1", "at": "2026-12-02T10:30:05+00:00", "user_id": "u1", "who": "asha", "action": "Create sale", "method": "POST",
     "path": "/sales/", "target": None, "status": 200, "ip": "1.2.3.4", "device_name": "Counter PC", "place_id": "p1",
-    "latitude": None, "longitude": None,
+    "latitude": None, "longitude": None, "details": {"discount": "50", "items": 2, "note": None},
 }
 BAD = {**LINE, "id": "2", "user_id": None, "who": "stranger", "action": "Login", "status": 401, "place_id": None, "latitude": "13.44", "longitude": "79.55"}
 
@@ -52,7 +52,7 @@ def row(s, r):
 
 
 def test_a_line_says_who_did_what_from_where(screen):
-    assert row(screen, 0)[1:] == ["Asha K", "Create sale", "Done", "Counter PC", "Puttur shop", "1.2.3.4"]
+    assert row(screen, 0)[1:] == ["Asha K", "Create sale", "Done", "Counter PC", "Puttur shop", "1.2.3.4", "discount: 50, items: 2"]
     assert row(screen, 1)[1:4] == ["stranger", "Login", "Sign-in refused"] and row(screen, 1)[5] == "(13.4400, 79.5500)"
 
 
@@ -99,3 +99,28 @@ def test_the_service_asks_the_right_routes(monkeypatch):
     svc.lines("2026-12-02", None, "sale")
     svc.set_device("abc", "PC", None)
     assert calls == [("/activity/", {"day": "2026-12-02", "limit": 500, "q": "sale"}), ("/activity/devices/abc", {"name": "PC", "place_id": None})]
+
+
+def test_double_click_shows_everything_kept(screen, dialogs):
+    screen.table.cellDoubleClicked.emit(0, 0)
+    assert any("Sent: discount: 50, items: 2" in text for _k, _t, text in dialogs)
+
+
+def test_what_was_sent_is_cut_to_fit():
+    assert acts.sent_text(None) == "" and acts.sent_text({"a": "x" * 100}, 20).endswith("...")
+
+
+def test_screens_are_reported_only_by_the_real_program(monkeypatch):
+    calls = []
+
+    class Api:
+        def _post(self, path, token, json=None, quiet=False):
+            calls.append((path, json, quiet))
+            raise RuntimeError("old server")
+
+    monkeypatch.setattr(Session, "get_token", classmethod(lambda cls: "t"))
+    acts.report("screen", "New Bill", api=Api(), wait=True)
+    assert calls == []
+    monkeypatch.setattr(acts, "_reporting", True)
+    acts.report("screen", "New Bill", api=Api(), wait=True)  # the failure stays quiet
+    assert calls == [("/activity/seen", {"event": "screen", "screen": "New Bill"}, True)]
