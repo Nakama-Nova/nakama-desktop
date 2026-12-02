@@ -59,6 +59,8 @@ FOUND = [
     ("quantity", "Quantity *", "number"), ("unit", "Measured in", "choice", ds.UNITS), ("estimated_value", "Worth about", "money"),
     ("state", "Now", "choice", ds.STATES), ("sold_on", "If sold: date", "date?"), ("sold_amount", "If sold: amount before tax", "money"),
     ("sold_tax", "If sold: tax", "money"), ("buyer", "If sold: buyer", "text"), ("sale_reference", "If sold: bill or receipt no.", "text"),
+    ("sale_basis", "If sold: how", "choice", ds.BASES), ("weight_kg", "If sold by weight: kg", "number"),
+    ("weigh_slip", "If sold by weight: weighbridge slip no.", "text"),
 ]
 
 
@@ -74,8 +76,10 @@ def tidy(what: str, data: dict) -> tuple[dict, str]:
         if data["state"] == "sold":
             if not (data["sold_on"] and data["sold_amount"] and data["sale_reference"]):
                 return {}, "A sale needs its date, amount and bill or receipt number."
+            if data.get("sale_basis") == "weight" and not data.get("weight_kg"):
+                return {}, "Sold by weight: enter the kg from the weighbridge slip."
         else:
-            for key in ("sold_on", "sold_amount", "sold_tax", "buyer", "sale_reference"):
+            for key in ("sold_on", "sold_amount", "sold_tax", "buyer", "sale_reference", "sale_basis", "weight_kg", "weigh_slip"):
                 data[key] = None
     if what == "building":
         data["agreed_amount"] = data.get("agreed_amount") or "0"
@@ -255,7 +259,7 @@ class DemolitionScreen(QWidget):
             self.found,
             [[(ds.word(ds.WOODS, x["wood"]) + " " if x.get("wood") else "") + ds.word(ds.KINDS, x["kind"]), x.get("description") or "",
               f"{ds.number(x['quantity'])} {x['unit']}", inr(x["estimated_value"]), ds.word(ds.STATES, x["state"]),
-              f"{inr(x['sold_amount'])} ({x['sale_reference']})" if x.get("sold_amount") is not None else ""] for x in s["recovered"]],
+              ds.sold_text(x)] for x in s["recovered"]],
         )
         for table, rows, what, action in ((self.payments, s["payments"], "payments", ds.MONEY), (self.costs, s["costs"], "costs", ds.WRITE)):
             for r, row in enumerate(rows):

@@ -36,6 +36,7 @@ from services.places_service import PlacesService
 from services.session import Session
 from services.staff_service import StaffService
 from services.statutory_service import StatutoryService
+from ui.field_dialog import FieldDialog
 from ui.forms import toast
 from ui.icons import IconButton
 from ui.pt_slabs_dialog import PtSlabsDialog
@@ -271,6 +272,17 @@ class StatutoryScreen(QWidget):
         self.use_pay_btn.clicked.connect(lambda _=False: self._fill_from_staff())
         self.use_pay_btn.setVisible(False)
         right.addWidget(self.use_pay_btn, 0, Qt.AlignmentFlag.AlignLeft)
+        self.details_btn = IconButton("Joining details")
+        self.details_btn.setStyleSheet(Theme.btn_secondary())
+        self.details_btn.setToolTip("What PF, ESI and tax papers need: PAN, bank, nominee and so on")
+        self.details_btn.clicked.connect(lambda _=False: self._open_details())
+        self.details_btn.setVisible(False)
+        right.addWidget(self.details_btn, 0, Qt.AlignmentFlag.AlignLeft)
+        self.details_note = QLabel()
+        self.details_note.setWordWrap(True)
+        self.details_note.setStyleSheet(f"color: {Colors.WARNING};")
+        self.details_note.setVisible(False)
+        right.addWidget(self.details_note)
 
         month_row = QHBoxLayout()
         today = QDate.currentDate()
@@ -359,6 +371,10 @@ class StatutoryScreen(QWidget):
         self._user = item.data(Qt.ItemDataRole.UserRole) if item else None
         self.result.setRowCount(0)
         self.use_pay_btn.setVisible(False)
+        self.details_btn.setVisible(bool(self._user) and Session.can(ss.WRITE))
+        self.details_note.setVisible(False)
+        if self._user and Session.can(ss.WRITE):
+            self._check_details(self._user["id"])
         if not self._user:
             self.who.setText("Pick a person on the left.")
             self._structure_enabled(False)
@@ -385,7 +401,47 @@ class StatutoryScreen(QWidget):
             "No salary structure yet: fill it in and save." if not rows else
             "Structures: " + ", ".join(f"from {r['effective_from']}: {inr(sum(_d(r[k]) for k in ('basic', 'da', 'hra', 'other_allowance')))}" for r in rows[:4])
         )
+        if not rows and self._part_time():
+            self.pf.setChecked(False)
+            self.esi.setChecked(False)
         self._compare_with_staff(rows)
+        if self._part_time():
+            self.history.setText(self.history.text() + "\n" + ss.PART_TIME_NOTE)
+
+    def _part_time(self) -> bool:
+        return (self._user or {}).get("employment") == "part_time"
+
+    def _check_details(self, uid: str):
+        if self._part_time():
+            return
+
+        def show(details: dict):
+            if not self._user or self._user["id"] != uid:
+                return
+            missing = details.get("missing") or []
+            self.details_note.setText("Still needed from them: " + ", ".join(missing) + ".")
+            self.details_note.setVisible(bool(missing))
+
+        run_async(lambda: self._svc.details(uid), show, lambda _e: None)  # an older server: no note
+
+    def _open_details(self):
+        if not self._user:
+            return
+        uid, name = self._user["id"], self._name(self._user)
+
+        def edit(values: dict):
+            dialog = FieldDialog(self, f"Joining details: {name}", ss.DETAILS, values)
+            if not dialog.exec():
+                return
+            data = dialog.data()
+
+            def failed(exc):  # say why, and keep what was typed
+                QMessageBox.warning(self, "Joining details", reason(exc))
+                edit(data)
+
+            run_async(lambda: self._svc.save_details(uid, data), lambda _r: (toast(self, "Saved"), self._check_details(uid)), failed)
+
+        self._run(lambda: self._svc.details(uid), edit)
 
     def _monthly_pay(self) -> Decimal | None:
         """The monthly salary on the staff form, when that is how this person is paid."""

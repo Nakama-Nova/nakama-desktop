@@ -130,3 +130,18 @@ def test_the_service_uses_the_demolition_routes(monkeypatch):
     s.buildings(), s.statement("b"), s.save_building({}), s.save_building({}, "b"), s.add("b", "costs", {}), s.undo("costs", "c", "why"), s.edit_recovered("r", {})
     assert calls == ["/demolition/buildings", "/demolition/buildings/b/statement", "/demolition/buildings", "/demolition/buildings/b",
                      "/demolition/buildings/b/costs", "/demolition/costs/c/void", "/demolition/recovered/r"]
+
+
+def test_a_weighbridge_sale_needs_its_weight_and_shows_the_slip(qapp):
+    f = FieldDialog(None, "Found", FOUND, S["recovered"][0])
+    f.widgets["state"].setCurrentIndex(f.widgets["state"].findData("sold"))
+    f.widgets["sold_on"].on.setChecked(True)
+    f.widgets["sold_amount"].setValue(500)
+    f.widgets["sale_reference"].setText("R-2")
+    f.widgets["sale_basis"].setCurrentIndex(f.widgets["sale_basis"].findData("weight"))
+    assert "weighbridge" in tidy("recovered", f.data())[1]
+    f.widgets["weight_kg"].setValue(1012.5)
+    f.widgets["weigh_slip"].setText("WB-88")
+    data, problem = tidy("recovered", f.data())
+    assert problem == "" and data["weight_kg"] == "1012.500"
+    assert ds.sold_text({**data, "sold_amount": "500"}) == "₹500.00 (R-2), 1012.5 kg slip WB-88"
