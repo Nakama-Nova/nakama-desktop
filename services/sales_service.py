@@ -62,6 +62,11 @@ class SalesService:
             return self._api.create_sale(self._token(), items, customer_id, client_id, **paid)
         return self._api.create_sale(self._token(), items, customer_id, client_id, location_id, **paid)
 
+    def timber_lots(self, place_id: str | None = None, q: str | None = None) -> list:
+        """The timber in stock at a place, for the bill's Add timber picker."""
+        params = {k: v for k, v in (("place_id", place_id), ("q", q)) if v}
+        return self._api._get("/sales/timber-lots", self._token(), params=params or None, quiet=True) or []
+
     def cancel_sale(self, sale_id: str, reason: str) -> dict:
         """Delete a bill (owner): its stock comes back, it stays in the history as cancelled."""
         return self._api._delete_json(f"/sales/{sale_id}", self._token(), {"reason": reason})

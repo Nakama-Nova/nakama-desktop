@@ -37,7 +37,8 @@ def receipt_from_sale(sale: dict, items: list[dict], shop: dict | None = None, p
     """What the receipt prints, from a bill (the server's, or one made from the cart while offline)."""
     lines = []
     for it in items or []:
-        qty, price = _num(it.get("quantity")), _num(it.get("price_at_sale"))
+        # timber is priced per billed unit (cft, kg...), not per piece
+        qty, price = _num(it.get("timber_qty") or it.get("quantity")), _num(it.get("price_at_sale"))
         gst_pct = _num(it.get("gst_percent"))
         lines.append({
             "name": it.get("item_name") or "Item", "qty": qty, "price": price, "gst_pct": gst_pct,

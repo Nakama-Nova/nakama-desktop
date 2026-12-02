@@ -35,6 +35,8 @@ from PyQt6.QtGui import QKeySequence, QShortcut
 
 
 from ui.icons import IconButton
+from ui.timber_line_dialog import TimberLineDialog
+from services import timber_bill as tb
 from ui.theme import Theme, Colors, Fonts
 from ui.components.place_picker import PlacePicker, fetch_places, selling_places
 from ui.errors import handle_permissions
@@ -105,20 +107,26 @@ class QtyStepper(QFrame):
 
 
 class CartItem:
-    __slots__ = ("item_id", "name", "price", "gst_pct", "quantity")
+    __slots__ = ("item_id", "name", "price", "gst_pct", "quantity", "timber")
 
     def __init__(
-        self, item_id: str, name: str, price: float, gst_pct: float, quantity: int = 1
+        self, item_id: str, name: str, price: float, gst_pct: float, quantity: int = 1, timber: dict | None = None
     ):
         self.item_id = item_id
         self.name = name
         self.price = price
         self.gst_pct = gst_pct
         self.quantity = quantity
+        self.timber = timber  # a timber line: the lot, the unit and its own money (see timber_line_dialog)
+
+    @property
+    def base(self) -> float:
+        """Before GST: price x quantity, or for timber the rate x billed units plus any charge."""
+        return self.timber["base"] if self.timber else self.price * self.quantity
 
     @property
     def line_total(self) -> float:
-        return self.price * self.quantity * (1 + self.gst_pct / 100)
+        return self.base * (1 + self.gst_pct / 100)
 
 
 class SalesScreen(QWidget):
@@ -184,6 +192,12 @@ class SalesScreen(QWidget):
         add_btn.setStyleSheet(Theme.btn("primary", "md"))
         add_btn.clicked.connect(self._add_item_to_cart)
         item_row.addWidget(add_btn)
+        self.timber_btn = IconButton("Add timber")
+        self.timber_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.timber_btn.setMinimumHeight(40)
+        self.timber_btn.setStyleSheet(Theme.btn("secondary", "md", outline=True))
+        self.timber_btn.clicked.connect(self._add_timber)
+        item_row.addWidget(self.timber_btn)
         left.addLayout(item_row)
 
         # The last few products put on a bill here, one tap to add again
@@ -659,6 +673,36 @@ class SalesScreen(QWidget):
         self._remember_recent(item_id)
         self._refresh_table()
 
+    def _add_timber(self, _checked=False) -> None:
+        """Pick timber from the yard's lots and put it on the bill (sold by cft, rft, piece or kg)."""
+        place = self._sold_from()
+        run_async(
+            lambda: self._sales_service.timber_lots(place),
+            self._timber_lots_loaded,
+            lambda exc: QMessageBox.warning(self, "Timber", f"The yard's timber could not be loaded.\n\n{exc}"),
+        )
+
+    def _timber_lots_loaded(self, lots: list) -> None:
+        if not lots:
+            QMessageBox.information(
+                self, "Timber", "There is no timber in stock at this place. Receive a lot in Timber depot first."
+            )
+            return
+        dialog = TimberLineDialog(self, lots)
+        if not dialog.exec():
+            return
+        t = dialog.line()
+        self._timber_seq += 1
+        self._cart.append(
+            CartItem(
+                item_id=f"timber-{self._timber_seq}", name=t["name"], price=t["rate"], gst_pct=t["gst"],
+                quantity=t["pieces"], timber=t,
+            )
+        )
+        self._refresh_table()
+
+    _timber_seq = 0
+
     def _remember_recent(self, item_id: str) -> None:
         try:
             ids = [item_id] + [i for i in app_settings.get("recent_items") if i != item_id]
@@ -734,14 +778,22 @@ class SalesScreen(QWidget):
             name_cell = QTableWidgetItem(ci.name)
             name_cell.setToolTip(self._item_detail(ci.item_id) or ci.name)
             self.table.setItem(row, self.COL_NAME, name_cell)
-            self.table.setItem(row, self.COL_PRICE, self._number_cell(inr(ci.price)))
+            self.table.setItem(
+                row, self.COL_PRICE,
+                self._number_cell(f"{inr(ci.price)}/{tb.SHORT[ci.timber['unit']]}" if ci.timber else inr(ci.price)),
+            )
             self.table.setItem(row, self.COL_GST, self._number_cell(f"{ci.gst_pct:g}%"))
             self.table.setItem(row, self.COL_TOTAL, self._number_cell(inr(ci.line_total), bold=True))
 
-            # Quantity: - n +
-            stepper = QtyStepper(ci.quantity)
-            stepper.valueChanged.connect(lambda val, idx=row: self._on_qty_changed(idx, val))
-            self.table.setCellWidget(row, self.COL_QTY, stepper)
+            # Quantity: - n +  (a timber line shows its pieces and units; remove it to change them)
+            if ci.timber:
+                tag = QLabel(f"{ci.quantity} pc · {ci.timber['qty']:g} {tb.SHORT[ci.timber['unit']]}")
+                tag.setStyleSheet(f"font-size: {Fonts.BODY_SM}px; color: {Colors.TEXT_SECONDARY};")
+                self.table.setCellWidget(row, self.COL_QTY, tag)
+            else:
+                stepper = QtyStepper(ci.quantity)
+                stepper.valueChanged.connect(lambda val, idx=row: self._on_qty_changed(idx, val))
+                self.table.setCellWidget(row, self.COL_QTY, stepper)
 
             # Remove button — visible with border
             rm_btn = IconButton("✕")
@@ -786,8 +838,8 @@ class SalesScreen(QWidget):
     # Totals
     # ------------------------------------------------------------------
     def _update_totals(self):
-        subtotal = sum(c.price * c.quantity for c in self._cart)
-        total_gst = sum(c.price * c.quantity * c.gst_pct / 100 for c in self._cart)
+        subtotal = sum(c.base for c in self._cart)
+        total_gst = sum(c.base * c.gst_pct / 100 for c in self._cart)
         cgst = total_gst / 2
         sgst = total_gst / 2
         gross = subtotal + total_gst
@@ -930,13 +982,21 @@ class SalesScreen(QWidget):
         recorded it, the offline copy carries the same id and the server skips
         it instead of billing the buyer twice. Changing the cart makes a new bill."""
         pay = self._payment()
-        key = (phone, tuple((c.item_id, c.quantity) for c in self._cart), self._discount, pay.get("payment_method"), pay["payment_status"], str(pay.get("payments")))
+        key = (phone, tuple((c.item_id, c.quantity, str(c.timber and c.timber["server"])) for c in self._cart), self._discount, pay.get("payment_method"), pay["payment_status"], str(pay.get("payments")))
         if key != self._bill_key:
             self._bill_key, self._bill_client_id = key, str(uuid.uuid4())
         return self._bill_client_id
 
     def _save_offline(self, customer_name: str, phone: str, client_id: str) -> bool:
         pay = self._payment()
+        if any(c.timber for c in self._cart):
+            QMessageBox.warning(
+                self,
+                "Timber needs a connection",
+                "Timber is taken off the yard's stock when the bill is saved, so it cannot be saved offline.\n\n"
+                "Press Create bill again when the connection is back (it will not be billed twice).",
+            )
+            return False
         if self._discount or "payments" in pay:  # the sync carries neither yet: a bill saved now would lose them
             QMessageBox.warning(
                 self,
@@ -1028,7 +1088,7 @@ class SalesScreen(QWidget):
             "phone": phone,
             "client_id": client_id,
             "gstin": [gstin] if gstin else [],
-            "items": [{"item_id": c.item_id, "quantity": c.quantity} for c in self._cart],
+            "items": [c.timber["server"] if c.timber else {"item_id": c.item_id, "quantity": c.quantity} for c in self._cart],
             "extra": extra,
             "pay": pay,
         }
