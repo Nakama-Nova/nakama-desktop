@@ -26,6 +26,8 @@ import requests
 from dotenv import load_dotenv
 from urllib3.exceptions import ConnectTimeoutError, NewConnectionError
 
+from services.activity_service import device_headers
+
 load_dotenv()
 
 BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
@@ -78,6 +80,8 @@ def _send(method: str, url: str, fast_fail: bool = True, **kwargs):
     noticed at once.
     """
     global _down_until
+    if "X-Device-Id" not in _http.headers:  # the activity log says which computer asked
+        _http.headers.update(device_headers())
     if fast_fail and time.monotonic() < _down_until:
         raise requests.ConnectionError("The server could not be reached a moment ago")
     try:

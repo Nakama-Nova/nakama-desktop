@@ -12,14 +12,14 @@ from services.session import Session
 OLD_MENU = {
     "owner": {"Home", "New Bill", "Bill History", "Orders", "Buyers", "Letters", "Stock", "Materials", "Timber", "Purchases",
               "Places", "3D Lab", "Restoration", "Designs", "Machines and tools", "Attendance", "Leave", "Wages", "Statutory pay", "Staff",
-              "Expenses", "Profit", "Budgets", "Accounts", "Reports", "Till"},
+              "Expenses", "Profit", "Budgets", "Accounts", "Reports", "Till", "Activity"},
     "sales": {"Home", "New Bill", "Till", "Bill History", "Orders", "Buyers", "Letters", "Stock", "Places", "Attendance"},
     "achari": {"Home", "Stock", "Timber", "Attendance", "Wages", "3D Lab", "Machines and tools"},
     "artisan": {"Home", "Stock", "Attendance", "Wages", "3D Lab", "Restoration", "Designs"},
     "accountant": {"Accounts"},
     "worker": {"Home", "Stock", "Attendance", "Wages", "3D Lab"},
 }
-OLD_MENU["manager"] = OLD_MENU["owner"] - {"Staff", "Restoration", "Designs"}
+OLD_MENU["manager"] = OLD_MENU["owner"] - {"Staff", "Restoration", "Designs", "Activity"}
 
 # role -> actions the screens check, with the old answer (owner/manager/... lists in the old code)
 OLD_BUTTONS = {

@@ -29,6 +29,7 @@ DEFAULTS = {
     "theme": "light",  # "light", "dark" or "glass"; read when the program starts
     "shop_upi_id": "",  # the shop's UPI ID (shopname@bank): the counter shows a QR for it
     "shop_upi_name": "",  # the name the buyer sees when they pay
+    "device_id": "",  # this computer's own id, so the activity log can tell the PCs apart
     "recent_items": [],  # ids of the last products put on a bill here, newest first (quick-add chips)
 }
 _CHOICES = {"default_payment": ("cash", "none"), "theme": ("light", "dark", "glass")}
