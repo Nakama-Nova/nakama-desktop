@@ -11,6 +11,23 @@ UNITS = [
 ]
 SHORT = {"cft": "cft", "rft": "rft", "piece": "pc", "kg": "kg"}
 
+# The usual GST rates for wood (chapter 44); any other rate can be typed. The accountant confirms.
+GST_CHOICES = [
+    ("18", "sawn timber and logs"),
+    ("5", "chips, sawdust, wood waste"),
+    ("0", "firewood"),
+]
+
+
+def gst_value(text: str) -> float | None:
+    """The rate typed or picked ("18", "18 % - sawn timber", "12.5%"), or None when it is not one."""
+    head = (text or "").split("%")[0].strip()
+    try:
+        v = float(head)
+    except ValueError:
+        return None
+    return v if 0 <= v <= 100 else None
+
 
 def d(v) -> Decimal:
     return Decimal(str(v or 0))

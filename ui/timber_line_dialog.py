@@ -61,9 +61,13 @@ class TimberLineDialog(QDialog):
         self.charge_note.setPlaceholderText("e.g. cutting, planing, carriage")
         self.charge_note.setMaxLength(80)
         self.charge_note.setStyleSheet(Theme.input_style())
-        self.gst = _spin(100, 2, " %")
-        self.gst.setValue(18)
-        self.gst.setToolTip("GST on this timber. Check the rate for each product with your accountant")
+        self.gst = QComboBox()
+        self.gst.setEditable(True)
+        self.gst.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        for rate, what in tb.GST_CHOICES:
+            self.gst.addItem(f"{rate} % - {what}")
+        self.gst.setStyleSheet(Theme.input_style())
+        self.gst.setToolTip("Pick a rate or type one. Check the rate for each product with your accountant")
         self.total = QLabel()
         self.total.setStyleSheet("font-weight: 600;")
         for label, w in [
@@ -93,8 +97,9 @@ class TimberLineDialog(QDialog):
         self.pieces.valueChanged.connect(self._refill)
         self.unit.currentIndexChanged.connect(self._unit_changed)
         self.qty.valueChanged.connect(self._qty_edited)
-        for w in (self.rate, self.charge, self.gst):
+        for w in (self.rate, self.charge):
             w.valueChanged.connect(self._show_total)
+        self.gst.currentTextChanged.connect(self._show_total)
         self._lot_changed()
 
     def _current(self) -> dict:
@@ -123,8 +128,14 @@ class TimberLineDialog(QDialog):
             self._filling = False
         self._show_total()
 
+    def _gst(self) -> float | None:
+        return tb.gst_value(self.gst.currentText())
+
     def _show_total(self, _v=0):
-        base, tax = tb.amounts(self.rate.value(), self.qty.value(), self.charge.value(), self.gst.value())
+        if self._gst() is None:
+            self.total.setText("Enter a GST rate")
+            return
+        base, tax = tb.amounts(self.rate.value(), self.qty.value(), self.charge.value(), self._gst())
         self.total.setText(f"{inr(base + tax)}  ({inr(base)} + GST {inr(tax)})")
 
     def _problem(self) -> str:
@@ -134,6 +145,8 @@ class TimberLineDialog(QDialog):
             return "Enter the billed quantity (weigh it for kg)."
         if self.rate.value() <= 0:
             return "Enter the rate."
+        if self._gst() is None:
+            return "Pick a GST rate or type one between 0 and 100."
         return ""
 
     def _accept(self):
@@ -155,9 +168,9 @@ class TimberLineDialog(QDialog):
             self.qty.value(),
             self.charge.value(),
             self.charge_note.text().strip(),
-            self.gst.value(),
+            self._gst(),
         )
-        base, _ = tb.amounts(self.rate.value(), self.qty.value(), self.charge.value(), self.gst.value())
+        base, _ = tb.amounts(self.rate.value(), self.qty.value(), self.charge.value(), self._gst())
         words = f"{lot['label']}: {self.pieces.value()} pc, {self.qty.value():g} {tb.SHORT[unit]}"
         if self.charge.value():
             words += f" + {self.charge_note.text().strip() or 'charges'}"
@@ -169,5 +182,5 @@ class TimberLineDialog(QDialog):
             "base": float(base),
             "pieces": self.pieces.value(),
             "qty": self.qty.value(),
-            "gst": self.gst.value(),
+            "gst": self._gst(),
         }
