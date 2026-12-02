@@ -49,6 +49,7 @@ from ui.attendance_screen import AttendanceScreen
 from ui.lab_screen import LabScreen
 from ui.materials_screen import MaterialsScreen
 from ui.purchases_screen import PurchasesScreen
+from ui.activity_screen import ActivityScreen
 from ui.roles_screen import RolesScreen
 from ui.staff_screen import StaffScreen, change_my_password
 from ui.expenses_screen import ExpensesScreen
@@ -145,6 +146,7 @@ class MainWindow(QMainWindow):
         ("📒", "Accounts", 21),
         ("📊", "Reports", 5),
         ("🔑", "Roles", 22),
+        ("🕘", "Activity", 27),
     ]
     NAV_SECTIONS = {
         "Selling": ["New Bill", "Till", "Bill History", "Orders", "Buyers", "Letters"],
@@ -152,7 +154,7 @@ class MainWindow(QMainWindow):
         "Workshop": ["3D Lab", "Restoration", "Designs", "Machines and tools"],
         "People and pay": ["Attendance", "Leave", "Wages", "Statutory pay", "Staff"],
         "Money": ["Expenses", "Profit", "Budgets", "Accounts", "Reports"],
-        "Access": ["Roles"],
+        "Access": ["Roles", "Activity"],
     }
     # A menu entry shows when the user may use its main action (any one of these).
     NAV_ACTIONS = {
@@ -183,6 +185,7 @@ class MainWindow(QMainWindow):
         "Accounts": ("finance:ledger:read",),
         "Reports": ("reports:report:read",),
         "Roles": ("iam:role:read",),
+        "Activity": ("activity:log:read",),
     }
 
     def __init__(self):
@@ -390,6 +393,7 @@ class MainWindow(QMainWindow):
         self.till_view = TillScreen()
         self.timber_view = TimberScreen()
         self.statutory_view = StatutoryScreen()
+        self.activity_view = ActivityScreen()
 
         self.content_stack.addWidget(self.dashboard_view)  # 0
         self.content_stack.addWidget(self.sales_view)  # 1
@@ -418,6 +422,7 @@ class MainWindow(QMainWindow):
         self.content_stack.addWidget(self.till_view)  # 24
         self.content_stack.addWidget(self.timber_view)  # 25
         self.content_stack.addWidget(self.statutory_view)  # 26
+        self.content_stack.addWidget(self.activity_view)  # 27
 
         Theme.stripe_tables(self)
         self._decorate_empty_states()
