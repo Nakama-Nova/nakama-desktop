@@ -266,6 +266,11 @@ class StatutoryScreen(QWidget):
         self.history.setWordWrap(True)
         self.history.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
         right.addWidget(self.history)
+        self.use_pay_btn = IconButton("Use the staff form's pay")
+        self.use_pay_btn.setStyleSheet(Theme.btn_secondary())
+        self.use_pay_btn.clicked.connect(lambda _=False: self._fill_from_staff())
+        self.use_pay_btn.setVisible(False)
+        right.addWidget(self.use_pay_btn, 0, Qt.AlignmentFlag.AlignLeft)
 
         month_row = QHBoxLayout()
         today = QDate.currentDate()
@@ -300,7 +305,7 @@ class StatutoryScreen(QWidget):
 
     # ------------------------------------------------------------------ people
     def _fetch(self):
-        people = [u for u in self._staff.users() if u.get("is_active", True)]
+        people = [u for u in self._staff.users() if u.get("is_active", True) and u.get("role") != "owner"]  # owners draw no pay
         try:
             states = [s["state"] for s in self._svc.pt_states()]
         except Exception:  # offline or not allowed: the built-in list still lets a structure be set
@@ -353,6 +358,7 @@ class StatutoryScreen(QWidget):
         item = self.people.item(row)
         self._user = item.data(Qt.ItemDataRole.UserRole) if item else None
         self.result.setRowCount(0)
+        self.use_pay_btn.setVisible(False)
         if not self._user:
             self.who.setText("Pick a person on the left.")
             self._structure_enabled(False)
@@ -379,6 +385,42 @@ class StatutoryScreen(QWidget):
             "No salary structure yet: fill it in and save." if not rows else
             "Structures: " + ", ".join(f"from {r['effective_from']}: {inr(sum(_d(r[k]) for k in ('basic', 'da', 'hra', 'other_allowance')))}" for r in rows[:4])
         )
+        self._compare_with_staff(rows)
+
+    def _monthly_pay(self) -> Decimal | None:
+        """The monthly salary on the staff form, when that is how this person is paid."""
+        u = self._user or {}
+        amount = _d(u.get("pay_amount"))
+        return amount if u.get("pay_type") == "monthly" and amount > 0 else None
+
+    def _fill_from_staff(self):
+        """Half as basic (the PF wage should be at least half of pay), the rest as other allowance."""
+        pay = self._monthly_pay()
+        if pay is None:
+            return
+        basic = (pay / 2).quantize(Decimal("0.01"))
+        for box, value in ((self.basic, basic), (self.da, 0), (self.hra, 0), (self.other, pay - basic)):
+            box.setValue(float(value))
+        self.history.setText(
+            f"Filled from the staff form's {inr(pay)} a month: half as basic, the rest as other allowance. "
+            "Check the split, then Save structure."
+        )
+        self.use_pay_btn.setVisible(False)
+
+    def _compare_with_staff(self, rows: list):
+        pay = self._monthly_pay()
+        self.use_pay_btn.setVisible(False)
+        if pay is None:
+            return
+        if not rows:
+            self._fill_from_staff()
+            return
+        total = sum(_d(rows[0][k]) for k in ("basic", "da", "hra", "other_allowance"))
+        if total != pay:
+            self.history.setText(
+                self.history.text() + f"\nThe staff form says {inr(pay)} a month, but this structure totals {inr(total)}."
+            )
+            self.use_pay_btn.setVisible(Session.can(ss.WRITE))
 
     def _home_state(self) -> str | None:
         place = self._places.get((self._user or {}).get("plant_unit_id"))

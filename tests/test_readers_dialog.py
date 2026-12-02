@@ -78,7 +78,8 @@ def test_switching_a_working_reader_off_asks_first(qapp, monkeypatch):
 def test_the_staff_form_sends_the_full_pay_tick_only_when_the_server_knows_it(qapp):
     from ui.staff_screen import StaffDialog
 
-    owner = {"id": "u0", "username": "o", "email": "o@x.com", "role": "owner", "pay_type": "monthly", "pay_amount": "18000", "paid_without_attendance": False}
+    owner = {"id": "u0", "username": "o", "email": "o@x.com", "role": "manager",  # someone nobody marks; owners draw no pay
+              "pay_type": "monthly", "pay_amount": "18000", "paid_without_attendance": False}
     d = StaffDialog(None, owner, pay_types=True)
     assert d.full_pay is not None and d.get_data()["paid_without_attendance"] is False
     d.full_pay.setChecked(True)

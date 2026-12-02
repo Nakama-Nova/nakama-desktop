@@ -244,3 +244,25 @@ def test_the_place_form_asks_for_the_state(qapp):
     assert d.state.currentText() == "Andhra Pradesh" and d.get_data()["state"] == "Andhra Pradesh"
     d.state.setCurrentText("")
     assert d.get_data()["state"] == ""  # blank clears it on the server
+
+
+def monthly(monkeypatch, amount="18000"):
+    monkeypatch.setattr(FakeStaff, "users", lambda self: [{**ASHA, "pay_type": "monthly", "pay_amount": amount}, {"id": "o", "username": "boss", "role": "owner", "is_active": True}])
+
+
+def test_a_new_structure_is_filled_from_the_monthly_salary_and_owners_are_left_out(screen, qapp, monkeypatch):
+    monthly(monkeypatch)
+    s = screen(history=[])
+    assert [s.people.item(i).text() for i in range(s.people.count())] == ["Asha K"]
+    pick(s, qapp)
+    assert s.basic.value() == 9000 and s.other.value() == 9000 and s.da.value() == 0
+    assert "staff form" in s.history.text() and s.use_pay_btn.isHidden()
+
+
+def test_a_structure_that_differs_from_the_staff_form_says_so(screen, qapp, monkeypatch):
+    monthly(monkeypatch, "25000")
+    s = screen()
+    pick(s, qapp)
+    assert s.basic.value() == 10000 and "totals" in s.history.text() and not s.use_pay_btn.isHidden()
+    s.use_pay_btn.click()
+    assert s.basic.value() == 12500 and s.other.value() == 12500
