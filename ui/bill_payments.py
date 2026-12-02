@@ -28,6 +28,7 @@ from PyQt6.QtWidgets import (
 
 from services.billing import METHODS, refund_estimate
 from services.money import inr
+from ui.offcut_fields import OffcutFields
 from services.sales_service import SalesService
 from ui.errors import handle_permissions
 from ui.theme import Colors, Theme
@@ -198,6 +199,18 @@ class ReturnDialog(QDialog):
             self.spins.append(spin)
         root.addWidget(self.table, 1)
 
+        # timber that came back cut is measured and goes into stock as its own lot
+        self.cuts: dict = {}
+        for r, it in enumerate(items):
+            if it.get("timber_lot_id") and self.spins[r].isEnabled():
+                label = f"{it.get('item_name') or 'Timber'}: came back cut, measure it"
+                if it.get("timber_offcut_lot_id"):
+                    label = f"{it.get('item_name') or 'Timber'}: measure what came back (it was cut to size)"
+                fields = OffcutFields(label)
+                fields.on.setToolTip("Left unticked, whole pieces go back into their lot")
+                self.cuts[r] = fields
+                root.addWidget(fields)
+
         self.method = QComboBox()
         for label, value in REFUND_METHODS:
             self.method.addItem(label, value)
@@ -223,11 +236,28 @@ class ReturnDialog(QDialog):
         self._recount()
 
     def lines(self) -> list[dict]:
-        return [
-            {"sale_item_id": str(it["id"]), "quantity": s.value()}
-            for it, s in zip(self._items, self.spins)
-            if s.value() > 0
-        ]
+        out = []
+        for r, (it, s) in enumerate(zip(self._items, self.spins)):
+            if s.value() <= 0:
+                continue
+            line = {"sale_item_id": str(it["id"]), "quantity": s.value()}
+            cut = self.cuts.get(r)
+            if cut and cut.value() and self.restock.isChecked():
+                line["offcut"] = cut.value()
+            out.append(line)
+        return out
+
+    def _cut_problem(self) -> str:
+        if not self.restock.isChecked():
+            return ""
+        for r, fields in self.cuts.items():
+            if self.spins[r].value() <= 0:
+                continue
+            if fields.problem():
+                return fields.problem()
+            if self._items[r].get("timber_offcut_lot_id") and not fields.on.isChecked():
+                return "That timber was cut to size: measure what came back, or untick putting it back in stock."
+        return ""
 
     def refund(self) -> float:
         """The estimate; the server's figure on the credit note is the real one."""
@@ -244,6 +274,9 @@ class ReturnDialog(QDialog):
     def _check(self):
         if not self.reason.text().strip():
             QMessageBox.warning(self, "Return", "Say why it is coming back.")
+            return
+        if self._cut_problem():
+            QMessageBox.warning(self, "Return", self._cut_problem())
             return
         self.accept()
 

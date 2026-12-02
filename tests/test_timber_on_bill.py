@@ -8,6 +8,7 @@ import pytest
 from services import timber_bill as tb
 from services.sales_service import SalesService
 from services.session import Session
+from ui.bill_payments import ReturnDialog
 from ui.receipt_render import receipt_from_sale
 from ui.sales_screen import CartItem, SalesScreen
 from ui.timber_line_dialog import TimberLineDialog
@@ -128,3 +129,52 @@ def test_gst_is_picked_from_a_few_rates_or_typed(qapp):
     for bad in ("", "abc", "140"):
         d.gst.setEditText(bad)
         assert "GST" in d._problem()
+
+
+SAWN = {**LOT, "form": "sawn", "width_in": "12.00", "thickness_in": "2.00", "girth_in": None}
+
+
+def test_a_cut_piece_bills_what_is_taken_and_keeps_the_rest(qapp):
+    d = TimberLineDialog(None, [SAWN])
+    d.rate.setValue(100)
+    assert d.line()["server"].get("offcut") is None
+    d.offcut.on.setChecked(True)
+    assert "length" in d._problem()
+    d.offcut.length.setValue(4)
+    assert d.qty.value() == pytest.approx(1.667 - 0.667)  # 4 ft of the 12 x 2 stays
+    d.unit.setCurrentIndex(1)  # running foot
+    assert d.qty.value() == 6
+    line = d.line()
+    assert line["server"]["offcut"] == {"length_ft": "4.00", "pieces": 1} and "cut to size" in line["name"]
+    d.offcut.width.setValue(6)
+    assert d.line()["server"]["offcut"]["width_in"] == "6.00"
+
+
+def returned(**over):
+    item = {"id": "s1", "item_name": "Teak", "quantity": 2, "total_price": "1180", "timber_lot_id": "l1", **over}
+    d = ReturnDialog(None, {"invoice_number": "INV-1", "discount": "0"}, [item])
+    d.spins[0].setValue(1)
+    return d
+
+
+def test_timber_can_come_back_whole_or_measured(qapp):
+    d = returned()
+    assert d._cut_problem() == "" and d.lines() == [{"sale_item_id": "s1", "quantity": 1}]
+    d.cuts[0].on.setChecked(True)
+    assert "length" in d._cut_problem()
+    d.cuts[0].length.setValue(6)
+    assert d.lines()[0]["offcut"] == {"length_ft": "6.00", "pieces": 1}
+    d.restock.setChecked(False)  # damaged: nothing goes into stock, so no measures are sent
+    assert "offcut" not in d.lines()[0]
+
+
+def test_timber_that_was_cut_must_be_measured_to_go_back_into_stock(qapp):
+    d = returned(timber_offcut_lot_id="l9")
+    assert "measure" in d._cut_problem()
+    d.restock.setChecked(False)
+    assert d._cut_problem() == ""
+
+
+def test_a_product_line_has_no_measures(qapp):
+    d = returned(timber_lot_id=None)
+    assert d.cuts == {}
