@@ -32,6 +32,7 @@ from PyQt6.QtWidgets import (
 
 from services import statutory_service as ss
 from services.money import inr
+from services.places_service import PlacesService
 from services.session import Session
 from services.staff_service import StaffService
 from services.statutory_service import StatutoryService
@@ -80,7 +81,7 @@ def breakdown_rows(p: dict) -> list[tuple[str, str, bool]]:
         ("Gross pay", inr(p["gross"]), True),
         (f"PF, employee (on {inr(pf['wage'])})", f"- {inr(pf['employee'])}", False),
         ("ESI, employee" + ("" if esi["applies"] else " (not applicable)"), f"- {inr(esi['employee'])}", False),
-        ("Professional tax", f"- {inr(p['professional_tax'])}", False),
+        ("Professional tax" + (" (half-yearly: estimated from this month's pay)" if p.get("pt_estimated") else ""), f"- {inr(p['professional_tax'])}", False),
         ("Income tax (TDS)", "not worked out yet", False),
         ("Net pay", inr(p["net_pay"]), True),
         ("Employer pays on top", "", True),
@@ -121,6 +122,7 @@ class StatutoryScreen(QWidget):
         super().__init__()
         self._svc, self._staff = svc or StatutoryService(), staff or StaffService()
         self._people: list[dict] = []
+        self._places: dict = {}
         self._user: dict | None = None
         self._busy = False
         self.setStyleSheet(Theme.content_bg())
@@ -225,7 +227,16 @@ class StatutoryScreen(QWidget):
 
     # ------------------------------------------------------------------ people
     def _fetch(self):
-        return [u for u in self._staff.users() if u.get("is_active", True)]
+        people = [u for u in self._staff.users() if u.get("is_active", True)]
+        try:
+            states = [s["state"] for s in self._svc.pt_states()]
+        except Exception:  # offline or not allowed: the built-in list still lets a structure be set
+            states = []
+        try:
+            places = {p["id"]: p for p in PlacesService().places()}
+        except Exception:
+            places = {}
+        return people, states, places
 
     def refresh_data(self):
         self._people_loaded(self._fetch())
@@ -233,7 +244,17 @@ class StatutoryScreen(QWidget):
     def refresh_async(self, _checked=False):
         load_async(self, self._fetch, self._people_loaded)
 
-    def _people_loaded(self, people):
+    def _people_loaded(self, data):
+        people, states, places = data
+        self._places = places
+        keep = self.pt.currentData()
+        self.pt.blockSignals(True)
+        self.pt.clear()
+        self.pt.addItem("None (no professional tax)", None)
+        for state in states or ss.STATES:
+            self.pt.addItem(state, state)
+        self.pt.setCurrentIndex(max(0, self.pt.findData(keep)))
+        self.pt.blockSignals(False)
         self._people = sorted(people, key=lambda u: (u.get("full_name") or u["username"]).lower())
         self._fill_people()
 
@@ -277,11 +298,18 @@ class StatutoryScreen(QWidget):
         self.pf.setChecked(cur["pf_applicable"] if cur else True)
         self.pf_full.setChecked(cur["pf_on_full_wage"] if cur else False)
         self.esi.setChecked(cur["esi_applicable"] if cur else True)
-        self.pt.setCurrentIndex(max(0, self.pt.findData(cur.get("pt_state") if cur else None)))
+        state = cur.get("pt_state") if cur else self._home_state()  # a new structure starts from where they work
+        if state and self.pt.findData(state) < 0:  # a state this structure already names stays selectable
+            self.pt.addItem(state, state)
+        self.pt.setCurrentIndex(max(0, self.pt.findData(state)))
         self.history.setText(
             "No salary structure yet: fill it in and save." if not rows else
             "Structures: " + ", ".join(f"from {r['effective_from']}: {inr(sum(_d(r[k]) for k in ('basic', 'da', 'hra', 'other_allowance')))}" for r in rows[:4])
         )
+
+    def _home_state(self) -> str | None:
+        place = self._places.get((self._user or {}).get("plant_unit_id"))
+        return (place or {}).get("state")
 
     # ------------------------------------------------------------------ actions
     def _run(self, work, done):

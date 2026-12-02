@@ -14,8 +14,10 @@ from services.session import Session
 READ = "statutory:payroll:read"
 WRITE = "statutory:structure:write"
 
-# Only these states have professional tax slabs on the server so far.
-PT_STATES = [("None (no professional tax)", None), ("Karnataka", "Karnataka")]
+# The states the shop works in or will (a place carries one). The professional tax states come
+# from the server; these are what the place form offers and what is used if the list cannot be read.
+STATES = ["Andhra Pradesh", "Tamil Nadu", "Karnataka"]
+PT_STATES = [("None (no professional tax)", None)] + [(s, s) for s in STATES]
 
 RATE_LABELS = {
     "pf.employee_pct": "PF, employee share (% of PF wage)",
@@ -47,6 +49,10 @@ class StatutoryService:
 
     def rates(self) -> list:
         return self._api._get("/statutory/rates", self._t()) or []
+
+    def pt_states(self) -> list:
+        """[{state, half_yearly}] for the states that have professional tax slabs."""
+        return self._api._get("/statutory/pt-states", self._t(), quiet=True) or []
 
     def history(self, user_id: str) -> list:
         """Every structure this person has had, newest first."""

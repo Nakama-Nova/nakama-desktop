@@ -224,6 +224,13 @@ class PlaceDialog(QDialog):
         for label, value in PLACE_KINDS:
             self.kind.addItem(label, value)
         self.kind.setCurrentIndex(max(self.kind.findData(p.get("kind") or "plant"), 0))
+        self.state = QComboBox()
+        self.state.setEditable(True)
+        self.state.addItem("")
+        for name in ("Andhra Pradesh", "Tamil Nadu", "Karnataka"):
+            self.state.addItem(name)
+        self.state.setCurrentText(p.get("state") or "")
+        self.state.setToolTip("Which state this place is in: it decides the professional tax for people who work here")
         self.till = QCheckBox("Has a till (takes payment at the counter)")
         self.till.setChecked(bool(p.get("has_till")))
         self.need_till = QCheckBox("Refuse bills here until a till shift is open")
@@ -259,6 +266,7 @@ class PlaceDialog(QDialog):
             ("Name *", self.name),
             ("Code *", self.code),
             ("Kind", self.kind),
+            ("State", self.state),
             ("", self.till),
             ("", self.need_till),
             ("Latitude", self.lat),
@@ -327,6 +335,7 @@ class PlaceDialog(QDialog):
             "name": self.name.text().strip(),
             "code": self.code.text().strip(),
             "kind": self.kind.currentData(),
+            "state": self.state.currentText().strip(),
             "has_till": self.till.isChecked(),
             "require_till": self.need_till.isChecked(),
             "latitude": self.lat.value(),
