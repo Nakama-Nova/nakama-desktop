@@ -94,6 +94,7 @@ FOR_LABEL = {
     "Reports": "chart",
     "Roles": "key",
     "Activity": "clock",
+    "Daily labour": "person",
     "Till": "money",
 }
 

@@ -43,6 +43,11 @@ jobs:
           (Get-Content services/version.py -Raw) -replace 'APP_VERSION = "[^"]*"', "APP_VERSION = `"$v`"" | Set-Content services/version.py -NoNewline
           Select-String -Path services/version.py -Pattern '^APP_VERSION'
 
+      # Every release tells people what is new: refuse to build one without its quick tour.
+      - name: The release has a quick tour
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: python -c "from services import tours; v='${{ steps.ver.outputs.version }}'; raise SystemExit(0 if tours.has_tour(v) else 'Add a quick tour for ' + v + ' in services/tours.py')"
+
       - name: Build the program and collect licences
         run: ./packaging/build.ps1
 

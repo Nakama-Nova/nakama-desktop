@@ -21,14 +21,15 @@ DEVICES = "activity:device:write"
 
 def device_id() -> str:
     """This computer's own id, made once and kept in the settings file."""
-    found = app_settings.get("device_id")
-    if not found:
-        found = uuid.uuid4().hex
-        try:
-            app_settings.set_value("device_id", found)
-        except OSError:
-            logger.warning("The computer's id could not be saved; it will differ next time")
-    return found
+    with app_settings.LOCK:  # the first requests of a new install run side by side
+        found = app_settings.get("device_id")
+        if not found:
+            found = uuid.uuid4().hex
+            try:
+                app_settings.set_value("device_id", found)
+            except OSError:
+                logger.warning("The computer's id could not be saved; it will differ next time")
+        return found
 
 
 def device_name() -> str:

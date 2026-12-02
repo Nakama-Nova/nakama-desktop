@@ -32,6 +32,7 @@ _TIMBER_BOSS = _TIMBER_VIEW + (
     "timber:lot:receive", "timber:lot:move", "timber:lot:issue", "timber:master:write",
 )
 _STATUTORY_BOSS = ("statutory:payroll:read", "statutory:structure:write")
+_LABOUR_BOSS = ("labour:casual:read", "labour:casual:mark", "labour:casual:write", "labour:casual:pay")
 _FLOOR_VIEW = ("items:item:read", "attendance:record:read_own")
 _PRODUCTION_BOSS = (
     "production:job:create", "production:job:read", "production:job:assign", "production:job:run",
@@ -66,7 +67,7 @@ BUILTIN_ACTIONS: dict[str, tuple[str, ...]] = {
     "manager": (
         ("finance:ledger:read", "iam:role:read", "iam:role:write", "iam:user_role:assign")
         + _PAYMASTER + _ATTENDANCE_BOSS + _SALES_BOSS + _PRODUCTION_BOSS
-        + _LAB_BOSS + _DOCS_BOSS + _PEOPLE_BOSS + _TIMBER_BOSS + _STATUTORY_BOSS + ("leave:request:create", "leave:request:approve", "leave:request:read_all")
+        + _LAB_BOSS + _DOCS_BOSS + _PEOPLE_BOSS + _TIMBER_BOSS + _STATUTORY_BOSS + _LABOUR_BOSS + ("leave:request:create", "leave:request:approve", "leave:request:read_all")
     ),
     "accountant": ("finance:ledger:read", "finance:balance_sheet:read"),
     "sales": (

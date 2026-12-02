@@ -77,6 +77,8 @@ def main():
     else:
         window = LoginWindow()
     window.show()
+    if hasattr(window, "welcome"):  # signed in already: show what is new
+        window.welcome()
 
     sys.exit(app.exec())
 
