@@ -12,6 +12,14 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "2.33.0",
+        [
+            ("Profit", "Shop, timber depot and demolition", "Money in, money out and the result for each business. Double-click a line to read what makes it up."),
+            ("Expenses", "Whose expense is it", "Choose the business when you add an expense, and filter the list by business."),
+            (None, "Keyboard and mouse", "Right-click any row for its actions. Ctrl+N adds, Alt+Left goes back (also the mouse side button), F1 lists every shortcut."),
+        ],
+    ),
+    (
         "2.32.1",
         [("Statutory pay", "Dates and tick boxes", "Tick Set a date to choose a date, for example under Joining details or a demolition building. Tick boxes now show clearly in the dark theme.")],
     ),

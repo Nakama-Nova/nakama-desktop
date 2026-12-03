@@ -28,7 +28,7 @@ from PyQt6.QtWidgets import (
 )
 
 from ui.icons import IconButton
-from services.money_service import PERIODS, MoneyService, period_range, rupees
+from services.money_service import BUSINESS_NAMES, BUSINESSES, PERIODS, MoneyService, period_range, rupees
 from services.restoration_service import RestorationService
 from services.session import Session
 from ui.errors import handle_permissions
@@ -45,6 +45,9 @@ CATEGORIES = [
     "Packing",
     "Tea and food",
     "Advertising",
+    "Loading and unloading",
+    "Saws and blades",
+    "Machine hire",
     "Other",
 ]
 METHODS = [("Cash", "cash"), ("UPI", "upi"), ("Bank", "bank"), ("Cheque", "cheque"), ("Other", "other")]
@@ -103,6 +106,11 @@ class ExpenseDialog(QDialog):
         self.category.addItems(dict.fromkeys([*CATEGORIES, *extra_categories]))
         self.category.setCurrentText(e.get("category") or CATEGORIES[0])
         self.category.setStyleSheet(Theme.input_style())
+        self.business = QComboBox()
+        for label, value in BUSINESSES:
+            self.business.addItem(label, value)
+        self.business.setCurrentIndex(max(0, self.business.findData(e.get("business") or "shop")))
+        self.business.setStyleSheet(Theme.input_style())
         self.amount = money_spin()
         self.amount.setValue(float(e.get("amount") or 0))
         self.payee = QLineEdit(e.get("payee") or "")
@@ -128,6 +136,7 @@ class ExpenseDialog(QDialog):
         for label, w in [
             ("Date", self.spent_on),
             ("Heading *", self.category),
+            ("Business", self.business),
             ("Amount *", self.amount),
             ("Paid to", self.payee),
             ("How paid", self.method),
@@ -149,6 +158,7 @@ class ExpenseDialog(QDialog):
         return {
             "spent_on": iso(self.spent_on),
             "category": self.category.currentText().strip(),
+            "business": self.business.currentData(),
             "amount": round(self.amount.value(), 2),
             "payee": self.payee.text().strip() or None,
             "method": self.method.currentData(),
@@ -158,12 +168,14 @@ class ExpenseDialog(QDialog):
 
 
 class ExpensesScreen(QWidget):
-    COL_DATE, COL_CAT, COL_PAYEE, COL_METHOD, COL_AMOUNT, COL_NOTES, COL_ACTIONS = range(7)
+    COL_DATE, COL_CAT, COL_BUSINESS, COL_PAYEE, COL_METHOD, COL_AMOUNT, COL_NOTES, COL_ACTIONS = range(8)
 
     def __init__(self):
         super().__init__()
         self._svc = MoneyService()
         self._rows: list[dict] = []
+        self._all: list[dict] = []
+        self._summary: dict = {"total": 0, "by_category": []}
         self.setStyleSheet(Theme.content_bg())
         self._build_ui()
 
@@ -181,6 +193,13 @@ class ExpensesScreen(QWidget):
             self.period.addItem(label, key)
         self.period.setStyleSheet(Theme.input_style())
         self.period.currentIndexChanged.connect(lambda _i: self.refresh_data())
+        self.business = QComboBox()
+        self.business.addItem("All businesses", None)
+        for label, value in BUSINESSES:
+            self.business.addItem(label, value)
+        self.business.setStyleSheet(Theme.input_style())
+        self.business.currentIndexChanged.connect(lambda _i: self._fill())
+        head.addWidget(self.business)
         head.addWidget(self.period)
         self.add_btn = IconButton("➕  Add expense")
         self.add_btn.setStyleSheet(Theme.btn_primary())
@@ -189,8 +208,9 @@ class ExpensesScreen(QWidget):
         layout.addLayout(head)
 
         hint = QLabel(
-            "Rent, electricity, transport, tools, repairs. Timber you buy goes under "
-            "Purchases and staff pay under Wages, so leave those out here."
+            "Rent, electricity, transport, tools, repairs: for the shop, the timber depot or demolition. "
+            "Leave out timber lots (Timber), materials (Purchases), staff pay (Wages) and a building's "
+            "payments, loads and coolies (Demolition): those are counted from their own screens."
         )
         hint.setWordWrap(True)
         hint.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
@@ -201,8 +221,8 @@ class ExpensesScreen(QWidget):
         self.summary.setStyleSheet(f"color: {Colors.TEXT_PRIMARY}; font-weight: 600;")
         layout.addWidget(self.summary)
 
-        self.table = QTableWidget(0, 7)
-        self.table.setHorizontalHeaderLabels(["Date", "Heading", "Paid to", "How", "Amount", "Note", ""])
+        self.table = QTableWidget(0, 8)
+        self.table.setHorizontalHeaderLabels(["Date", "Heading", "Business", "Paid to", "How", "Amount", "Note", ""])
         h = self.table.horizontalHeader()
         h.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         h.setSectionResizeMode(self.COL_NOTES, QHeaderView.ResizeMode.Stretch)
@@ -226,17 +246,33 @@ class ExpensesScreen(QWidget):
         load_async(self, lambda: self._fetch(start, end), self._show)
 
     def _show(self, data):
-        self._rows, summary = data
-        parts = [f"{c['category']} {rupees(c['total'])}" for c in summary["by_category"]]
-        self.summary.setText(
-            f"Total spent {rupees(summary['total'])}" + ("   ·   " + "   ·   ".join(parts) if parts else "")
-        )
+        self._all, self._summary = data
+        self._fill()
+
+    def _headline(self, wanted: str | None) -> str:
+        if wanted:
+            total = sum(float(e["amount"]) for e in self._rows)
+            return f"{BUSINESS_NAMES[wanted]}: spent {rupees(total)}"
+        parts = [f"{c['category']} {rupees(c['total'])}" for c in self._summary["by_category"]]
+        spent: dict[str, float] = {}
+        for e in self._rows:
+            key = e.get("business") or "shop"
+            spent[key] = spent.get(key, 0) + float(e["amount"])
+        if set(spent) - {"shop"}:  # worth splitting once the depot or demolition has spent something
+            parts = [f"{label} {rupees(spent[key])}" for label, key in BUSINESSES if key in spent] + parts
+        return f"Total spent {rupees(self._summary['total'])}" + ("   ·   " + "   ·   ".join(parts) if parts else "")
+
+    def _fill(self):
+        wanted = self.business.currentData()
+        self._rows = [e for e in self._all if not wanted or (e.get("business") or "shop") == wanted]
+        self.summary.setText(self._headline(wanted))
         can_void = Session.can("expenses:expense:void")
         self.table.setRowCount(len(self._rows))
         for r, e in enumerate(self._rows):
             values = [
                 e["spent_on"],
                 e["category"],
+                BUSINESS_NAMES.get(e.get("business") or "shop", ""),
                 e.get("payee") or "",
                 e["method"].upper() if e["method"] == "upi" else e["method"].title(),
                 rupees(e["amount"]),
@@ -277,7 +313,7 @@ class ExpensesScreen(QWidget):
             return []
 
     def _headings(self):
-        return [e["category"] for e in self._rows]
+        return [e["category"] for e in self._all]
 
     @handle_permissions
     def _add(self, _checked=False):
