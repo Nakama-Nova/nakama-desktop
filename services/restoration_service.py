@@ -126,6 +126,9 @@ class RestorationService:
         return self._api._patch(f"/restorations/{restoration_id}", self._t(), json=data)
 
     # -- capture: photos or one video -> the workshop PC ------------------
+    def delete(self, restoration_id: str) -> bool:
+        return bool(self._api._delete_json(f"/restorations/{restoration_id}", self._t()))
+
     def upload_capture(self, restoration_id: str, kind: str, paths: list[str], params: dict, progress: Callable[[int, int, str], None]) -> dict:
         """Photos or a video of a restoration: create the scan, send the files, queue it."""
         return self._upload_scan({"restoration_id": restoration_id}, kind, paths, params, progress)

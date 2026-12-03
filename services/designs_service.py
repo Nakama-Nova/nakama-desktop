@@ -33,6 +33,9 @@ class DesignsService:
     def update(self, design_id: str, data: dict) -> dict:
         return self._api._patch(f"/designs/{design_id}", self._t(), json=data)
 
+    def delete(self, design_id: str) -> bool:
+        return bool(self._api._delete_json(f"/designs/{design_id}", self._t()))
+
     def link(self, design_id: str, item_id: str) -> list:
         return self._api._post(f"/designs/{design_id}/products", self._t(), json={"item_id": item_id})
 

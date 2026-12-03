@@ -37,8 +37,13 @@ from ui.errors import handle_permissions
 from ui.expenses_screen import dialog_buttons, money_spin
 from ui.restoration_screen import TransferThread, _size
 from ui.theme import Colors, Fonts, Theme
-from ui.workers import load_async
+from ui.workers import (
+    load_async,
+    run_async,
+)
 from ui.forms import run_form, toast
+from ui.till_screen import reason
+from services.session import Session
 
 KIND_LABEL = {value: label for label, value in PROJECT_KINDS}
 
@@ -258,6 +263,11 @@ class DesignsScreen(QWidget):
             b.setStyleSheet(Theme.btn_secondary())
             b.clicked.connect(lambda _c=False, s=slot: s())
             actions.addWidget(b)
+        self.delete_btn = IconButton("🗑️  Delete")
+        self.delete_btn.setStyleSheet(Theme.btn_secondary())
+        self.delete_btn.setVisible(Session.can("restoration:project:delete"))
+        self.delete_btn.clicked.connect(lambda _c=False: self._delete())
+        actions.addWidget(self.delete_btn)
         actions.addWidget(QLabel("Status:", styleSheet=Theme.label()))
         self.status = QComboBox()
         for label, value in DESIGN_STATUSES:
@@ -372,6 +382,23 @@ class DesignsScreen(QWidget):
         if run_form(d, lambda data: self._svc.update(cur["id"], data) or True, failed="Could not save the design"):
             toast(self, "Design saved")
             self.refresh_data()
+
+    @handle_permissions
+    def _delete(self):
+        cur = self._current
+        if not cur:
+            return
+        yes = QMessageBox.StandardButton.Yes
+        ask = QMessageBox.question(self, "Delete design", f"Delete {cur['sku']}? Only one that nothing uses can be deleted.", yes | QMessageBox.StandardButton.No)
+        if ask != yes:
+            return
+
+        def done(_result):
+            self._current = None
+            toast(self, "Deleted")
+            self.refresh_data()
+
+        run_async(lambda: self._svc.delete(cur["id"]), done, lambda exc: QMessageBox.warning(self, "Delete design", reason(exc)))
 
     @handle_permissions
     def _status_chosen(self, _index=0):

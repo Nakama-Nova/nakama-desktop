@@ -99,6 +99,15 @@ class MoneyService:
     def pay(self, data: dict) -> dict:
         return self._api._post("/payroll/pay", self._t(), json=data)
 
+    def advances(self, user_id: str) -> list:
+        return self._api._get(f"/payroll/advances/{user_id}", self._t())["entries"]
+
+    def void_payment(self, payment_id: str, why: str) -> dict:
+        return self._api._post(f"/payroll/payments/{payment_id}/void", self._t(), json={"reason": why})
+
+    def void_advance(self, advance_id: str, why: str) -> dict:
+        return self._api._post(f"/payroll/advances/{advance_id}/void", self._t(), json={"reason": why})
+
     # -- profit --------------------------------------------------------
     def profit(self, start=None, end=None) -> dict:
         params = {"start_date": start, "end_date": end}

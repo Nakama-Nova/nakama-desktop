@@ -24,7 +24,7 @@ _SALES_DESK = (
 _SALES_BOSS = _SALES_DESK + (
     "pos:till:cash_move", "pos:till:manage",
     "sales:sale:edit", "sales:order:update", "sales:order:delete", "sales:customer:delete",
-    "purchases:purchase:create", "purchases:purchase:confirm",
+    "purchases:purchase:create", "purchases:purchase:confirm", "purchases:purchase:cancel",
     "sales:payment:void", "sales:sale:return",
 )
 _TIMBER_VIEW = ("timber:lot:read",)
@@ -36,6 +36,7 @@ _LABOUR_BOSS = ("labour:casual:read", "labour:casual:mark", "labour:casual:write
 _FLOOR_VIEW = ("items:item:read", "attendance:record:read_own")
 _PRODUCTION_BOSS = (
     "production:job:create", "production:job:read", "production:job:assign", "production:job:run",
+    "production:job:cancel",
     "bom:entry:read", "items:item:read", "attendance:record:read_own", "items:cost:read",
     "items:item:write", "items:stock:adjust", "inventory:raw_material:read",
     "inventory:raw_material:write", "inventory:raw_material:adjust",

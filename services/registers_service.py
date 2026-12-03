@@ -19,7 +19,7 @@ class RegistersService:
 
     # ----- machines
     def machines(self) -> list:
-        return self._api._get("/machines/", self._t(), params={"limit": 200}) or []
+        return self._api._get_all("/machines/", self._t(), page=200)
 
     def save_machine(self, data: dict, machine_id: str | None = None) -> dict:
         if machine_id:
@@ -30,7 +30,10 @@ class RegistersService:
         return self._api._post(f"/machines/{machine_id}/maintenance", self._t(), json=data)
 
     def maintenance(self, machine_id: str) -> list:
-        return self._api._get(f"/machines/{machine_id}/maintenance", self._t()) or []
+        return self._api._get_all(f"/machines/{machine_id}/maintenance", self._t(), page=200)
+
+    def edit_maintenance(self, machine_id: str, entry_id: str, data: dict) -> dict:
+        return self._api._put(f"/machines/{machine_id}/maintenance/{entry_id}", self._t(), json=data)
 
     def start_downtime(self, machine_id: str, reason: str) -> dict:
         return self._api._post(
@@ -41,11 +44,11 @@ class RegistersService:
         return self._api._post(f"/machines/{machine_id}/downtime/end", self._t())
 
     def downtime(self, machine_id: str) -> list:
-        return self._api._get(f"/machines/{machine_id}/downtime", self._t()) or []
+        return self._api._get_all(f"/machines/{machine_id}/downtime", self._t(), page=200)
 
     # ----- tools
     def tools(self) -> list:
-        return self._api._get("/tools/", self._t(), params={"limit": 200}) or []
+        return self._api._get_all("/tools/", self._t(), page=200)
 
     def save_tool(self, data: dict, tool_id: str | None = None) -> dict:
         if tool_id:
@@ -65,7 +68,7 @@ class RegistersService:
         )
 
     def tool_history(self, tool_id: str) -> list:
-        return self._api._get(f"/tools/{tool_id}/history", self._t()) or []
+        return self._api._get_all(f"/tools/{tool_id}/history", self._t(), page=200)
 
     def staff(self) -> list:
         """People a tool can be handed to."""
@@ -77,7 +80,7 @@ class RegistersService:
         return self._api._get("/budgets/current", self._t()) or []
 
     def all_budgets(self) -> list:
-        return self._api._get("/budgets/", self._t(), params={"limit": 200}) or []
+        return self._api._get_all("/budgets/", self._t(), page=200)
 
     def set_budget(self, category: str, period: str, starts_on: str, amount: float, notes: str = "") -> dict:
         return self._api._put(

@@ -123,6 +123,7 @@ class MaterialsScreen(QWidget):
         self.add_btn = IconButton("➕  Add material")
         self.add_btn.setStyleSheet(Theme.btn_primary())
         self.add_btn.clicked.connect(self._add)
+        self.add_btn.setVisible(Session.can("inventory:raw_material:write"))
         head.addWidget(self.add_btn)
         layout.addLayout(head)
 
@@ -178,7 +179,11 @@ class MaterialsScreen(QWidget):
         h = QHBoxLayout(box)
         h.setContentsMargins(4, 4, 4, 4)
         h.setSpacing(6)
-        buttons = [("± Stock", self._adjust), ("🕘", self._history), ("✏️ Edit", self._edit)]
+        buttons = [("🕘", self._history)]
+        if Session.can("inventory:raw_material:adjust"):
+            buttons.insert(0, ("± Stock", self._adjust))
+        if Session.can("inventory:raw_material:write"):
+            buttons.append(("✏️ Edit", self._edit))
         if self._is_owner:
             buttons.append(("🗑️", self._delete))
         for text, slot in buttons:

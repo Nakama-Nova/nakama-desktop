@@ -13,6 +13,7 @@ from services.session import Session
 
 READ = "demolition:building:read"
 WRITE = "demolition:building:write"
+DELETE = "demolition:building:delete"
 MONEY = "demolition:money:write"
 
 CLIENTS = [("Government", "government"), ("Private", "private")]
@@ -99,6 +100,9 @@ class DemolitionService:
         if building_id:
             return self._api._put(f"/demolition/buildings/{building_id}", self._t(), json=data)
         return self._api._post("/demolition/buildings", self._t(), json=data)
+
+    def delete_building(self, building_id: str) -> bool:
+        return bool(self._api._delete_json(f"/demolition/buildings/{building_id}", self._t()))
 
     def add(self, building_id: str, what: str, data: dict) -> dict:
         """what: "dues", "payments", "costs" or "recovered"."""
