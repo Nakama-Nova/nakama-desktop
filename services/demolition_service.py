@@ -13,6 +13,7 @@ from services.session import Session
 
 READ = "demolition:building:read"
 WRITE = "demolition:building:write"
+DELETE = "demolition:building:delete"
 MONEY = "demolition:money:write"
 
 CLIENTS = [("Government", "government"), ("Private", "private")]
@@ -28,6 +29,9 @@ KINDS = [
 WOODS = [("Not wood / not known", None), ("Burma teak", "burma_teak"), ("Balharshah teak", "balharshah_teak"), ("Country teak", "country_teak"), ("Other wood", "other")]
 UNITS = [("Pieces", "pc"), ("Cubic feet", "cft"), ("Kg", "kg"), ("Tonnes", "ton"), ("Loads", "load")]
 STATES = [("At the site", "at_site"), ("In the yard", "in_yard"), ("Sold", "sold"), ("Used by us", "used"), ("Written off", "written_off")]
+SHOWN_STATES = [*STATES, ("In the timber depot", "in_depot")]  # reached only by moving it there
+UNSOLD = ("at_site", "in_yard")
+WOODEN = ("log", "beam", "plank")
 
 
 STAGES = [("Before", "before"), ("During the work", "during"), ("After clearing", "after"), ("Something that came out", "item"), ("A paper or slip", "paper")]
@@ -97,9 +101,20 @@ class DemolitionService:
             return self._api._put(f"/demolition/buildings/{building_id}", self._t(), json=data)
         return self._api._post("/demolition/buildings", self._t(), json=data)
 
+    def delete_building(self, building_id: str) -> bool:
+        return bool(self._api._delete_json(f"/demolition/buildings/{building_id}", self._t()))
+
     def add(self, building_id: str, what: str, data: dict) -> dict:
         """what: "dues", "payments", "costs" or "recovered"."""
         return self._api._post(f"/demolition/buildings/{building_id}/{what}", self._t(), json=data)
+
+    def for_sale(self) -> list:
+        """Unsold recovered items, for the counter bill."""
+        return self._api._get("/demolition/for-sale", self._t(), quiet=True) or []
+
+    def to_timber(self, item_id: str, data: dict) -> dict:
+        """Receive recovered wood into the timber depot; answers with the lot made."""
+        return self._api._post(f"/demolition/recovered/{item_id}/to-timber", self._t(), json=data)
 
     def edit_recovered(self, item_id: str, data: dict) -> dict:
         return self._api._put(f"/demolition/recovered/{item_id}", self._t(), json=data)

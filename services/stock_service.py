@@ -120,6 +120,9 @@ class StockService:
         suffix = f"?location_id={location_id}" if location_id else ""
         return self._api._patch(f"/purchases/{purchase_id}/confirm{suffix}", self._t())
 
+    def cancel_purchase(self, purchase_id: str, reason: str) -> dict:
+        return self._api._post(f"/purchases/{purchase_id}/cancel", self._t(), json={"reason": reason})
+
     # ----- product photos and models (what the website shows)
     def assets(self, item_id: str) -> list:
         return self._api._get(f"/items/{item_id}/assets", self._t()) or []

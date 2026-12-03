@@ -296,7 +296,8 @@ class CustomersScreen(QWidget):
                 due_btn.clicked.connect(lambda _, cust=c, o=owed: self.show_dues(cust, o))
                 actions_layout.addWidget(due_btn)
             actions_layout.addWidget(edit_btn)
-            actions_layout.addWidget(del_btn)
+            if Session.can("sales:customer:delete"):
+                actions_layout.addWidget(del_btn)
 
             if self._can_edit:
                 self.table.setCellWidget(row, 5, actions)

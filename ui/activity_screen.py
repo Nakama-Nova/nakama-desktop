@@ -43,6 +43,8 @@ class ActivityScreen(QWidget):
         self._svc = svc or acts.ActivityService()
         self._staff, self._places_svc = staff or StaffService(), places or PlacesService()
         self._places: list[dict] = []
+        self._lines: list[dict] = []
+        self._names: dict = {}
         self.setStyleSheet(Theme.content_bg())
         self._build_ui()
 
@@ -90,6 +92,11 @@ class ActivityScreen(QWidget):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         Theme.style_table(self.table)
         root.addWidget(self.table, 1)
+        self.older_btn = IconButton("Load older lines")
+        self.older_btn.setStyleSheet(Theme.btn_secondary())
+        self.older_btn.setVisible(False)
+        self.older_btn.clicked.connect(self._older)
+        root.addWidget(self.older_btn)
         self.table.cellDoubleClicked.connect(self._details)
         self.place_btn.setVisible(Session.can(acts.DEVICES))
         self.day.dateChanged.connect(lambda _d: self.refresh_async())
@@ -97,9 +104,20 @@ class ActivityScreen(QWidget):
         self.search.returnPressed.connect(self.refresh_async)
 
     # ------------------------------------------------------------------ loading
+    def _query(self) -> tuple:
+        return (self.day.date().toString("yyyy-MM-dd"), self.person.currentData(), self.search.text().strip() or None)
+
+    def _older(self, _checked=False):
+        query, have = self._query(), len(self._lines)
+
+        def add(more):
+            if query == self._query() and have == len(self._lines):  # not changed meanwhile
+                self._fill(self._lines + more, len(more))
+
+        load_async(self, lambda: self._svc.lines(*query, LIMIT, have), add)
+
     def _fetch(self):
-        day = self.day.date().toString("yyyy-MM-dd")
-        lines = self._svc.lines(day, self.person.currentData(), self.search.text().strip() or None, LIMIT)
+        lines = self._svc.lines(*self._query(), LIMIT)
         try:
             people = self._staff.users()
         except Exception:  # the filter is a convenience; the log itself still shows
@@ -126,7 +144,11 @@ class ActivityScreen(QWidget):
             self.person.addItem(u.get("full_name") or u["username"], u["id"])
         self.person.setCurrentIndex(max(0, self.person.findData(keep)))
         self.person.blockSignals(False)
-        names = {u["id"]: u.get("full_name") or u["username"] for u in people}
+        self._names = {u["id"]: u.get("full_name") or u["username"] for u in people}
+        self._fill(lines, len(lines))
+
+    def _fill(self, lines: list, last_page: int):
+        self._lines, names = lines, self._names
         places = {p["id"]: p.get("name") for p in self._places}
         self.table.setRowCount(len(lines))
         for r, x in enumerate(lines):
@@ -153,8 +175,10 @@ class ActivityScreen(QWidget):
                 if c == 3 and int(x["status"]) >= 400:
                     cell.setForeground(Qt.GlobalColor.red)
                 self.table.setItem(r, c, cell)
-        shown = f"{len(lines)} line(s)"
-        self.note.setText(shown + (": only the newest are shown, narrow the search" if len(lines) >= LIMIT else ""))
+        more = last_page >= LIMIT
+        self.older_btn.setVisible(more)
+        self.note.setText(f"{len(lines)} line(s)" + (": the newest first, there are older ones" if more else "")
+                          + "  ·  the last 90 days are shown")
 
     def _details(self, row: int, _column: int = 0):
         """Everything kept about one line (double-click it)."""

@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QHeaderView,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -39,7 +40,9 @@ from ui.staff_screen import ROLE_WORDS
 from ui.theme import Colors, Fonts, Theme
 from ui.receipt_dialog import ReceiptDialog, shop_details
 from ui.receipt_render import payslip_from_payment
-from ui.workers import load_async
+from ui.till_screen import reason
+from ui.forms import toast
+from ui.workers import load_async, run_async
 
 KINDS = [
     ("Piece or job work", "piece"),
@@ -295,6 +298,68 @@ def _cell(text, right=False) -> QTableWidgetItem:
     return c
 
 
+def ask_why(parent, title: str) -> str | None:
+    """Why something is being voided (kept on record); None when the person backs out."""
+    why, ok = QInputDialog.getText(parent, title, "Why is it voided? (kept on record)")
+    if not ok:
+        return None
+    if len(why.strip()) < 3:
+        QMessageBox.warning(parent, title, "Say why, in a few words.")
+        return None
+    return why.strip()
+
+
+class AdvancesDialog(QDialog):
+    """One person's advances and repayments; the owner voids one typed in wrongly."""
+
+    def __init__(self, parent, svc, row: dict):
+        super().__init__(parent)
+        self._svc, self._person = svc, row
+        self.entries: list[dict] = []
+        self.changed = False
+        self.setWindowTitle(f"Advances: {person_name(row)}")
+        self.setMinimumSize(560, 360)
+        self.setStyleSheet(f"background-color: {Colors.BG};")
+        layout = QVBoxLayout(self)
+        self.table = _table(["Date", "What", "Amount", "Note"], 3)
+        layout.addWidget(self.table)
+        self.void_btn = IconButton("✖ Void the selected line")
+        self.void_btn.setStyleSheet(Theme.btn_secondary())
+        self.void_btn.clicked.connect(self._void)
+        layout.addWidget(self.void_btn)
+        self.load()
+
+    def load(self):
+        self.entries = self._svc.advances(self._person["user_id"])
+        self.table.setRowCount(len(self.entries))
+        for r, e in enumerate(self.entries):
+            amount = float(e["amount"])
+            what = "Advance given" if amount > 0 else ("Taken from pay-out" if e.get("payment_id") else "Paid back")
+            for c, text in enumerate([e["given_on"], what, rupees(abs(amount)), e.get("notes") or ""]):
+                self.table.setItem(r, c, _cell(text, right=c == 2))
+
+    @handle_permissions
+    def _void(self, _checked=False):
+        row = self.table.currentRow()
+        if not 0 <= row < len(self.entries):
+            QMessageBox.information(self, "Void", "Click a line first.")
+            return
+        why = ask_why(self, "Void this line")
+        if why is None:
+            return
+        entry_id = self.entries[row]["id"]
+
+        def done(_r):
+            self.changed = True
+            self.load()
+
+        run_async(
+            lambda: self._svc.void_advance(entry_id, why),
+            done,
+            lambda exc: QMessageBox.warning(self, "Void", reason(exc)),
+        )
+
+
 class PayrollScreen(QWidget):
     COL_NAME, COL_ROLE, COL_DAILY, COL_EXTRAS, COL_TOTAL, COL_ADVANCE, COL_ACTIONS = range(7)
 
@@ -330,6 +395,18 @@ class PayrollScreen(QWidget):
             self.advance_btn.setStyleSheet(Theme.btn_secondary())
             self.advance_btn.clicked.connect(lambda _c=False: self._advance(None))
             head.addWidget(self.advance_btn)
+        if Session.can("payroll:advance:void"):
+            self.advances_btn = IconButton("📒  Advance list")
+            self.advances_btn.setStyleSheet(Theme.btn_secondary())
+            self.advances_btn.setToolTip("The advances of the person you selected above; void a wrong one")
+            self.advances_btn.clicked.connect(self._advance_list)
+            head.addWidget(self.advances_btn)
+        if Session.can("payroll:payment:void"):
+            self.void_btn = IconButton("✖  Void pay-out")
+            self.void_btn.setStyleSheet(Theme.btn_secondary())
+            self.void_btn.setToolTip("Undo the pay-out you selected below; what it covered is owed again")
+            self.void_btn.clicked.connect(self._void_payment)
+            head.addWidget(self.void_btn)
         self.payslip_btn = IconButton("🧾  Pay slip")
         self.payslip_btn.setStyleSheet(Theme.btn_secondary())
         self.payslip_btn.setToolTip("Print the pay slip of the pay-out you selected below")
@@ -530,6 +607,33 @@ class PayrollScreen(QWidget):
         if d.exec() == QDialog.DialogCode.Accepted:
             self._svc.add_advance(d.get_data())
             self.refresh_data()
+
+    @handle_permissions
+    def _advance_list(self, _checked=False):
+        row = self.table.currentRow() if self.can_manage else -1
+        if not 0 <= row < len(self._owed):
+            QMessageBox.information(self, "Advance list", "Click a person in the list first.")
+            return
+        d = AdvancesDialog(self, self._svc, self._owed[row])
+        d.exec()
+        if d.changed:
+            self.refresh_data()
+
+    @handle_permissions
+    def _void_payment(self, _checked=False):
+        row = self.payments.currentRow() if self.can_manage else -1
+        if not 0 <= row < len(self._pay_rows):
+            QMessageBox.information(self, "Void pay-out", "Click a pay-out in the list below first.")
+            return
+        payment, name, _role = self._pay_rows[row]
+        why = ask_why(self, f"Void the pay-out to {name} on {payment['paid_on']}")
+        if why is None:
+            return
+        run_async(
+            lambda: self._svc.void_payment(payment["id"], why),
+            lambda _r: (toast(self, "Pay-out voided"), self.refresh_data()),
+            lambda exc: QMessageBox.warning(self, "Void pay-out", reason(exc)),
+        )
 
     def _owed_for_dialog(self) -> list[dict]:
         return self._owed or self._svc.owed()

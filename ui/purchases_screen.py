@@ -39,10 +39,15 @@ from ui.errors import handle_permissions
 from ui.item_form import GST_CHOICES
 from ui.stock_dialogs import SUPPLIER_FIELDS, ManageRowsDialog
 from ui.theme import Colors, Fonts, Theme
-from ui.workers import load_async
+from ui.workers import (
+    load_async,
+    run_async,
+)
 from ui.forms import run_form, toast
+from ui.till_screen import reason
+from services.session import Session
 
-STATUS_WORDS = {"pending": "Waiting for goods", "confirmed": "Received"}
+STATUS_WORDS = {"pending": "Waiting for goods", "confirmed": "Received", "cancelled": "Cancelled"}
 TYPE_CHOICES = [("Bill from the supplier", "tax_invoice"), ("Voucher (no bill)", "purchase_voucher")]
 PAY_CHOICES = [("Not paid yet", "pending"), ("Paid", "paid")]
 
@@ -355,13 +360,30 @@ class PurchasesScreen(QWidget):
         view.setFixedHeight(30)
         view.clicked.connect(lambda _=False, pp=p: self._view(pp))
         h.addWidget(view)
-        if p.get("status") == "pending":
-            ok = IconButton("✅ Confirm")
-            ok.setStyleSheet(Theme.btn_table_action())
-            ok.setFixedHeight(30)
-            ok.clicked.connect(lambda _=False, pp=p: self._confirm(pp))
-            h.addWidget(ok)
+        pending = p.get("status") == "pending"
+        for text, action, slot in (("✅ Confirm", "purchases:purchase:confirm", self._confirm),
+                                   ("✖ Cancel", "purchases:purchase:cancel", self._cancel)):
+            if pending and Session.can(action):
+                b = IconButton(text)
+                b.setStyleSheet(Theme.btn_table_action())
+                b.setFixedHeight(30)
+                b.clicked.connect(lambda _=False, pp=p, s=slot: s(pp))
+                h.addWidget(b)
         return box
+
+    @handle_permissions
+    def _cancel(self, p: dict):
+        why, ok = QInputDialog.getText(self, "Cancel purchase", "Why is it cancelled? (kept on record)")
+        if not ok:
+            return
+        if len(why.strip()) < 3:
+            QMessageBox.warning(self, "Cancel purchase", "Say why, in a few words.")
+            return
+        run_async(
+            lambda: self._svc.cancel_purchase(p["id"], why.strip()),
+            lambda _r: (toast(self, "Purchase cancelled"), self.refresh_data()),
+            lambda exc: QMessageBox.warning(self, "Cancel purchase", reason(exc)),
+        )
 
     @handle_permissions
     def _new(self, _checked=False):

@@ -110,8 +110,11 @@ class ActivityService:
     def _t(self) -> str:
         return Session.get_token()
 
-    def lines(self, day: str, user_id: str | None = None, q: str | None = None, limit: int = 500) -> list:
+    def lines(self, day: str, user_id: str | None = None, q: str | None = None, limit: int = 500,
+              offset: int = 0) -> list:
         params = {"day": day, "limit": limit}
+        if offset:
+            params["offset"] = offset
         params.update({k: v for k, v in (("user_id", user_id), ("q", q)) if v})
         return self._api._get("/activity/", self._t(), params=params, quiet=True) or []
 

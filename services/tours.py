@@ -12,6 +12,13 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "2.34.0",
+        [
+            ("New Bill", "Sell what came out of a building", "Add recovered puts doors, old teak or scrap on the same bill, with its price, GST and weighbridge slip."),
+            ("Demolition", "Old wood into the timber depot", "Open a building, then What came out: To timber depot turns beams and logs into a timber lot."),
+        ],
+    ),
+    (
         "2.33.0",
         [
             ("Profit", "Shop, timber depot and demolition", "Money in, money out and the result for each business. Double-click a line to read what makes it up."),
