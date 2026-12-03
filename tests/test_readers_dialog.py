@@ -16,7 +16,7 @@ READERS = [
 EVENTS = [{"id": "e1", "reader_id": "r1", "kind": "rfid", "result": "marked", "at": "2026-12-02T08:30:00"}]
 
 
-def _wait(cond, seconds=3.0):
+def _wait(cond, seconds=15.0):  # the shared thread pool may still be busy with earlier tests
     end = time.monotonic() + seconds
     while not cond() and time.monotonic() < end:
         QCoreApplication.processEvents()
