@@ -1,10 +1,12 @@
 """
 ui/profit_screen.py
 
-What the business really earned: sales billed minus timber bought, wages paid and
-expenses, month by month. Owner and manager only.
+What the business really earned: sales billed and demolition money, minus timber bought,
+wages paid and expenses; side by side for the shop, the timber depot and demolition, and
+month by month. Owner and manager only.
 """
 
+import requests
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QComboBox,
@@ -20,6 +22,7 @@ from PyQt6.QtWidgets import (
 )
 
 from ui.icons import IconButton
+from services.api_client import APIError
 from services.money_service import PERIODS, MoneyService, period_range, rupees
 from ui.components.metric_card import MetricCard
 from ui.errors import handle_permissions
@@ -78,10 +81,32 @@ class ProfitScreen(QWidget):
         self.where.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
         layout.addWidget(self.where)
 
-        self.table = QTableWidget(0, 6)
-        self.table.setHorizontalHeaderLabels(
-            ["Month", "Sales", "Materials", "Wages", "Expenses", "Profit"]
+        self.business_title = QLabel("By business (double-click a line for what makes it up)")
+        self.business_title.setStyleSheet(Theme.subheading())
+        layout.addWidget(self.business_title)
+        self.business = QTableWidget(0, 6)
+        self.business.setHorizontalHeaderLabels(
+            ["Business", "Money in", "Money out", "Result", "Money came from", "Money went on"]
         )
+        h = self.business.horizontalHeader()
+        h.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        for column in (4, 5):
+            h.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
+        self.business.verticalHeader().setVisible(False)
+        self.business.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.business.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.business.setMinimumHeight(190)
+        Theme.style_table(self.business)
+        layout.addWidget(self.business)
+
+        months_title = QLabel("Month by month")
+        months_title.setStyleSheet(Theme.subheading())
+        layout.addWidget(months_title)
+        self.table = QTableWidget(0, 7)
+        self.table.setHorizontalHeaderLabels(
+            ["Month", "Sales", "Demolition, no bill", "Timber & materials", "Wages", "Expenses", "Profit"]
+        )
+        self.table.setMinimumHeight(220)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -89,9 +114,10 @@ class ProfitScreen(QWidget):
         layout.addWidget(self.table)
 
         note = QLabel(
-            "Profit here is what came in minus what went out in the same dates. Timber counts "
-            "when you buy it, so a big purchase lowers that month; the stock still on the shelf "
-            "is shown above and is not lost."
+            "The cards and months show what came in minus what went out in the same dates: timber counts "
+            "when you buy it, so a big purchase lowers that month; stock still on hand is not lost. "
+            "By business counts timber when it is sold and coolies on the day worked, so its results need "
+            "not add up to the profit above. Enter a load of timber once: as a Timber lot, or as a Purchase."
         )
         note.setWordWrap(True)
         note.setStyleSheet(f"color: {Colors.TEXT_MUTED};")
@@ -103,16 +129,44 @@ class ProfitScreen(QWidget):
             f"font-size: 28px; font-weight: bold; color: {color}; margin-top: 4px;"
         )
 
+    def _fetch(self, start, end):
+        report = self._svc.profit(start, end)
+        try:
+            lines = self._svc.business_lines(start, end)["lines"]
+        except (requests.RequestException, APIError):  # the profit still shows without the split
+            lines = None
+        return report, lines
+
     @handle_permissions
     def refresh_data(self, _checked=False):
-        start, end = period_range(self.period.currentData())
-        self._show(self._svc.profit(start, end))
+        self._show(self._fetch(*period_range(self.period.currentData())))
 
     def refresh_async(self, _checked=False):
         start, end = period_range(self.period.currentData())
-        load_async(self, lambda: self._svc.profit(start, end), self._show)
+        load_async(self, lambda: self._fetch(start, end), self._show)
 
-    def _show(self, rep):
+    def _show_business(self, lines):
+        self.business_title.setVisible(lines is not None)
+        self.business.setVisible(lines is not None)
+        self.business.setRowCount(len(lines or []))
+        for r, line in enumerate(lines or []):
+            made, spent = (
+                "  ·  ".join(f"{label} {rupees(v)}" for label, v in line[side].items()) or "—"
+                for side in ("income", "costs")
+            )
+            values = [line["name"], *(rupees(line[k]) for k in ("income_total", "cost_total", "result")), made, spent]
+            for c, text in enumerate(values):
+                cell = QTableWidgetItem(text)
+                cell.setToolTip(text.replace("  ·  ", "\n"))
+                if 1 <= c <= 3:
+                    cell.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                if c == 3 and float(line["result"]) < 0:
+                    cell.setForeground(Qt.GlobalColor.red)
+                self.business.setItem(r, c, cell)
+
+    def _show(self, data):
+        rep, lines = data
+        self._show_business(lines)
         for key in ("sales", "purchases", "wages", "expenses", "profit"):
             self.cards[key].set_value(rupees(rep[key]))
         self.cards["margin"].set_value(f"{float(rep['margin_pct']):.1f}%")
@@ -123,7 +177,8 @@ class ProfitScreen(QWidget):
         self.owed.setText(
             f"Owed to staff now {rupees(rep['unpaid_wages'])}   ·   "
             f"Advances staff owe you {rupees(rep['advances_outstanding'])}   ·   "
-            f"Timber and materials in stock {rupees(rep['raw_material_stock_value'])}"
+            f"Materials in stock {rupees(rep['raw_material_stock_value'])}   ·   "
+            f"Timber in the depot {rupees(rep.get('timber_stock_value', 0))}"
         )
         cats = [f"{c['category']} {rupees(c['total'])}" for c in rep["expenses_by_category"]]
         self.where.setText("Expenses: " + "   ·   ".join(cats) if cats else "")
@@ -131,11 +186,12 @@ class ProfitScreen(QWidget):
         months = rep["months"]
         self.table.setRowCount(len(months))
         for r, m in enumerate(months):
-            values = [m["month"], *(rupees(m[k]) for k in ("sales", "purchases", "wages", "expenses", "profit"))]
+            columns = ("sales", "other_income", "purchases", "wages", "expenses", "profit")
+            values = [m["month"], *(rupees(m.get(k, 0)) for k in columns)]
             for c, text in enumerate(values):
                 cell = QTableWidgetItem(text)
                 if c:
                     cell.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-                if c == 5 and float(m["profit"]) < 0:
+                if c == 6 and float(m["profit"]) < 0:
                     cell.setForeground(Qt.GlobalColor.red)
                 self.table.setItem(r, c, cell)

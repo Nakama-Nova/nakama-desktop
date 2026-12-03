@@ -3,6 +3,7 @@
 from datetime import date
 
 import pytest
+import requests
 
 from ui.theme import Colors
 from PyQt6.QtWidgets import QInputDialog, QPushButton
@@ -31,12 +32,21 @@ PROFIT = {
 }
 
 
+LINES = [
+    {"key": "timber", "name": "Timber depot", "income": {"Billed": "50000"}, "costs": {"Cost of timber sold": "30000"},
+     "income_total": "50000", "cost_total": "30000", "result": "20000"},
+    {"key": "demolition", "name": "Demolition", "income": {}, "costs": {"Buildings bought": "1000"},
+     "income_total": "0", "cost_total": "1000", "result": "-1000"},
+]
+
+
 @pytest.fixture
 def fake(monkeypatch):
     calls = []
     monkeypatch.setattr(MoneyService, "expenses", lambda self, s=None, e=None: EXPENSES)
     monkeypatch.setattr(MoneyService, "expense_summary", lambda self, s=None, e=None: {"total": "6900.50", "by_category": [{"category": "Shop Rent", "total": "6000.00"}, {"category": "Electricity", "total": "900.50"}]})
     monkeypatch.setattr(MoneyService, "void_expense", lambda self, i, r: calls.append(("void", i, r)))
+    monkeypatch.setattr(MoneyService, "business_lines", lambda self, s=None, e=None: {"lines": LINES})
     monkeypatch.setattr(MoneyService, "owed", lambda self: [ASHA, RAVI])
     monkeypatch.setattr(MoneyService, "payments", lambda self, uid=None: [PAYMENT])
     monkeypatch.setattr(MoneyService, "pay", lambda self, d: calls.append(("pay", d)) or {"net_paid": "4850.00", "deductions": "100.00"})
@@ -69,6 +79,35 @@ def test_expenses_list_total_and_owner_only_cancel(qapp, fake, monkeypatch):
     monkeypatch.setattr(Session, "_role", UserRole.MANAGER)
     s.refresh_data()
     assert buttons(s.table, 0, s.COL_ACTIONS) == ["Edit"]  # only the owner cancels
+
+
+def test_expenses_belong_to_a_business_and_can_be_filtered(qapp, fake, monkeypatch):
+    rows = [{**EXPENSES[0], "business": "timber"}, EXPENSES[1]]
+    monkeypatch.setattr(MoneyService, "expenses", lambda self, s=None, e=None: rows)
+    s = ExpensesScreen()
+    s.refresh_data()
+    assert [s.table.item(r, s.COL_BUSINESS).text() for r in (0, 1)] == ["Timber depot", "Shop and general"]
+    assert "Timber depot ₹6,000.00" in s.summary.text() and "Shop and general ₹900.50" in s.summary.text()
+    s.business.setCurrentIndex(s.business.findData("timber"))
+    assert s.table.rowCount() == 1 and s.summary.text() == "Timber depot: spent ₹6,000.00"
+    d = ExpenseDialog(None, rows[0])
+    assert d.get_data()["business"] == "timber"
+    d.business.setCurrentIndex(d.business.findData("demolition"))
+    assert d.get_data()["business"] == "demolition" and ExpenseDialog(None).get_data()["business"] == "shop"
+
+
+def test_profit_by_business_and_without_it_on_an_older_server(qapp, fake, monkeypatch):
+    s = ProfitScreen()
+    s.refresh_data()
+    assert s.business.rowCount() == 2 and s.business.item(0, 3).text() == "₹20,000.00"
+    assert s.business.item(1, 5).text() == "Buildings bought ₹1,000.00" and s.business.item(1, 4).text() == "—"
+
+    def old_server(self, s=None, e=None):
+        raise requests.ConnectionError("no such page")
+
+    monkeypatch.setattr(MoneyService, "business_lines", old_server)
+    s.refresh_data()
+    assert s.business.isHidden() and s.cards["sales"].value_lbl.text() == "₹15,000.00"
 
 
 def test_cancel_needs_a_reason(qapp, fake, monkeypatch, dialogs):
@@ -181,7 +220,7 @@ def test_profit_screen_numbers_and_loss_colour(qapp, fake, monkeypatch):
     assert s.cards["profit"].value_lbl.text() == "₹8,500.00"
     assert s.cards["margin"].value_lbl.text() == "56.7%"
     assert "Owed to staff now ₹4,950.00" in s.owed.text() and "₹22,000.00" in s.owed.text()
-    assert s.table.rowCount() == 2 and s.table.item(1, 5).text() == "₹6,500.00"
+    assert s.table.rowCount() == 2 and s.table.item(1, 6).text() == "₹6,500.00"
     assert Colors.SUCCESS in s.cards["profit"].value_lbl.styleSheet()
     monkeypatch.setattr(MoneyService, "profit", lambda self, s=None, e=None: {**PROFIT, "profit": "-250.00", "margin_pct": "-5.00"})
     s.refresh_data()

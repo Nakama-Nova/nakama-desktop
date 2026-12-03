@@ -11,6 +11,9 @@ from services.money import inr
 from services.api_client import APIClient
 from services.session import Session
 
+BUSINESSES = [("Shop and general", "shop"), ("Timber depot", "timber"), ("Demolition", "demolition")]
+BUSINESS_NAMES = {value: label for label, value in BUSINESSES}
+
 PERIODS = [
     ("This month", "month"),
     ("Last month", "last_month"),
@@ -100,3 +103,7 @@ class MoneyService:
     def profit(self, start=None, end=None) -> dict:
         params = {"start_date": start, "end_date": end}
         return self._api._get("/reports/profit", self._t(), params=params)
+
+    def business_lines(self, start=None, end=None) -> dict:
+        params = {"start_date": start, "end_date": end}
+        return self._api._get("/reports/business-lines", self._t(), params=params)
