@@ -151,6 +151,9 @@ class DemolitionScreen(QWidget):
         top.addWidget(self.name, 1)
         top.addWidget(self.map_btn)
         top.addWidget(self.edit_btn)
+        self.delete_btn = _button("Delete")
+        self.delete_btn.clicked.connect(lambda _=False: self._delete_building())
+        top.addWidget(self.delete_btn)
         right.addLayout(top)
         self.summary = QLabel()
         self.summary.setWordWrap(True)
@@ -197,6 +200,7 @@ class DemolitionScreen(QWidget):
 
     def _enable(self):
         self.edit_btn.setVisible(self._may(ds.WRITE))
+        self.delete_btn.setVisible(self._may(ds.DELETE))
         for b in (self.due_btn, self.pay_btn):
             b.setVisible(self._may(ds.MONEY))
         for b in (self.cost_btn, self.found_btn):
@@ -312,6 +316,25 @@ class DemolitionScreen(QWidget):
         data = self._ask("Edit building" if building else "Add building", building_fields(places), "building", building)
         if data:
             self._save(lambda: self._svc.save_building(data, building["id"] if building else None))
+
+    def _delete_building(self):
+        if not self.current:
+            return
+        b = self.current["building"]
+        yes = QMessageBox.StandardButton.Yes
+        ask = QMessageBox.question(self, "Delete building", f"Delete {b['code']} {b['name']}? Only one with nothing recorded on it can be deleted.", yes | QMessageBox.StandardButton.No)
+        if ask != yes:
+            return
+
+        def done(_result):
+            self.current = None
+            self.name.setText("Pick a building on the left.")
+            self.summary.clear()
+            self._enable()
+            toast(self, "Deleted")
+            self.refresh_async()
+
+        run_async(lambda: self._svc.delete_building(b["id"]), done, self._failed)
 
     def _add(self, what: str, title: str, fields: list):
         if not self.current:

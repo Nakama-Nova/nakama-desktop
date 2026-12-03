@@ -236,7 +236,7 @@ class MachineDialog(QDialog):
 
 
 class MaintenanceDialog(QDialog):
-    def __init__(self, parent, machine: dict):
+    def __init__(self, parent, machine: dict, entry: dict | None = None):
         super().__init__(parent)
         self.setWindowTitle(f"Service or repair: {machine['name']}")
         self.setMinimumWidth(400)
@@ -257,6 +257,12 @@ class MaintenanceDialog(QDialog):
             w.setStyleSheet(Theme.input_style())
         for label, w in [("Kind", self.kind), ("Done on", self.on), ("Cost", self.cost), ("Done by", self.by), ("What was done", self.what)]:
             _row(form, label, w)
+        if entry:
+            self.kind.setCurrentIndex(max(0, self.kind.findData(entry["kind"])))
+            self.on.setDate(QDate.fromString(entry["performed_on"], "yyyy-MM-dd"))
+            self.cost.setValue(float(entry.get("cost") or 0))
+            self.by.setText(entry.get("done_by") or "")
+            self.what.setText(entry.get("description") or "")
         row, ok = _button_row(self, "Save")
         ok.clicked.connect(self.accept)
         form.addRow(row)
@@ -274,7 +280,7 @@ class MaintenanceDialog(QDialog):
 class MachineDetailDialog(QDialog):
     """A machine's service and stoppage history side by side."""
 
-    def __init__(self, parent, machine: dict, maintenance: list, downtime: list):
+    def __init__(self, parent, machine: dict, maintenance: list, downtime: list, on_edit=None):
         super().__init__(parent)
         self.setWindowTitle(f"{machine['tag']} · {machine['name']}")
         self.resize(720, 460)
@@ -301,6 +307,15 @@ class MachineDetailDialog(QDialog):
             for c, text in enumerate(cells):
                 t.setItem(i, c, _right(text) if c == 2 else QTableWidgetItem(text))
         tabs.addTab(t, f"Services and repairs ({len(maintenance)})")
+        self.history = t
+        if on_edit:
+            def correct(row: int, _column: int = 0):
+                if 0 <= row < len(maintenance):
+                    self.accept()
+                    on_edit(maintenance[row])
+
+            t.cellDoubleClicked.connect(correct)
+            t.setToolTip("Double-click an entry to correct it")
         d = _table(["Stopped", "Working again", "Reason"])
         d.setRowCount(len(downtime))
         for i, r in enumerate(downtime):
@@ -595,7 +610,15 @@ class MachinesScreen(QWidget):
 
     @handle_permissions
     def _machine_detail(self, m: dict):
-        MachineDetailDialog(self, m, self._svc.maintenance(m["id"]), self._svc.downtime(m["id"])).exec()
+        MachineDetailDialog(self, m, self._svc.maintenance(m["id"]), self._svc.downtime(m["id"]),
+                            (lambda entry: self._correct_service(m, entry)) if self._can_manage else None).exec()
+
+    @handle_permissions
+    def _correct_service(self, m: dict, entry: dict):
+        d = MaintenanceDialog(self, m, entry)
+        if run_form(d, lambda data: self._svc.edit_maintenance(m["id"], entry["id"], data) or True, failed="Could not save the entry"):
+            toast(self, "Entry corrected")
+            self.refresh_data()
 
     @handle_permissions
     def _edit_machine(self, m: dict):

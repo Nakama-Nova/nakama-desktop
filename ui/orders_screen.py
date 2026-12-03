@@ -442,7 +442,7 @@ class OrdersScreen(QWidget):
         self._current: dict | None = None
         self.can_manage = Session.can("sales:order:update")
         self._is_owner = Session.can("sales:order:payment_edit")  # corrects or voids payments
-        self._can_delete = self.can_manage  # deletes an order that never went anywhere
+        self._can_delete = Session.can("sales:order:delete")  # one that never went anywhere
         self.setStyleSheet(Theme.content_bg())
         self._search_timer = QTimer(self)
         self._search_timer.setSingleShot(True)
@@ -488,6 +488,7 @@ class OrdersScreen(QWidget):
         self.new_btn = IconButton("➕  New order")
         self.new_btn.setStyleSheet(Theme.btn_primary())
         self.new_btn.clicked.connect(self._new)
+        self.new_btn.setVisible(Session.can("sales:order:create"))
         head.addWidget(self.new_btn)
         root.addLayout(head)
 

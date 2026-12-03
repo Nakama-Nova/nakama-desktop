@@ -53,7 +53,12 @@ from services.session import Session
 from services.stock_service import StockService
 from ui.errors import handle_permissions
 from ui.theme import Colors, Fonts, Theme
-from ui.workers import load_async
+from ui.workers import (
+    load_async,
+    run_async,
+)
+from ui.till_screen import reason
+from ui.forms import toast
 
 
 def _size(n) -> str:
@@ -384,6 +389,11 @@ class RestorationScreen(QWidget):
             b.setStyleSheet(Theme.btn_secondary())
             b.clicked.connect(lambda _c=False, s=slot: s())
             actions.addWidget(b)
+        self.delete_btn = IconButton("🗑️  Delete")
+        self.delete_btn.setStyleSheet(Theme.btn_secondary())
+        self.delete_btn.setVisible(Session.can("restoration:project:delete"))
+        self.delete_btn.clicked.connect(lambda _c=False: self._delete())
+        actions.addWidget(self.delete_btn)
         actions.addWidget(QLabel("Status:", styleSheet=Theme.label()))
         self.status = QComboBox()
         for label, value in STATUSES:
@@ -566,6 +576,23 @@ class RestorationScreen(QWidget):
         elif not c.get("item_id"):
             lines.append("\nThis project is not tied to a piece, so only linked expenses are counted.")
         QMessageBox.information(self, f"What {c.get('item_name') or d['title']} has cost", "\n".join(lines))
+
+    @handle_permissions
+    def _delete(self):
+        cur = self._current
+        if not cur:
+            return
+        yes = QMessageBox.StandardButton.Yes
+        ask = QMessageBox.question(self, "Delete restoration", f"Delete {cur['title']}? Only one that nothing uses can be deleted.", yes | QMessageBox.StandardButton.No)
+        if ask != yes:
+            return
+
+        def done(_result):
+            self._current = None
+            toast(self, "Deleted")
+            self.refresh_data()
+
+        run_async(lambda: self._svc.delete(cur["id"]), done, lambda exc: QMessageBox.warning(self, "Delete restoration", reason(exc)))
 
     @handle_permissions
     def _status_chosen(self, _index=0):

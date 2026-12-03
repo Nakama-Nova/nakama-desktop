@@ -682,6 +682,7 @@ class StaffScreen(QWidget):
         self.add_btn = IconButton("➕  Add staff")
         self.add_btn.setStyleSheet(Theme.btn_primary())
         self.add_btn.clicked.connect(self._add)
+        self.add_btn.setVisible(Session.can("people:user:create"))
         head.addWidget(self.add_btn)
         layout.addLayout(head)
 
