@@ -25,6 +25,7 @@ from PyQt6.QtWidgets import (
 from services import demolition_service as ds
 from services.money import inr
 from services.places_service import PlacesService
+from services.timber_service import TimberService
 from services.session import Session
 from ui.demolition_photos import PhotoWall, open_map
 from ui.field_dialog import FieldDialog
@@ -66,6 +67,18 @@ FOUND = [
 ]
 
 
+def depot_fields(species: list, grades: list, places: list) -> list:
+    return [
+        ("species_id", "Wood (species) *", "choice", [(x["name"], x["id"]) for x in species]),
+        ("grade_id", "Grade", "choice", [("Not graded", None), *((x["name"], x["id"]) for x in grades)]),
+        ("form", "Form", "choice", [("Sawn timber", "sawn"), ("Log", "log")]),
+        ("pieces", "Pieces *", "number"), ("length_ft", "Length of one, feet *", "number"),
+        ("width_in", "Sawn: width, inches", "number"), ("thickness_in", "Sawn: thickness, inches", "number"),
+        ("girth_in", "Log: girth, inches", "number"),
+        ("place_id", "Depot *", "choice", [(p["name"], p["id"]) for p in places]), ("bay", "Stack or rack", "text"),
+    ]
+
+
 def tidy(what: str, data: dict) -> tuple[dict, str]:
     """The form's answers as the server takes them, or what is wrong."""
     if what == "costs":
@@ -83,6 +96,21 @@ def tidy(what: str, data: dict) -> tuple[dict, str]:
         else:
             for key in ("sold_on", "sold_amount", "sold_tax", "buyer", "sale_reference", "sale_basis", "weight_kg", "weigh_slip"):
                 data[key] = None
+    if what == "depot":
+        pieces = float(data["pieces"])
+        if pieces != int(pieces):
+            return {}, "Pieces is a whole number."
+        data["pieces"] = int(pieces)
+        for key in ("length_ft", "width_in", "thickness_in", "girth_in"):
+            data[key] = f"{float(data[key]):.2f}" if data[key] else None
+        if data["form"] == "sawn":
+            if not (data["width_in"] and data["thickness_in"]):
+                return {}, "Sawn timber needs its width and thickness."
+            data["girth_in"] = None
+        else:
+            if not data["girth_in"]:
+                return {}, "A log needs its girth."
+            data["width_in"] = data["thickness_in"] = None
     if what == "building":
         data["agreed_amount"] = data.get("agreed_amount") or "0"
     return data, ""
@@ -107,9 +135,10 @@ def _table(headers: list[str], stretch: int) -> QTableWidget:
 
 
 class DemolitionScreen(QWidget):
-    def __init__(self, svc=None, places=None):
+    def __init__(self, svc=None, places=None, timber=None):
         super().__init__()
         self._svc, self._places_svc = svc or ds.DemolitionService(), places or PlacesService()
+        self._timber = timber or TimberService()
         self._places: list[dict] = []
         self._buildings: list[dict] = []
         self.current: dict | None = None  # the statement on show
@@ -169,7 +198,7 @@ class DemolitionScreen(QWidget):
         self.costs = _table(["Date", "For", "Amount", "Paid to", "Vehicle / note", ""], 4)
         self._tab("Costs", [self.cost_btn], [self.costs])
         self.found_btn = _button("Add what came out", primary=True)
-        self.found = _table(["What", "Description", "Quantity", "Worth about", "Now", "Sold for", ""], 1)
+        self.found = _table(["What", "Description", "Quantity", "Worth about", "Now", "Sold for", "", ""], 1)
         self._tab("What came out", [self.found_btn], [self.found])
         self.photos = PhotoWall(self._svc, self.refresh_async)
         self.tabs.addTab(self.photos, "Pictures")
@@ -269,7 +298,7 @@ class DemolitionScreen(QWidget):
         self._fill(
             self.found,
             [[(ds.word(ds.WOODS, x["wood"]) + " " if x.get("wood") else "") + ds.word(ds.KINDS, x["kind"]), x.get("description") or "",
-              f"{ds.number(x['quantity'])} {x['unit']}", inr(x["estimated_value"]), ds.word(ds.STATES, x["state"]),
+              f"{ds.number(x['quantity'])} {x['unit']}", inr(x["estimated_value"]), ds.word(ds.SHOWN_STATES, x["state"]),
               ds.sold_text(x)] for x in s["recovered"]],
         )
         for table, rows, what, action in ((self.payments, s["payments"], "payments", ds.MONEY), (self.costs, s["costs"], "costs", ds.WRITE)):
@@ -278,7 +307,11 @@ class DemolitionScreen(QWidget):
                     self._row_button(table, r, 5, "Undo", lambda w=what, x=row: self._undo(w, x))
         if self._may(ds.WRITE):
             for r, row in enumerate(s["recovered"]):
+                if row["state"] == "in_depot":  # it is a timber lot now: changed and sold there
+                    continue
                 self._row_button(self.found, r, 6, "Edit / sell", lambda x=row: self._edit_found(x))
+                if row["state"] in ds.UNSOLD and (row["kind"] in ds.WOODEN or row.get("wood")):
+                    self._row_button(self.found, r, 7, "To timber depot", lambda x=row: self._to_depot(x))
         self._enable()
 
     def _fill(self, table: QTableWidget, rows: list):
@@ -325,6 +358,28 @@ class DemolitionScreen(QWidget):
         data = self._ask("What came out", FOUND, "recovered", item)
         if data:
             self._save(lambda: self._svc.edit_recovered(item["id"], data))
+
+    def _to_depot(self, item: dict):
+        run_async(lambda: (self._timber.species(), self._timber.grades()), lambda got: self._ask_depot(item, *got), self._failed)
+
+    def _ask_depot(self, item: dict, species: list, grades: list):
+        species = [x for x in species if x.get("is_active", True)]
+        if not species:
+            QMessageBox.information(self, "To timber depot", "Add the kinds of wood in Timber depot first.")
+            return
+        here = self.current["building"]["place_id"]
+        places = sorted((p for p in self._places if Session.can(ds.WRITE, p["id"])), key=lambda p: p["id"] != here)
+        start = {
+            "form": "log" if item["kind"] == "log" else "sawn",
+            "pieces": item["quantity"] if item["unit"] == "pc" else 1,
+        }
+        data = self._ask("To timber depot", depot_fields(species, [g for g in grades if g.get("is_active", True)], places), "depot", start)
+        if data:
+            run_async(lambda: self._svc.to_timber(item["id"], data), self._moved, self._failed)
+
+    def _moved(self, lot: dict):
+        toast(self, f"Now in the depot as lot {lot['lot_code']}, {ds.number(lot['cft'])} cft")
+        self.refresh_async()
 
     def _undo(self, what: str, row: dict):
         why, ok = QInputDialog.getText(self, "Undo", f"Why undo {inr(row['amount'])}? (kept on record)")
