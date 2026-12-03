@@ -35,6 +35,8 @@ from PyQt6.QtGui import QKeySequence, QShortcut
 
 
 from ui.icons import IconButton
+from services import demolition_service as ds
+from ui.recovered_line_dialog import RecoveredLineDialog
 from ui.timber_line_dialog import TimberLineDialog
 from services import timber_bill as tb
 from ui.theme import Theme, Colors, Fonts
@@ -117,7 +119,9 @@ class CartItem:
         self.price = price
         self.gst_pct = gst_pct
         self.quantity = quantity
-        self.timber = timber  # a timber line: the lot, the unit and its own money (see timber_line_dialog)
+        # a line with its own money: timber from a lot (timber_line_dialog) or something
+        # recovered from a demolished building (recovered_line_dialog)
+        self.timber = timber
 
     @property
     def base(self) -> float:
@@ -198,6 +202,13 @@ class SalesScreen(QWidget):
         self.timber_btn.setStyleSheet(Theme.btn("secondary", "md", outline=True))
         self.timber_btn.clicked.connect(self._add_timber)
         item_row.addWidget(self.timber_btn)
+        self.recovered_btn = IconButton("Add recovered")
+        self.recovered_btn.setToolTip("Doors, teak, scrap and other things taken out of a demolished building")
+        self.recovered_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.recovered_btn.setMinimumHeight(40)
+        self.recovered_btn.setStyleSheet(Theme.btn("secondary", "md", outline=True))
+        self.recovered_btn.clicked.connect(self._add_recovered)
+        item_row.addWidget(self.recovered_btn)
         left.addLayout(item_row)
 
         # The last few products put on a bill here, one tap to add again
@@ -434,6 +445,7 @@ class SalesScreen(QWidget):
     def _enforce_rbac(self):
         from services.session import Session
 
+        self.recovered_btn.setVisible(bool(Session.can(ds.WRITE)))
         # Acharis and Workers cannot create bills
         can_bill = Session.can("sales:sale:create")
 
@@ -703,6 +715,34 @@ class SalesScreen(QWidget):
 
     _timber_seq = 0
 
+    def _add_recovered(self, _checked=False) -> None:
+        """Pick something recovered from a demolished building and put it on the bill."""
+        run_async(
+            lambda: ds.DemolitionService().for_sale(),
+            self._recovered_loaded,
+            lambda exc: QMessageBox.warning(self, "Recovered items", f"The list could not be loaded.\n\n{exc}"),
+        )
+
+    def _recovered_loaded(self, items: list) -> None:
+        taken = {c.item_id for c in self._cart}
+        items = [x for x in items if f"demo-{x['id']}" not in taken]
+        if not items:
+            QMessageBox.information(
+                self, "Recovered items", "Nothing unsold is left to add. List what came out under Demolition first."
+            )
+            return
+        dialog = RecoveredLineDialog(self, items)
+        if not dialog.exec():
+            return
+        line = dialog.line()
+        self._cart.append(
+            CartItem(
+                item_id=f"demo-{line['server']['demo_item_id']}", name=line["name"], price=line["price"],
+                gst_pct=line["gst"], quantity=1, timber=line,
+            )
+        )
+        self._refresh_table()
+
     def _remember_recent(self, item_id: str) -> None:
         try:
             ids = [item_id] + [i for i in app_settings.get("recent_items") if i != item_id]
@@ -780,14 +820,16 @@ class SalesScreen(QWidget):
             self.table.setItem(row, self.COL_NAME, name_cell)
             self.table.setItem(
                 row, self.COL_PRICE,
-                self._number_cell(f"{inr(ci.price)}/{tb.SHORT[ci.timber['unit']]}" if ci.timber else inr(ci.price)),
+                self._number_cell(
+                    f"{inr(ci.price)}/{tb.SHORT[ci.timber['unit']]}" if ci.timber and "unit" in ci.timber else inr(ci.price)
+                ),
             )
             self.table.setItem(row, self.COL_GST, self._number_cell(f"{ci.gst_pct:g}%"))
             self.table.setItem(row, self.COL_TOTAL, self._number_cell(inr(ci.line_total), bold=True))
 
             # Quantity: - n +  (a timber line shows its pieces and units; remove it to change them)
             if ci.timber:
-                tag = QLabel(f"{ci.quantity} pc · {ci.timber['qty']:g} {tb.SHORT[ci.timber['unit']]}")
+                tag = QLabel(ci.timber.get("tag") or f"{ci.quantity} pc · {ci.timber['qty']:g} {tb.SHORT[ci.timber['unit']]}")
                 tag.setStyleSheet(f"font-size: {Fonts.BODY_SM}px; color: {Colors.TEXT_SECONDARY};")
                 self.table.setCellWidget(row, self.COL_QTY, tag)
             else:
@@ -993,7 +1035,7 @@ class SalesScreen(QWidget):
             QMessageBox.warning(
                 self,
                 "Timber needs a connection",
-                "Timber is taken off the yard's stock when the bill is saved, so it cannot be saved offline.\n\n"
+                "Timber and recovered items come off stock when the bill is saved, so this bill cannot be saved offline.\n\n"
                 "Press Create bill again when the connection is back (it will not be billed twice).",
             )
             return False
