@@ -90,7 +90,7 @@ SYNC_INTERVAL_MS = 60_000
 SIDEBAR_WIDTH = 232
 COMPACT_WIDTH = 80  # icons only, on a window narrower than COMPACT_BELOW
 COMPACT_BELOW = 1200  # below this the sidebar glides to an icon-only rail
-LOGO_BOX = QSize(56, 76)  # the logo is 3:4; this box keeps it sharp and inside the header
+LOGO_BOX = QSize(58, 76)  # the logo is about 3:4; this box keeps it sharp and inside the header
 
 # What each list screen says when it has no rows (title, hint, carving set). The screens
 # need no change: MainWindow lays the empty state over each screen's table.
