@@ -35,6 +35,7 @@ from ui.components.glass import AnimatedSidebar, BusyLine, CommandTopBar
 from ui.components.pages import ScrollingPages
 from ui.components.goto_dialog import GoToDialog
 from ui import icons
+from ui.actions import WindowActions
 from ui.icons import IconButton
 from ui.theme import Theme, Colors, Fonts, Radius, Spacing
 
@@ -791,7 +792,11 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     # Page switching with active state + auto-refresh
     # ------------------------------------------------------------------
+    actions_ = None  # keyboard and mouse: ui/actions.WindowActions
+
     def _switch_page(self, index: int, refresh: bool = True):
+        if self.actions_ is not None:
+            self.actions_.visited(self.content_stack.currentIndex(), index)
         self.content_stack.setCurrentIndex(index)
         label = next((name for icon, name, i in self.NAV_ITEMS if i == index), "")
         self.navbar.set_title(label)
@@ -851,6 +856,7 @@ class MainWindow(QMainWindow):
         keys = {"F11": self.toggle_counter_mode, "F5": self._refresh_current, "Ctrl+F": self._focus_search, "Ctrl+K": self._open_goto, "Ctrl+,": self._open_settings, "Ctrl+J": self._open_assistant}
         for n in range(1, 10):
             keys[f"Ctrl+{n}"] = lambda n=n: self._go_to_nth(n)
+        self.actions_ = WindowActions(self)
         self._shortcuts = []
         for key, slot in keys.items():
             sc = QShortcut(QKeySequence(key), self)

@@ -17,7 +17,6 @@ from PyQt6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
-    QMenu,
     QPushButton,
     QScrollArea,
     QTableWidget,
@@ -25,6 +24,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from ui.actions import row_menu, table_actions
 from ui.icons import IconButton
 from ui.theme import Colors, Fonts, Theme
 
@@ -155,10 +155,11 @@ def open_details(table: QTableWidget, row: int) -> None:
 
 def make_inspectable(table: QTableWidget) -> None:
     """Double-click opens the popup unless the screen already uses double-click; the context
-    menu always offers it."""
+    menu offers it with the row's own buttons and Copy, and the keyboard works too (ui/actions)."""
     if table.property("inspectable"):
         return
     table.setProperty("inspectable", True)
+    table_actions(table)
     if table.receivers(table.cellDoubleClicked) == 0:
         table.cellDoubleClicked.connect(lambda row, _col: open_details(table, row))
     if table.contextMenuPolicy() == Qt.ContextMenuPolicy.DefaultContextMenu:
@@ -166,10 +167,7 @@ def make_inspectable(table: QTableWidget) -> None:
 
         def menu(pos):
             row = table.rowAt(pos.y())
-            if row < 0:
-                return
-            m = QMenu(table)
-            m.addAction("View details", lambda: open_details(table, row))
-            m.exec(table.viewport().mapToGlobal(pos))
+            if row >= 0:
+                row_menu(table, row, table.columnAt(pos.x())).exec(table.viewport().mapToGlobal(pos))
 
         table.customContextMenuRequested.connect(menu)
