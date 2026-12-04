@@ -1,6 +1,7 @@
 """
-Builds assets/icon/vriksha.ico from the brand logos: the Vriksha tree on a cream rounded
-square, and the short VS mark for the small sizes where the tree turns to mush.
+Builds assets/icon/vriksha.ico from the brand logos: the Vriksha tree (the logo without its
+STUDIOS line) on a cream rounded square, and the short VS mark for the small sizes where the
+tree turns to mush.
 
     python packaging/make_icon.py
 
@@ -20,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BRAND = ROOT / "assets" / "images" / "brand"
 OUT = ROOT / "assets" / "icon" / "vriksha.ico"
 SIZES = (16, 24, 32, 48, 64, 128, 256)
-SMALL = 32  # up to this size the VS mark is used
+SMALL = 48  # up to this size the VS mark is used
 CREAM = QColor("#FBF6EC")
 RIM = QColor("#E8DCC8")
 
@@ -38,7 +39,7 @@ def render(size: int) -> QImage:
     p.fillPath(path, CREAM)
     p.setPen(RIM)
     p.drawPath(path)
-    logo = QImage(str(BRAND / ("logo-vs.png" if size <= SMALL else "logo.png")))
+    logo = QImage(str(BRAND / ("logo-vs.png" if size <= SMALL else "emblem.png")))
     pad = size * (0.12 if size <= SMALL else 0.1)
     box = QRectF(pad, pad, size - 2 * pad, size - 2 * pad)
     scaled = logo.scaled(
