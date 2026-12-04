@@ -12,6 +12,16 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "2.35.0",
+        [
+            ("Purchases", "Cancel a pending purchase", "Cancel asks why and keeps the reason on record. Buttons now show only to those whose role allows them."),
+            ("Wages", "Void a wrong pay-out or advance", "For the owner: Void pay-out on a pay-out, or Advance list on a person to void a wrong advance or repayment."),
+            ("Machines and tools", "Correct a maintenance entry", "Open a machine, then double-click a maintenance entry to correct it."),
+            ("Activity", "Older activity", "The last 90 days are shown. Load older lines brings up more of them."),
+            (None, "New logo", "The new Vriksha Studios logo is on sign-in, the menu, bills, pay slips, hang tags and staff cards."),
+        ],
+    ),
+    (
         "2.34.0",
         [
             ("New Bill", "Sell what came out of a building", "Add recovered puts doors, old teak or scrap on the same bill, with its price, GST and weighbridge slip."),
