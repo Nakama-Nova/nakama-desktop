@@ -66,6 +66,7 @@ from ui.restoration_screen import RestorationScreen
 from ui.orders_screen import OrdersScreen
 from ui.designs_screen import DesignsScreen
 from ui.letters_screen import LettersScreen
+from ui.journal_screen import JournalScreen
 from ui.places_screen import PlacesScreen
 from ui.till_screen import TillScreen
 from ui.statutory_screen import StatutoryScreen
@@ -101,6 +102,7 @@ EMPTY_STATES = {
     "Orders": ("No orders yet", "Orders from the counter and from the website will appear here.", "horse"),
     "Buyers": ("No buyers yet", "Add a buyer to keep their name, phone and bills together.", "dark-horse"),
     "Letters": ("No letters yet", "Quotes and letters you issue will be listed here.", "pillar"),
+    "Journal": ("No posts yet", "Write one with New post. It shows on the website once published.", "temple"),
     "Stock": ("Nothing in stock yet", "Add your first product to start keeping stock.", "temple"),
     "Places": ("No stock counted at a place yet", "Move stock to a place, or receive a purchase there, and it will be listed here.", "horse"),
     "Materials": ("No materials yet", "Wood and other materials you add will be listed here.", "dark"),
@@ -134,6 +136,7 @@ class MainWindow(QMainWindow):
         ("📋", "Orders", 15),
         ("👤", "Buyers", 3),
         ("✉️", "Letters", 17),
+        ("📰", "Journal", 30),
         ("📦", "Stock", 2),
         ("🌳", "Materials", 8),
         ("🪵", "Timber", 25),
@@ -159,7 +162,7 @@ class MainWindow(QMainWindow):
         ("🕘", "Activity", 27),
     ]
     NAV_SECTIONS = {
-        "Selling": ["New Bill", "Till", "Bill History", "Orders", "Buyers", "Letters"],
+        "Selling": ["New Bill", "Till", "Bill History", "Orders", "Buyers", "Letters", "Journal"],
         "Stock and buying": ["Stock", "Materials", "Timber", "Demolition", "Purchases", "Places"],
         "Workshop": ["3D Lab", "Restoration", "Designs", "Machines and tools"],
         "People and pay": ["Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff"],
@@ -175,6 +178,7 @@ class MainWindow(QMainWindow):
         "Orders": ("sales:order:read",),
         "Buyers": ("sales:customer:read",),
         "Letters": ("letters:quotation:issue", "letters:order_confirmation:issue", "letters:purchase_receipt:issue", "letters:completion_certificate:issue"),
+        "Journal": ("site:journal:write",),
         "Stock": ("items:item:read",),
         "Materials": ("inventory:raw_material:read",),
         "Timber": ("timber:lot:read",),
@@ -413,6 +417,7 @@ class MainWindow(QMainWindow):
         self.activity_view = ActivityScreen()
         self.labour_view = LabourScreen()
         self.demolition_view = DemolitionScreen()
+        self.journal_view = JournalScreen()
 
         self.content_stack.addWidget(self.dashboard_view)  # 0
         self.content_stack.addWidget(self.sales_view)  # 1
@@ -444,6 +449,7 @@ class MainWindow(QMainWindow):
         self.content_stack.addWidget(self.activity_view)  # 27
         self.content_stack.addWidget(self.labour_view)  # 28
         self.content_stack.addWidget(self.demolition_view)  # 29
+        self.content_stack.addWidget(self.journal_view)  # 30
 
         Theme.stripe_tables(self)
         self._decorate_empty_states()
