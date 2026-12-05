@@ -274,3 +274,11 @@ def test_new_bill_reminds_when_the_counter_has_no_open_till(qapp, monkeypatch):
     w._till_hint_refresh()
     wait(qapp)
     assert w.till_hint.isHidden()
+
+
+def test_the_printed_report_starts_with_the_logo(qapp):
+    img = till_render.QImage(640, 640, till_render.QImage.Format.Format_RGB32)
+    p = till_render.QPainter(img)
+    height = till_render._paint(p, 8.0, [], False)
+    p.end()
+    assert height > 2 * till_render.MARGIN_MM + till_render.LOGO_MM
