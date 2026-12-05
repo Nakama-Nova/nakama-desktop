@@ -106,7 +106,7 @@ class Navbar(QFrame):
         btn.setText(f"{name.split()[0]}  \u00b7  {self._role_text}" if len(name.split()) > 1 else f"{name}  \u00b7  {self._role_text}")
         btn.setToolTip(f"{name}, {self._role_text}")
 
-    def make_account_button(self, role_text: str, on_password, on_sign_out, on_settings=None) -> QToolButton:
+    def make_account_button(self, role_text: str, on_password, on_sign_out, on_settings=None, on_signature=None) -> QToolButton:
         """The signed-in person's menu: their role, settings, change password, sign out."""
         btn = QToolButton()
         btn.setText(role_text)
@@ -125,6 +125,8 @@ class Navbar(QFrame):
         menu = QMenu(btn)
         if on_settings is not None:
             menu.addAction("Settings", on_settings)
+        if on_signature is not None:
+            menu.addAction("My signature", on_signature)
         menu.addAction("Change my password", on_password)
         menu.addSeparator()
         menu.addAction("Sign out", on_sign_out)
