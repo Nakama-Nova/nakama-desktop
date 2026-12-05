@@ -201,7 +201,7 @@ def _paint(p, k, fmt, r: dict, draw: bool) -> float:
             pen.pair(f"{qty} × {inr(ln['price'])}" + (f" +{ln['gst_pct']:g}%" if ln["gst_pct"] else ""), inr(ln["amount"]), 0.95)
         pen.gap(0.6)
     pen.rule()
-    pen.pair("Subtotal (before GST)", inr(r["sub"]), 0.95)
+    pen.pair("Subtotal (before GST)" if r["cgst"] or r["sgst"] else "Subtotal", inr(r["sub"]), 0.95)
     if r["cgst"] or r["sgst"]:
         pen.pair("CGST", inr(r["cgst"]), 0.95)
         pen.pair("SGST", inr(r["sgst"]), 0.95)
