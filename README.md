@@ -10,7 +10,7 @@ The sidebar groups the screens, and each one shows only what the signed-in role 
 
 | Section | Screens |
 |---|---|
-| Selling | New Bill, Bill History, Orders, Buyers, Letters |
+| Selling | New Bill, Bill History, Orders, Buyers, Letters, Journal (website posts; a manager's needs the owner's approval) |
 | Stock and buying | Stock, Materials, Purchases, Places |
 | Workshop | 3D Lab, Restoration, Designs, Machines and tools |
 | People and pay | Attendance, Wages, Staff |
