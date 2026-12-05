@@ -1,5 +1,7 @@
 """Receipts on paper: the figures, the provisional wording, the roll that grows with the bill, the PDF."""
 
+import pytest
+
 from ui import receipt_render as rr
 from conftest import create_bill
 
@@ -94,3 +96,12 @@ def test_payroll_screen_prints_the_selected_payout(qapp, monkeypatch):
     monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: shown.append("hint"))
     s.payslip_btn.click()  # one pay-out in the list: no need to select it
     assert shown[-1]["payslip"] and shown[-1]["name"] == "Ravi" and shown[-1]["net"] == 100
+
+
+@pytest.mark.parametrize("gst, label", [(0, "Subtotal"), (18, "Subtotal (before GST)")])
+def test_the_subtotal_mentions_gst_only_when_the_bill_has_it(qapp, monkeypatch, gst, label):
+    printed = []
+    monkeypatch.setattr(rr._Pen, "pair", lambda self, left, *a, **k: printed.append(left))
+    r = rr.receipt_from_sale({}, [{"quantity": 1, "price_at_sale": 100, "gst_percent": gst}])
+    rr.receipt_image(rr.FORMATS[0], r)
+    assert [p for p in printed if p.startswith("Subtotal")][0] == label
