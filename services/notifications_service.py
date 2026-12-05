@@ -19,7 +19,7 @@ KEEP_RECENT = 50  # what the bell lists
 TOAST_AT_MOST = 3  # more than this at once is summed up in one pop-up
 
 # what a notification opens: server screen name -> sidebar label
-SCREEN_LABELS = {"orders": "Orders", "stock": "Stock", "restoration": "Restoration"}
+SCREEN_LABELS = {"orders": "Orders", "stock": "Stock", "restoration": "Restoration", "demolition": "Demolition"}
 
 
 def state_path() -> Path:

@@ -52,6 +52,8 @@ from ui.materials_screen import MaterialsScreen
 from ui.purchases_screen import PurchasesScreen
 from services import activity_service, tours
 from ui.activity_screen import ActivityScreen
+from services.agreement_service import SIGNATURE
+from ui.demolition_agreement import SignatureDialog
 from ui.demolition_screen import DemolitionScreen
 from ui.labour_screen import LabourScreen
 from ui.notice_dialog import NoticeDialog
@@ -365,7 +367,8 @@ class MainWindow(QMainWindow):
         self.navbar.add_right(self.bell_btn)
         # Who is signed in: their role, and the menu with change password and sign out
         self.role_badge = self.navbar.make_account_button(
-            self._role_text(), lambda: change_my_password(self), self._handle_logout, self._open_settings
+            self._role_text(), lambda: change_my_password(self), self._handle_logout, self._open_settings,
+            (lambda: SignatureDialog(self).exec()) if Session.can(SIGNATURE) else None,
         )
         self.navbar.add_right(self.role_badge)
         self.navbar.goto_requested.connect(self._open_goto)
