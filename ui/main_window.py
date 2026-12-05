@@ -73,6 +73,7 @@ from ui.timber_screen import TimberScreen
 from ui.machines_screen import MachinesScreen
 from ui.budgets_screen import BudgetsScreen
 from ui.finance_screen import FinanceScreen
+from ui.live import LiveRefresh
 from ui.notifier import Notifier
 from ui.workers import on_busy_changed, run_async
 from ui.updater import UpdateBanner, Updater
@@ -486,6 +487,11 @@ class MainWindow(QMainWindow):
         self.bell_btn.clicked.connect(lambda: self.notifier.show_list())
         self._show_unread()
         self.notifier.start()
+
+        # The server says what changed, so screens need not wait for the timers above (which stay,
+        # for a server without GET /events or a dropped link)
+        self.live = LiveRefresh(self)
+        self.live.start()
 
         # Tell the user when a newer version is published (installed builds only)
         self.updater = Updater(self, self.update_banner)
@@ -1005,6 +1011,7 @@ class MainWindow(QMainWindow):
             return  # a 401 while handing over bills at sign-out: we are leaving anyway
         self._sync_timer.stop()
         self.notifier.stop()
+        self.live.stop()
         Session.clear_token()
         self._close_open_dialogs()
         QMessageBox.information(
@@ -1035,6 +1042,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event):
         """Closing the program closes everything it opened, so nothing keeps running or showing."""
         self._assistant_timer.stop()
+        self.live.stop()
         self._close_open_dialogs()
         super().closeEvent(event)
 
@@ -1053,6 +1061,7 @@ class MainWindow(QMainWindow):
         self._signing_out = True
         self._sync_timer.stop()
         self.notifier.stop()
+        self.live.stop()
         self._flush_outbox()
         activity_service.report("sign_out", wait=True)  # while the sign-in still works
 

@@ -4,6 +4,7 @@ unreachable, in a temp working directory, with the OS keyring disabled, so they
 never touch real data, saved logins or a running server.
 """
 
+import gc
 import os
 import pathlib
 import sys
@@ -30,9 +31,11 @@ def isolated(tmp_path, monkeypatch):
     import services.api_client as api
 
     monkeypatch.setattr(api, "_down_until", 0.0)  # no "server is down" carried between tests
+    from ui.live import LiveRefresh
     from ui.notifier import Notifier
 
     monkeypatch.setattr(Notifier, "AUTOSTART", False)  # tests never poll a server in the background
+    monkeypatch.setattr(LiveRefresh, "AUTOSTART", False)  # nor listen to one
     yield
 
 
@@ -60,6 +63,8 @@ def finish_background_jobs():
     from ui.workers import wait_for_jobs
 
     wait_for_jobs()
+    # drop each test's windows now: left to pile up, Qt can crash when they are all collected at exit
+    gc.collect()
 
 
 @pytest.fixture(scope="session")

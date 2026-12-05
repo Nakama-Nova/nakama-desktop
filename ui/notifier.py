@@ -58,6 +58,7 @@ class Notifier(QObject):
         self._state_path = state_path
         self.state = ns.load_state(state_path)
         self._thread: _PollThread | None = None
+        self._again = False  # asked for while a fetch was already out
         self._tray: QSystemTrayIcon | None = None
         self._tray_target = None
         self._timer = QTimer(self)
@@ -72,13 +73,21 @@ class Notifier(QObject):
 
     def stop(self):
         self._timer.stop()
+        self._again = False
 
     def poll(self):
         if self._thread is not None and self._thread.isRunning():
+            self._again = True  # it may have left before the news did
             return
+        self._again = False
         self._thread = _PollThread(self._service, self.state["since"])
         self._thread.got.connect(self.receive)
+        self._thread.finished.connect(self._polled)
         self._thread.start()
+
+    def _polled(self):
+        if self._again:
+            self.poll()
 
     def receive(self, feed: dict):
         """A server answer arrived (on the screen's thread)."""
