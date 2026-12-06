@@ -12,7 +12,7 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
-        "2.37.0",
+        "2.39.0",
         [("Demolition", "Print the statement", "Open a building and press Print statement: details, money, costs, what came out and the result as a PDF, ending with the signature lines.")],
     ),
     (
