@@ -50,6 +50,7 @@ class Notifier(QObject):
 
     changed = pyqtSignal()  # the unread count or the list changed
     open_screen = pyqtSignal(str)  # a notification asked for this screen ("orders", "stock", ...)
+    open_target = pyqtSignal(str, str)  # ...and, when it is about one thing, which (screen, id)
 
     def __init__(self, window, service=None, state_path: Path | None = None):
         super().__init__(window)
@@ -113,7 +114,7 @@ class Notifier(QObject):
             self._tray.setToolTip("Vriksha Studios")
             self._tray.messageClicked.connect(self._clicked)
             self._tray.show()
-        self._tray_target = new[0]["screen"] if len(new) == 1 else None
+        self._tray_target = (new[0]["screen"], new[0].get("target_id")) if len(new) == 1 else None
         self._tray.showMessage(title, body, QSystemTrayIcon.MessageIcon.Information, 10_000)
 
     def _clicked(self):
@@ -121,9 +122,15 @@ class Notifier(QObject):
         self._window.raise_()
         self._window.activateWindow()
         if self._tray_target:
-            self.open_screen.emit(self._tray_target)
+            self.open(*self._tray_target)
         else:
             self.show_list()
+
+    def open(self, screen: str, target_id: str | None = None):
+        """Open what a notification is about: its screen, then the one thing on it."""
+        self.open_screen.emit(screen)
+        if target_id:
+            self.open_target.emit(screen, target_id)
 
     # --------------------------------------------------------------- the list
     @property
@@ -168,6 +175,7 @@ class NotificationsDialog(QDialog):
         for n in recent:
             entry = QListWidgetItem(f"{n['title']}\n{n['body']}   ·   {ns.local_time(n['created_at'])}")
             entry.setData(Qt.ItemDataRole.UserRole, n["screen"])
+            entry.setData(Qt.ItemDataRole.UserRole + 1, n.get("target_id"))
             self.list.addItem(entry)
         self.popups = QCheckBox("Show a pop-up when something new comes in and the window is not in front")
         self.popups.setChecked(notifier.state["popups"])
@@ -179,5 +187,5 @@ class NotificationsDialog(QDialog):
         root.addWidget(close)
 
     def _open(self, entry: QListWidgetItem):
-        self._notifier.open_screen.emit(entry.data(Qt.ItemDataRole.UserRole))
+        self._notifier.open(entry.data(Qt.ItemDataRole.UserRole), entry.data(Qt.ItemDataRole.UserRole + 1))
         self.accept()
