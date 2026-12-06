@@ -14,6 +14,7 @@ TOURS = [
     (
         "2.36.0",
         [
+            ("Demolition", "Agreement with the other party", "On a private building, Agreement drafts a letter you can rewrite. The owner reads it, approves and signs it; print it for the other party and upload the signed copy. Set your picture under My signature."),
             ("Journal", "Write for the website", "New post takes a title, words and photos. The owner publishes it; a manager sends it for approval."),
             (None, "Changes from others show at once", "When someone saves on another computer, the open screen reloads by itself. While you are typing, it waits."),
         ],
