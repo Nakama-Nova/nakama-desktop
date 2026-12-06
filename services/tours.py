@@ -12,6 +12,13 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "2.38.0",
+        [
+            ("Accounts", "Type in an opening balance", "On the Entries tab, New entry takes a date, what it is and the accounts with a debit or a credit. It saves only when both sides are equal. For the owner."),
+            ("Accounts", "Correct or reverse an entry you typed", "Open an entry that says Typed in: Correct changes it and Reverse cancels it. Both ask why and the old entry stays in the history."),
+        ],
+    ),
+    (
         "2.37.0",
         [
             ("Loans", "Money borrowed, with interest", "Add a loan from a relative, friend, bank or a gold loan, with simple or compound interest (for example ₹2 per 100 a month). The screen shows what is owed today and what to pay by."),
