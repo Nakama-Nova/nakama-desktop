@@ -13,7 +13,7 @@ The sidebar groups the screens, and each one shows only what the signed-in role 
 | Selling | New Bill, Bill History, Orders, Buyers, Letters, Journal (website posts; a manager's needs the owner's approval) |
 | Stock and buying | Stock, Materials, Purchases, Places |
 | Workshop | 3D Lab, Restoration, Designs, Machines and tools |
-| People and pay | Attendance, Wages, Staff |
+| People and pay | Tasks (kanban board for staff work, with a team view by who reports to whom), Attendance, Wages, Staff |
 | Money | Expenses, Profit, Budgets, Reports |
 
 Plus a Home dashboard, notifications, and in-app updates (below).
