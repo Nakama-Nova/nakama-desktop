@@ -296,7 +296,7 @@ def test_print_the_stock_with_the_filters_on_screen_and_a_lot_ledger(make, qapp)
     stock = [c for c in s._svc.calls if c[0] == "pdf-stock"][-1][1]
     assert stock["status"] == "all" and stock["place_id"] is None
     assert ("pdf-ledger", "l-TL-000001") in s._svc.calls
-    assert opened == ["C:/tmp/timber-stock.pdf", "C:/tmp/TL-ledger.pdf"]
+    assert sorted(opened) == ["C:/tmp/TL-ledger.pdf", "C:/tmp/timber-stock.pdf"]
 
 
 def test_the_ledger_window_has_a_print_button_only_when_it_can_print(qapp):

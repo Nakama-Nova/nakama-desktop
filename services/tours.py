@@ -16,7 +16,7 @@ TOURS = [
         [
             ("Demolition", "Print the statement", "Open a building and press Print statement: details, money, costs, what came out and the result as a PDF, ending with the signature lines."),
             ("Demolition", "Print all buildings or the unsold items", "Print all buildings gives one line per building (agreed, paid, balance, result). Print unsold items lists what came out and is not sold yet. Both end with signature lines."),
-            ("Timber yard", "Print the stock or one lot's ledger", "Print stock makes a PDF of the lots now on screen (same filters) with totals by species. In a lot's ledger, Print gives that lot's history. Both end with signature lines."),
+            ("Timber", "Print the stock or one lot's ledger", "Print stock makes a PDF of the lots now on screen (same filters) with totals by species. In a lot's ledger, Print gives that lot's history. Both end with signature lines."),
         ],
     ),
     (
