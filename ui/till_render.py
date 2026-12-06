@@ -13,8 +13,10 @@ from PyQt6.QtCore import QMarginsF, QRectF, QSizeF, Qt
 from PyQt6.QtGui import QColor, QFont, QImage, QPageSize, QPainter, QPdfWriter
 
 from services.money import inr
+from ui.assets import load_image, logo_path
 
 WIDTH_MM, MARGIN_MM, LINE_MM, TEXT_MM = 80.0, 4.0, 4.6, 3.1
+LOGO_MM = 12.0  # the same height as on a bill
 BLACK = QColor("#000000")
 
 
@@ -89,6 +91,13 @@ def _paint(p: QPainter, k: float, lines: list[tuple], draw: bool) -> float:
     """Draw the rows (or only measure them); returns the page height needed, in mm."""
     x, w = MARGIN_MM * k, (WIDTH_MM - 2 * MARGIN_MM) * k
     y = MARGIN_MM * k
+    logo = load_image(logo_path())
+    if not logo.isNull():
+        h = LOGO_MM * k
+        lw = h * logo.width() / logo.height()
+        if draw:
+            p.drawImage(QRectF(x + (w - lw) / 2, y, lw, h), logo)
+        y += h + k
     for kind, left, right in lines:
         f = QFont("Consolas")
         f.setPixelSize(round(TEXT_MM * k * (1.25 if kind == "title" else 1)))

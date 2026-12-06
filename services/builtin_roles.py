@@ -60,7 +60,7 @@ _DOCS_BOSS = _DOCS_DESK + (
 )
 _PEOPLE_DESK = ("people:user:read",)
 _PEOPLE_BOSS = _PEOPLE_DESK + (
-    "people:user:read_pay", "people:user:id_card", "people:signature:write", "comments:comment:review", "site:content:manage", "site:stats:read",
+    "people:user:read_pay", "people:user:id_card", "people:signature:write", "comments:comment:review", "site:content:manage", "site:stats:read", "site:journal:write",
 )
 
 BUILTIN_ACTIONS: dict[str, tuple[str, ...]] = {

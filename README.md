@@ -10,7 +10,7 @@ The sidebar groups the screens, and each one shows only what the signed-in role 
 
 | Section | Screens |
 |---|---|
-| Selling | New Bill, Bill History, Orders, Buyers, Letters |
+| Selling | New Bill, Bill History, Orders, Buyers, Letters, Journal (website posts; a manager's needs the owner's approval) |
 | Stock and buying | Stock, Materials, Purchases, Places |
 | Workshop | 3D Lab, Restoration, Designs, Machines and tools |
 | People and pay | Attendance, Wages, Staff |
@@ -19,6 +19,8 @@ The sidebar groups the screens, and each one shows only what the signed-in role 
 Plus a Home dashboard, notifications, and in-app updates (below).
 
 **Offline.** A counter sale made with no server is saved in a local SQLite outbox (`data/nakama_local.db`) and pushed to `POST /sync/push` by a background sync every 60 seconds, in batches of 200. The server numbers the bill, so a printable bill appears only after the sale syncs. Pages show the last data they have, or an empty state, when the server is down. Other offline writes and a full local read cache are not built yet; see [docs/DESKTOP_BLUEPRINT.md](docs/DESKTOP_BLUEPRINT.md) for what is and is not covered.
+
+**Live changes.** While signed in, the app listens to the server's `GET /events` stream, which carries only the names of what changed (orders, sales, items, raw materials, purchases, attendance, scans). A change syncs, checks notifications and reloads the open screen if it shows that topic; a screen being typed in, or covered by a dialog, waits until you are done. The 60-second timers stay, so a server without `/events` works as before.
 
 **Ask.** The **Ask** button in the top bar (or Ctrl+J) opens a chat window: type a question about the shop in plain words ("how are sales today?", "which orders are ready?", "how many leave days do I have left?") and read the answer. The server answers only from what the signed-in role may see and can look things up but never change them, so the window has nothing that does anything except ask. The button shows only when the server says the assistant is on for that person (`GET /assistant/capabilities`; the backend needs `ANTHROPIC_API_KEY`, see its `docs/ASSISTANT.md`). The conversation is kept in the window only, not saved on the PC, and ends at sign-out. Each question and the shop data that answers it go to the assistant service, which the window says.
 

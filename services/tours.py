@@ -12,6 +12,13 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "2.36.0",
+        [
+            ("Journal", "Write for the website", "New post takes a title, words and photos. The owner publishes it; a manager sends it for approval."),
+            (None, "Changes from others show at once", "When someone saves on another computer, the open screen reloads by itself. While you are typing, it waits."),
+        ],
+    ),
+    (
         "2.35.0",
         [
             ("Purchases", "Cancel a pending purchase", "Cancel asks why and keeps the reason on record. Buttons now show only to those whose role allows them."),
