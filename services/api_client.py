@@ -302,7 +302,7 @@ class APIClient:
             raise ForbiddenError(
                 403, "Access Denied: You don't have permission for this action.", response.text
             )
-        if response.status_code != 200:
+        if response.status_code not in (200, 201):
             raise self._fail(response)
         return response.json()
 
@@ -355,7 +355,13 @@ class APIClient:
             raise self._fail(response)
         return response.json()
 
-    def _upload(self, path: str, token: str, file_path: str, alt: str = "", fields: dict | None = None) -> Any:
+    def put_file(self, path: str, token: str, file_path: str) -> None:
+        """Replace a single file the server keeps for me (my signature)."""
+        self._upload(path, token, file_path, method="put")
+
+    def _upload(
+        self, path: str, token: str, file_path: str, alt: str = "", fields: dict | None = None, method: str = "post"
+    ) -> Any:
         """Send one file as multipart (product photos and models)."""
         ext = os.path.splitext(file_path)[1].lower()
         content_type = {
@@ -364,10 +370,11 @@ class APIClient:
             ".png": "image/png",
             ".webp": "image/webp",
             ".glb": "model/gltf-binary",
+            ".pdf": "application/pdf",
         }.get(ext, "application/octet-stream")  # the server checks the type
         with open(file_path, "rb") as f:
             response = _send(
-                "post",
+                method,
                 f"{self._base_url}{path}",
                 headers=self._headers(token),
                 files={"file": (os.path.basename(file_path), f, content_type)},
@@ -378,6 +385,8 @@ class APIClient:
             raise ForbiddenError(
                 403, "Access Denied: You don't have permission for this action.", response.text
             )
+        if response.status_code == 204:
+            return None
         if response.status_code not in (200, 201):
             raise self._fail(response)
         return response.json()

@@ -91,16 +91,21 @@ def finish_background_jobs():
     gc.collect()
 
 
+_app = None  # held for the whole run, so pytest dropping the fixture does not destroy it
+
+
 @pytest.fixture(scope="session")
 def qapp():
     """One QApplication for the whole process. Without the transfer, pytest drops its last
     reference while releasing the final test's fixtures, which ran ~QApplication there, with
     every window the earlier tests left behind still around: a segmentation fault on Linux CI."""
+    global _app
     from PyQt6 import sip
     from PyQt6.QtWidgets import QApplication
 
     app = QApplication.instance() or QApplication([])
     sip.transferto(app, None)  # C++ owns it now, so Python never deletes it
+    _app = app
     return app
 
 
@@ -120,6 +125,9 @@ def pytest_unconfigure(config):
     from PyQt6.QtWidgets import QApplication
 
     if QApplication.instance() is not None:
+        from ui.workers import wait_for_jobs
+
+        wait_for_jobs()  # a job still running would answer into nothing
         sys.stdout.flush()
         sys.stderr.flush()
         os._exit(status)

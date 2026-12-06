@@ -202,5 +202,5 @@ def test_the_accountant_has_only_accounts_and_starts_there(qapp, monkeypatch):
     monkeypatch.setattr(Session, "_role", UserRole.ACCOUNTANT)
     w = MainWindow()
     w._sync_timer.stop()
-    assert [label for _, label, _ in w._get_allowed_nav_items()] == ["Accounts"]
+    assert [label for _, label, _ in w._get_allowed_nav_items()] == ["Accounts", "Loans"]
     assert w.content_stack.currentIndex() == 21

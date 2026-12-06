@@ -12,6 +12,28 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "2.38.0",
+        [
+            ("Accounts", "Type in an opening balance", "On the Entries tab, New entry takes a date, what it is and the accounts with a debit or a credit. It saves only when both sides are equal. For the owner."),
+            ("Accounts", "Correct or reverse an entry you typed", "Open an entry that says Typed in: Correct changes it and Reverse cancels it. Both ask why and the old entry stays in the history."),
+        ],
+    ),
+    (
+        "2.37.0",
+        [
+            ("Loans", "Money borrowed, with interest", "Add a loan from a relative, friend, bank or a gold loan, with simple or compound interest (for example ₹2 per 100 a month). The screen shows what is owed today and what to pay by."),
+            ("Loans", "Paying it back", "Pay back opens with the interest due filled in. Principal repaid is not a cost; interest paid shows in Expenses as Loan interest."),
+        ],
+    ),
+    (
+        "2.36.0",
+        [
+            ("Demolition", "Agreement with the other party", "On a private building, Agreement drafts a letter you can rewrite. The owner reads it, approves and signs it; print it for the other party and upload the signed copy. Set your picture under My signature."),
+            ("Journal", "Write for the website", "New post takes a title, words and photos. The owner publishes it; a manager sends it for approval."),
+            (None, "Changes from others show at once", "When someone saves on another computer, the open screen reloads by itself. While you are typing, it waits."),
+        ],
+    ),
+    (
         "2.35.0",
         [
             ("Purchases", "Cancel a pending purchase", "Cancel asks why and keeps the reason on record. Buttons now show only to those whose role allows them."),

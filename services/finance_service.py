@@ -4,7 +4,9 @@ services/finance_service.py
 The finance ledger, read-only: profit and loss, balance sheet, trial balance, the chart of
 accounts, an account's ledger, the journal entries and whether the ledger agrees with the
 profit report. Owner, manager and the accountant (the CA) read; the balance sheet is for the
-owner and the accountant. Posting and changing the books stay on the server for now.
+owner and the accountant. The owner also types in an entry (opening balances, money put in or
+taken out, a correction), edits one they typed, or reverses one. Records from sales, loans and
+so on post by themselves and are corrected at their own screen.
 
 Every call is `quiet`: a screen shows its own message instead of a general error pop-up.
 """
@@ -59,3 +61,13 @@ class FinanceService:
 
     def closing(self) -> dict:
         return self._get("/finance/closing") or {}
+
+    # ---- the owner types in the books; each call raises on a refusal so the dialog can say why
+    def post_journal(self, body: dict) -> dict:
+        return self._api._post("/finance/journal", Session.get_token(), json=body)
+
+    def edit_entry(self, entry_id: str, body: dict) -> dict:
+        return self._api._put(f"/finance/entries/{entry_id}", Session.get_token(), json=body)
+
+    def reverse_entry(self, entry_id: str, reason: str) -> dict:
+        return self._api._post(f"/finance/entries/{entry_id}/reverse", Session.get_token(), json={"reason": reason})

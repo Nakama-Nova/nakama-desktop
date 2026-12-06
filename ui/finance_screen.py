@@ -1,11 +1,12 @@
 """
 ui/finance_screen.py
 
-Accounts: the finance ledger, to read. Profit and loss, balance sheet, trial balance, the journal
+Accounts: the finance ledger. Profit and loss, balance sheet, trial balance, the journal
 entries and the chart of accounts, for a period you pick. Owner and manager look; the accountant
 (the CA) looks at everything including the balance sheet; the balance sheet is for the owner and
-the accountant. Nothing here changes the books: posting and corrections stay with the owner on
-the server.
+the accountant. Records post to the books by themselves. Only the owner changes them by hand:
+New entry (opening balances, money put in or taken out), and Correct or Reverse on an entry that
+was typed in. Anything else is corrected at its own record.
 """
 
 from datetime import date, timedelta
@@ -17,6 +18,7 @@ from PyQt6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QHeaderView,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -33,10 +35,13 @@ from services.finance_service import FinanceService
 from services.session import Session
 from ui.components.interactive import STATE_COLOURS, ChipBar, UsageBar
 from ui.errors import handle_permissions
+from ui.forms import toast
+from ui.journal_dialog import JournalDialog
 from ui.machines_screen import _coloured, money, parse_date
 from ui.places_screen import _right, _table
 from ui.theme import Colors, Fonts, Theme
-from ui.workers import load_async
+from ui.till_screen import reason
+from ui.workers import load_async, run_async
 
 PAGE = 50  # entries fetched at a time
 KIND_WORDS = {"manual": "Typed in", "posting": "Posted by the app", "reversal": "Reversal"}
@@ -94,8 +99,9 @@ def _amount_cell(text: str) -> QTableWidgetItem:
 class EntryDialog(QDialog):
     """One journal entry: what happened and every line of it."""
 
-    def __init__(self, parent, entry: dict):
+    def __init__(self, parent, entry: dict, can_change: bool = False):
         super().__init__(parent)
+        self.chosen = ""  # "edit" or "reverse", for the screen to carry out
         self.setWindowTitle("Journal entry")
         self.setMinimumWidth(780)
         self.setStyleSheet(f"background-color: {Colors.BG};")
@@ -132,8 +138,19 @@ class EntryDialog(QDialog):
         close.clicked.connect(self.accept)
         row = QHBoxLayout()
         row.addStretch()
+        # only an entry typed in by hand can be changed here; the others are fixed at their record
+        if can_change and entry.get("kind") == "manual" and not entry.get("reversed_by"):
+            for text, key in (("Correct", "edit"), ("Reverse", "reverse")):
+                b = IconButton(text)
+                b.setStyleSheet(Theme.btn_secondary())
+                b.clicked.connect(lambda _=False, k=key: self._choose(k))
+                row.addWidget(b)
         row.addWidget(close)
         v.addLayout(row)
+
+    def _choose(self, key: str) -> None:
+        self.chosen = key
+        self.accept()
 
 
 class LedgerDialog(QDialog):
@@ -396,6 +413,11 @@ class FinanceScreen(QWidget):
         self.entry_search.setStyleSheet(Theme.input_style())
         self.entry_search.textChanged.connect(lambda _t: self._show_entries())
         v.addWidget(self.entry_search)
+        if Session.can("finance:ledger:write"):
+            self.new_btn = IconButton("＋  New entry")
+            self.new_btn.setStyleSheet(Theme.btn_primary())
+            self.new_btn.clicked.connect(self._new_entry)
+            v.addWidget(self.new_btn, 0, Qt.AlignmentFlag.AlignLeft)
         self.entries_table = _table(["Date", "What happened", "From", "Amount", ""])
         self.entries_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.entries_table.cellDoubleClicked.connect(self._open_entry)
@@ -613,8 +635,43 @@ class FinanceScreen(QWidget):
         load_async(self, fetch, render)
 
     def _open_entry(self, row: int, _col: int) -> None:
-        if 0 <= row < len(self._shown_entries):
-            EntryDialog(self, self._shown_entries[row]).exec()
+        if not 0 <= row < len(self._shown_entries):
+            return
+        entry = self._shown_entries[row]
+        dialog = EntryDialog(self, entry, Session.can("finance:ledger:write"))
+        dialog.exec()
+        if dialog.chosen == "edit":
+            self._edit_entry(entry)
+        elif dialog.chosen == "reverse":
+            self._reverse_entry(entry)
+
+    def _write(self, work) -> None:
+        def done(_r):
+            toast(self, "Saved. The books are updated.")
+            self.refresh_async()
+
+        run_async(work, done, lambda e: QMessageBox.warning(self, "Accounts", reason(e)))
+
+    def _new_entry(self) -> None:
+        dialog = JournalDialog(self, self._accounts)
+        if dialog.exec():
+            body = dialog.data()
+            self._write(lambda: self._svc.post_journal(body))
+
+    def _edit_entry(self, entry: dict) -> None:
+        dialog = JournalDialog(self, self._accounts, entry)
+        if dialog.exec():
+            body = dialog.data()
+            self._write(lambda: self._svc.edit_entry(entry["id"], body))
+
+    def _reverse_entry(self, entry: dict) -> None:
+        why, ok = QInputDialog.getText(self, "Reverse entry", "Why is it being reversed? (kept on record)")
+        if not ok:
+            return
+        if len(why.strip()) < 3:
+            QMessageBox.warning(self, "Reverse entry", "Say why, in a few words.")
+            return
+        self._write(lambda: self._svc.reverse_entry(entry["id"], why.strip()))
 
     # ------------------------------------------------------------------ accounts
     def _show_accounts(self) -> None:
