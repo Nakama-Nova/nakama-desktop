@@ -6,9 +6,11 @@ and paid, what was spent, what came out and where that leaves us.
 """
 
 from decimal import Decimal
+from pathlib import Path
 
 from services.api_client import APIClient
 from services.money import inr
+from services.printouts import save_pdf
 from services.session import Session
 
 READ = "demolition:building:read"
@@ -95,6 +97,19 @@ class DemolitionService:
 
     def statement(self, building_id: str) -> dict:
         return self._api._get(f"/demolition/buildings/{building_id}/statement", self._t(), quiet=True)
+
+    def save_statement_pdf(self, building: dict) -> Path:
+        """The statement as a PDF in a temporary folder, ready to open and print."""
+        return save_pdf(self._api, self._t(), f"/demolition/buildings/{building['id']}/statement.pdf",
+                        f"{building['code']}-statement.pdf", "statement")
+
+    def save_buildings_pdf(self) -> Path:
+        """Every building on one list, to print."""
+        return save_pdf(self._api, self._t(), "/demolition/buildings.pdf", "demolition-buildings.pdf", "list of buildings")
+
+    def save_unsold_pdf(self) -> Path:
+        """The recovered items not yet sold, to print."""
+        return save_pdf(self._api, self._t(), "/demolition/for-sale.pdf", "demolition-unsold.pdf", "list of unsold items")
 
     def save_building(self, data: dict, building_id: str | None = None) -> dict:
         if building_id:

@@ -12,6 +12,14 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.0.0",
+        [
+            ("Demolition", "Print the statement", "Open a building and press Print statement: details, money, costs, what came out and the result as a PDF, ending with the signature lines."),
+            ("Demolition", "Print all buildings or the unsold items", "Print all buildings gives one line per building (agreed, paid, balance, result). Print unsold items lists what came out and is not sold yet. Both end with signature lines."),
+            ("Timber", "Print the stock or one lot's ledger", "Print stock makes a PDF of the lots now on screen (same filters) with totals by species. In a lot's ledger, Print gives that lot's history. Both end with signature lines."),
+        ],
+    ),
+    (
         "2.38.0",
         [
             ("Accounts", "Type in an opening balance", "On the Entries tab, New entry takes a date, what it is and the accounts with a debit or a credit. It saves only when both sides are equal. For the owner."),
