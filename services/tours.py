@@ -12,6 +12,10 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "2.37.0",
+        [("Demolition", "Print the statement", "Open a building and press Print statement: details, money, costs, what came out and the result as a PDF, ending with the signature lines.")],
+    ),
+    (
         "2.38.0",
         [
             ("Accounts", "Type in an opening balance", "On the Entries tab, New entry takes a date, what it is and the accounts with a debit or a credit. It saves only when both sides are equal. For the owner."),

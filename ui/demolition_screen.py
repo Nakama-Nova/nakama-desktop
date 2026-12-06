@@ -33,6 +33,7 @@ from ui.demolition_photos import PhotoWall, open_map
 from ui.field_dialog import FieldDialog
 from ui.forms import toast
 from ui.icons import IconButton
+from ui.item_scan import open_file
 from ui.theme import Fonts, Theme
 from ui.till_screen import reason
 from ui.workers import load_async, run_async
@@ -142,6 +143,7 @@ class DemolitionScreen(QWidget):
         self._svc, self._places_svc = svc or ds.DemolitionService(), places or PlacesService()
         self._timber = timber or TimberService()
         self._agreements = agreements or ag.AgreementService()
+        self._open = open_file  # tests put their own here
         self._waiting: list[dict] = []
         self._places: list[dict] = []
         self._buildings: list[dict] = []
@@ -189,7 +191,11 @@ class DemolitionScreen(QWidget):
         self.map_btn = _button("Open on map")
         self.map_btn.clicked.connect(lambda _=False: open_map(self.current["building"]["latitude"], self.current["building"]["longitude"]))
         self.map_btn.setVisible(False)
+        self.print_btn = _button("Print statement")
+        self.print_btn.clicked.connect(lambda _=False: self._print())
+        self.print_btn.setVisible(False)
         top.addWidget(self.name, 1)
+        top.addWidget(self.print_btn)
         top.addWidget(self.map_btn)
         top.addWidget(self.edit_btn)
         self.delete_btn = _button("Delete")
@@ -242,6 +248,7 @@ class DemolitionScreen(QWidget):
         return bool(self.current) and Session.can(action, self.current["building"]["place_id"])
 
     def _enable(self):
+        self.print_btn.setVisible(bool(self.current))
         self.edit_btn.setVisible(self._may(ds.WRITE))
         self.delete_btn.setVisible(self._may(ds.DELETE))
         for b in (self.due_btn, self.pay_btn):
@@ -322,6 +329,7 @@ class DemolitionScreen(QWidget):
         about = f"{b['about']}\n\n" if b.get("about") else ""
         self.summary.setText(about + ds.summary(s) + tax)
         self.map_btn.setVisible(b.get("latitude") is not None)
+        self.print_btn.setVisible(True)
         self.agreement.show_building(b)
         self.photos.show_photos(b["id"], s.get("photos") or [], bool(Session.can(ds.WRITE, b["place_id"])))
         self._fill(self.dues, [[x["due_date"], inr(x["amount"]), x.get("note") or ""] for x in s["dues"]])
@@ -450,6 +458,13 @@ class DemolitionScreen(QWidget):
             QMessageBox.warning(self, "Undo", "Say why, in a few words.")
             return
         self._save(lambda: self._svc.undo(what, row["id"], why.strip()))
+
+    def _print(self):
+        """The statement, ending with the signature lines, opened as a PDF to print."""
+        if not self.current:
+            return
+        b = self.current["building"]
+        run_async(lambda: self._svc.save_statement_pdf(b), lambda path: self._open(str(path)), self._failed)
 
     def _failed(self, exc):
         QMessageBox.warning(self, "Demolition", reason(exc))

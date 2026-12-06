@@ -5,7 +5,9 @@ Demolition contracts (backend /demolition): one old building is one contract. Wh
 and paid, what was spent, what came out and where that leaves us.
 """
 
+import tempfile
 from decimal import Decimal
+from pathlib import Path
 
 from services.api_client import APIClient
 from services.money import inr
@@ -95,6 +97,15 @@ class DemolitionService:
 
     def statement(self, building_id: str) -> dict:
         return self._api._get(f"/demolition/buildings/{building_id}/statement", self._t(), quiet=True)
+
+    def save_statement_pdf(self, building: dict) -> Path:
+        """The statement as a PDF in a temporary folder, ready to open and print."""
+        pdf = self._api.get_pdf(f"/demolition/buildings/{building['id']}/statement.pdf", self._t(), "statement")
+        folder = Path(tempfile.gettempdir()) / "vriksha-demolition"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{building['code']}-statement.pdf"
+        path.write_bytes(pdf)
+        return path
 
     def save_building(self, data: dict, building_id: str | None = None) -> dict:
         if building_id:
