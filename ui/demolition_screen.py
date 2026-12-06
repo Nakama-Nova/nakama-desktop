@@ -171,8 +171,15 @@ class DemolitionScreen(QWidget):
         self.signature_btn = _button("My signature")
         self.signature_btn.clicked.connect(lambda _=False: SignatureDialog(self, self._agreements).exec())
         self.signature_btn.setVisible(Session.can(ag.SIGNATURE))
+        self.print_all_btn = _button("Print all buildings")
+        self.print_all_btn.clicked.connect(lambda _=False: self._print_list(self._svc.save_buildings_pdf))
+        self.print_unsold_btn = _button("Print unsold items")
+        self.print_unsold_btn.clicked.connect(lambda _=False: self._print_list(self._svc.save_unsold_pdf))
+        self.print_unsold_btn.setVisible(bool(Session.can(ds.WRITE)))
         head.addWidget(self.waiting_btn)
         head.addWidget(self.signature_btn)
+        head.addWidget(self.print_all_btn)
+        head.addWidget(self.print_unsold_btn)
         head.addWidget(refresh)
         head.addWidget(self.add_btn)
         root.addLayout(head)
@@ -465,6 +472,10 @@ class DemolitionScreen(QWidget):
             return
         b = self.current["building"]
         run_async(lambda: self._svc.save_statement_pdf(b), lambda path: self._open(str(path)), self._failed)
+
+    def _print_list(self, make):
+        """A list of all buildings, or of what is unsold, opened as a PDF to print."""
+        run_async(make, lambda path: self._open(str(path)), self._failed)
 
     def _failed(self, exc):
         QMessageBox.warning(self, "Demolition", reason(exc))

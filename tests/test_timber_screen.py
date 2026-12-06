@@ -79,6 +79,14 @@ class FakeSvc:
         self.calls.append(("seasoning", lot_id, state))
         return lot()
 
+    def save_stock_pdf(self, **kw):
+        self.calls.append(("pdf-stock", kw))
+        return "C:/tmp/timber-stock.pdf"
+
+    def save_ledger_pdf(self, lot):
+        self.calls.append(("pdf-ledger", lot["id"]))
+        return "C:/tmp/TL-ledger.pdf"
+
 
 @pytest.fixture
 def make(qapp, monkeypatch):
@@ -274,3 +282,42 @@ def test_the_service_talks_to_the_right_routes(monkeypatch):
     assert calls[0] == ("get", "/timber/lots", {"status": "all", "limit": 200, "place_id": "y1", "q": "TL-1"})
     assert [c[1] for c in calls[1:]] == ["/timber/lots/L1/issue", "/timber/lots/L1/write-off", "/timber/lots/L1/adjust", "/timber/lots/L1/move", "/timber/lots/L1/seasoning"]
     assert calls[4][2] == {"place_id": "y2", "bay": "Shed 1", "note": None}
+
+
+def test_print_the_stock_with_the_filters_on_screen_and_a_lot_ledger(make, qapp):
+    s = make(ALL)
+    opened = []
+    s._open = opened.append
+    s.f_status.setCurrentIndex(s.f_status.findData("all"))
+    settle(qapp)
+    s.print_btn.click()
+    s._print_ledger(s._lots[0])
+    settle(qapp)
+    stock = [c for c in s._svc.calls if c[0] == "pdf-stock"][-1][1]
+    assert stock["status"] == "all" and stock["place_id"] is None
+    assert ("pdf-ledger", "l-TL-000001") in s._svc.calls
+    assert opened == ["C:/tmp/timber-stock.pdf", "C:/tmp/TL-ledger.pdf"]
+
+
+def test_the_ledger_window_has_a_print_button_only_when_it_can_print(qapp):
+    printed = []
+    with_print = LedgerDialog(None, lot(), {}, printed.append)
+    with_print.print_btn.click()
+    assert printed and printed[0]["lot_code"] == "TL-000001"
+    assert not hasattr(LedgerDialog(None, lot(), {}), "print_btn")
+
+
+def test_the_stock_and_ledger_pdfs_come_from_their_routes(monkeypatch, tmp_path):
+    asked = []
+
+    class Api:
+        def get_pdf(self, path, token, what="document"):
+            asked.append(path)
+            return b"%PDF-1.4 x"
+
+    monkeypatch.setattr(Session, "get_token", classmethod(lambda cls: "t"))
+    monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
+    svc = TimberService(Api())
+    svc.save_stock_pdf(status="all", species_id="s1", q="TL")
+    svc.save_ledger_pdf({"id": "l9", "lot_code": "TL-9"})
+    assert asked == ["/timber/lots.pdf?status=all&species_id=s1&q=TL", "/timber/lots/l9/ledger.pdf"]
