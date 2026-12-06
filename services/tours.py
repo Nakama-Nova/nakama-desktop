@@ -12,6 +12,13 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "2.37.0",
+        [
+            ("Loans", "Money borrowed, with interest", "Add a loan from a relative, friend, bank or a gold loan, with simple or compound interest (for example ₹2 per 100 a month). The screen shows what is owed today and what to pay by."),
+            ("Loans", "Paying it back", "Pay back opens with the interest due filled in. Principal repaid is not a cost; interest paid shows in Expenses as Loan interest."),
+        ],
+    ),
+    (
         "2.36.0",
         [
             ("Demolition", "Agreement with the other party", "On a private building, Agreement drafts a letter you can rewrite. The owner reads it, approves and signs it; print it for the other party and upload the signed copy. Set your picture under My signature."),
