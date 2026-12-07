@@ -70,6 +70,15 @@ class Colors:
     SIDEBAR_ACTIVE_TEXT = "#5A2A06"
     SIDEBAR_ACCENT = "#BF830B"  # brand gold
     SIDEBAR_HEADING = "#A38A6D"
+    # the side rail: deep teak behind the page, cream words, gold for where you are
+    RAIL_BG = "#3B2414"
+    RAIL_TEXT = "#E6D8C0"
+    RAIL_HOVER = "#4A2F1C"
+    RAIL_ACTIVE = "#5E3D24"
+    RAIL_ACTIVE_TEXT = "#FFF3DC"
+    RAIL_HEADING = "#BBA283"
+    RAIL_ACCENT = "#E5B454"
+    RAIL_LINE = "#573A25"
 
     # Navbar
     NAVBAR_BG = "#FFFFFF"
@@ -693,6 +702,14 @@ DARK_PALETTE = {
     "SIDEBAR_ACTIVE_TEXT": "#FFE2A8",
     "SIDEBAR_ACCENT": "#D9A441",
     "SIDEBAR_HEADING": "#A78F70",
+    "RAIL_BG": "#100A06",
+    "RAIL_TEXT": "#D8C3A4",
+    "RAIL_HOVER": "#21170F",
+    "RAIL_ACTIVE": "#3A2814",
+    "RAIL_ACTIVE_TEXT": "#FFE2A8",
+    "RAIL_HEADING": "#A78F70",
+    "RAIL_ACCENT": "#E2B25A",
+    "RAIL_LINE": "#33251A",
     "NAVBAR_BG": "#21170F",
     "BG": "#1B130C",
     "CARD_BG": "#261B12",
@@ -774,6 +791,14 @@ GLASS_PALETTE = {
     "SIDEBAR_ACTIVE_TEXT": "#F5D9A4",
     "SIDEBAR_ACCENT": "#E0B46C",
     "SIDEBAR_HEADING": "#968D83",
+    "RAIL_BG": "#0D0A08",
+    "RAIL_TEXT": "#CFC3B2",
+    "RAIL_HOVER": "#1C1612",
+    "RAIL_ACTIVE": "#332618",
+    "RAIL_ACTIVE_TEXT": "#F5D9A4",
+    "RAIL_HEADING": "#968D83",
+    "RAIL_ACCENT": "#E0B46C",
+    "RAIL_LINE": "#2C231B",
     "TEXT_PRIMARY": "#F7F3EE",  # warm ivory
     "TEXT_SECONDARY": "#A89F96",  # sandstone
     "TEXT_MUTED": "#988F85",
