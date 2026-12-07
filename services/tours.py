@@ -13,7 +13,7 @@ from services.version import parse_version
 TOURS = [
     (
         "3.2.1",
-        [(None, "New icon", "The program now shows the full Vriksha Studios logo as its icon.")],
+        [("Home", "New icon", "The program now shows the full Vriksha Studios logo as its icon.")],
     ),
     (
         "3.2.0",
