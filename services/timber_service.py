@@ -128,5 +128,9 @@ class TimberService:
     def adjust(self, lot_id: str, counted_pieces: int, note: str) -> dict:
         return self._act(lot_id, "adjust", {"counted_pieces": counted_pieces, "note": note})
 
+    def convert(self, lot_id: str, pieces: int, outputs: list, note: str | None = None) -> dict:
+        """Saw logs into sawn lots, one for each size that came out."""
+        return self._act(lot_id, "convert", {"pieces": pieces, "outputs": outputs, "note": note or None})
+
     def seasoning(self, lot_id: str, state: str) -> dict:
         return self._act(lot_id, "seasoning", {"state": state})
