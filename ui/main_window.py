@@ -37,7 +37,7 @@ from ui.components.goto_dialog import GoToDialog
 from ui import icons
 from ui.actions import WindowActions
 from ui.icons import IconButton
-from ui.theme import Theme, Colors, Fonts, Radius, Spacing
+from ui.theme import Theme, Colors, Fonts, Radius, Spacing, ROLES
 
 from ui.dashboard_window import DashboardWindow
 from ui.inventory_window import InventoryWindow
@@ -311,9 +311,16 @@ class MainWindow(QMainWindow):
         nav_layout.setSpacing(2)
         section_of = {label: name for name, labels in self.NAV_SECTIONS.items() for label in labels}
         current_section = None
+        self._dividers: list[QFrame] = []  # shown instead of the headings on the icon-only rail
         for icon, label, index in self._get_allowed_nav_items():
             section = section_of.get(label)
             if section and section != current_section:
+                divider = QFrame()
+                divider.setFixedHeight(1)
+                divider.setStyleSheet(f"background: {Colors.CARD_BORDER}; border: none; margin: 0 14px;")
+                divider.hide()
+                self._dividers.append(divider)
+                nav_layout.addWidget(divider)
                 self._headings.append(self._section_heading(section))
                 nav_layout.addWidget(self._headings[-1])
             current_section = section
@@ -693,8 +700,8 @@ class MainWindow(QMainWindow):
         heading.setProperty("section", text)
         heading.setCursor(Qt.CursorShape.PointingHandCursor)
         heading.setStyleSheet(
-            f"QPushButton {{ color: {Colors.SIDEBAR_HEADING}; font-size: {Fonts.BODY_SM}px; font-weight: 600;"
-            f" padding: {Spacing.MD}px 12px {Spacing.XS}px 12px; background: transparent; border: none;"
+            f"QPushButton {{ color: {Colors.SIDEBAR_HEADING}; font-size: {Fonts.CAPTION}px; font-weight: 700;"
+            f" letter-spacing: 1px; padding: {Spacing.MD}px 12px {Spacing.XS}px 12px; background: transparent; border: none;"
             " text-align: left; }"
             f"QPushButton:hover {{ color: {Colors.TEXT_PRIMARY}; }}"
         )
@@ -703,7 +710,10 @@ class MainWindow(QMainWindow):
         return heading
 
     def _set_heading_text(self, heading: QPushButton, name: str) -> None:
-        heading.setText(f"{'+' if name in self._collapsed else '−'}  {name}")  # a plus opens, a minus folds
+        heading.setText(name.upper())
+        chevron = "chevron-right" if name in self._collapsed else "chevron-down"  # right opens, down folds
+        heading.setIcon(icons.icon(chevron, Colors.SIDEBAR_HEADING, 12))
+        heading.setIconSize(QSize(12, 12))
 
     def _toggle_group(self, name: str) -> None:
         self._collapsed ^= {name}
@@ -723,7 +733,7 @@ class MainWindow(QMainWindow):
         btn.setProperty("label_text", label)
         btn.setIconSize(QSize(18, 18))
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn.setFixedHeight(40)
+        btn.setFixedHeight(36)
         self._style_nav(btn, active=False)
         btn.clicked.connect(lambda _, idx=index: self._switch_page(idx))
         return btn
@@ -731,41 +741,21 @@ class MainWindow(QMainWindow):
     def _style_nav(self, btn: QPushButton, active: bool) -> None:
         """The button's look and its line icon, in the colour the state needs."""
         btn.setStyleSheet(self._nav_button_css(active))
-        colour = Colors.SIDEBAR_ACTIVE_TEXT if active else Colors.SIDEBAR_TEXT
+        colour = ROLES["primary"][1] if active else Colors.SIDEBAR_TEXT
         btn.setIcon(icons.icon(icons.for_label(btn.property("label_text")), colour))
 
     def _nav_button_css(self, active: bool) -> str:
+        """A rounded pill: the open screen is filled with the brand colour, the rest tint on hover."""
         align = "center" if self._compact else "left"
-        if active:
-            return f"""
-                QPushButton {{
-                    background-color: {Colors.SIDEBAR_ACTIVE};
-                    color: {Colors.SIDEBAR_ACTIVE_TEXT};
-                    border: none;
-                    border-left: 3px solid {Colors.SIDEBAR_ACCENT};
-                    border-radius: {Radius.MD}px;
-                    padding: 0 12px;
-                    font-size: {Fonts.BODY}px;
-                    font-weight: 700;
-                    text-align: {align};
-                }}
-            """
-        return f"""
-            QPushButton {{
-                background-color: transparent;
-                color: {Colors.SIDEBAR_TEXT};
-                border: none;
-                border-left: 3px solid transparent;
-                border-radius: {Radius.MD}px;
-                padding: 0 12px;
-                font-size: {Fonts.BODY}px;
-                text-align: {align};
-            }}
-            QPushButton:hover {{
-                background-color: {Colors.SIDEBAR_HOVER};
-                color: {Colors.SIDEBAR_ACTIVE_TEXT};
-            }}
-        """
+        base, on_base = ROLES["primary"]
+        background, colour, weight = (base, on_base, 700) if active else ("transparent", Colors.SIDEBAR_TEXT, 500)
+        hover = "" if active else (
+            f"QPushButton:hover {{ background-color: {Colors.SIDEBAR_HOVER}; color: {Colors.SIDEBAR_ACTIVE_TEXT}; }}"
+        )
+        return (
+            f"QPushButton {{ background-color: {background}; color: {colour}; border: none; border-radius: 10px;"
+            f" padding: 0 12px; font-size: {Fonts.BODY}px; font-weight: {weight}; text-align: {align}; }}" + hover
+        )
 
     def _footer_button_css(self) -> str:
         align = "center" if self._compact else "left"
@@ -774,8 +764,9 @@ class MainWindow(QMainWindow):
                 background-color: transparent;
                 color: {Colors.SIDEBAR_TEXT};
                 border: none;
-                border-top: 1px solid {Colors.CARD_BORDER};
-                padding: 12px {Spacing.MD}px;
+                border-radius: 10px;
+                margin: 2px {Spacing.SM}px;
+                padding: 7px 12px;
                 font-size: {Fonts.BODY_SM}px;
                 text-align: {align};
             }}
@@ -858,6 +849,8 @@ class MainWindow(QMainWindow):
         self._brand_layout.setContentsMargins(m, Spacing.MD, m, Spacing.MD)
         for w in self._brand_words + self._headings:
             w.setVisible(not on)
+        for w in self._dividers:
+            w.setVisible(on)
         self._apply_groups()
         current = self.content_stack.currentIndex()
         for index, btn in self._nav_mapping.items():
