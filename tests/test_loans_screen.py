@@ -167,11 +167,11 @@ def test_each_loan_has_edit_even_when_nothing_is_due(screen, monkeypatch):
 
     s = screen()
     cell = s.table.cellWidget(0, 8)
-    assert [b.text() for b in cell.findChildren(IconButton)] == ["Edit", "Pay back"]
+    assert [b.text() for b in cell.findChildren(IconButton)] == ["Edit", "Pay back", "Delete"]
     done = {**LOAN, "owed": "0.00", "total_due": "0.00"}
     s._show([done])
     cell = s.table.cellWidget(0, 8)
-    assert [b.text() for b in cell.findChildren(IconButton)] == ["Edit"]
+    assert [b.text() for b in cell.findChildren(IconButton)] == ["Edit", "Delete"]
 
 
 def test_saving_an_edit_calls_the_server(screen, qapp, monkeypatch):
@@ -181,3 +181,20 @@ def test_saving_an_edit_calls_the_server(screen, qapp, monkeypatch):
     s._edit(LOAN)
     settle(qapp)
     assert ("update", "l1", "Lakshmi") in s._svc.calls
+
+
+def test_delete_asks_why_and_refuses_a_loan_with_payments(screen, qapp, monkeypatch):
+    s = screen()
+    told = []
+    monkeypatch.setattr(loans_screen.QMessageBox, "information", lambda *a: told.append(a[2]))
+    monkeypatch.setattr(loans_screen, "ask_why", lambda *_a: "entered twice")
+    s._delete(LOAN)  # has a payment
+    assert "undo them first" in told[0] and not any(c[0] == "undo" for c in s._svc.calls)
+    s._delete(GOLD)
+    settle(qapp)
+    assert ("undo", "l2", "entered twice") in s._svc.calls
+    s._svc.calls.clear()
+    monkeypatch.setattr(loans_screen, "ask_why", lambda *_a: "")  # changed their mind
+    s._delete(GOLD)
+    settle(qapp)
+    assert not any(c[0] == "undo" for c in s._svc.calls)

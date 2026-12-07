@@ -389,7 +389,7 @@ class LoanDetailDialog(QDialog):
         self.edit_btn.setVisible(Session.can(ls.WRITE))
         self.edit_btn.clicked.connect(lambda _=False: self._edit_loan())
         bar.addWidget(self.edit_btn)
-        self.undo_loan_btn = _button("Undo this loan")
+        self.undo_loan_btn = _button("Delete this loan")
         self.undo_loan_btn.setVisible(Session.can(ls.WRITE))
         self.undo_loan_btn.setEnabled(not paid)
         self.undo_loan_btn.setToolTip("Undo its payments first" if paid else "For a loan entered by mistake")
@@ -420,7 +420,7 @@ class LoanDetailDialog(QDialog):
             self._run(lambda: self._svc.update(self._loan["id"], body))
 
     def _undo_loan(self):
-        why = ask_why(self, "Undo loan", f"Why undo the loan from {self._loan['lender_name']}?")
+        why = ask_why(self, "Delete loan", f"Why delete the loan from {self._loan['lender_name']}?")
         if why:
             self._run(lambda: self._svc.undo_loan(self._loan["id"], why))
 
@@ -461,7 +461,7 @@ class LoansScreen(QWidget):
         self.table = _table(self.HEADERS)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(8, QHeaderView.ResizeMode.Fixed)
-        self.table.setColumnWidth(8, 210)
+        self.table.setColumnWidth(8, 300)
         self.table.cellDoubleClicked.connect(lambda r, _c: self._details(self._loans[r]))
         root.addWidget(self.table, 1)
 
@@ -501,6 +501,7 @@ class LoansScreen(QWidget):
         row.addWidget(_row_button("Edit", lambda: self._edit(loan)))
         if ls.d(loan["total_due"]) > 0:
             row.addWidget(_row_button("Pay back", lambda: self._pay(loan)))
+        row.addWidget(_row_button("Delete", lambda: self._delete(loan)))
         row.addStretch()
         return cell
 
@@ -509,6 +510,15 @@ class LoansScreen(QWidget):
         if dialog.exec():
             body = dialog.data()
             self._save(lambda: self._svc.update(loan["id"], body))
+
+    def _delete(self, loan: dict):
+        """Takes a loan entered by mistake out of the list and the books (kept on record)."""
+        if loan.get("repayments"):
+            QMessageBox.information(self, "Delete loan", "This loan has payments. Double-click it and undo them first.")
+            return
+        why = ask_why(self, "Delete loan", f"Why delete the loan of {inr(loan['amount'])} from {loan['lender_name']}?")
+        if why:
+            self._save(lambda: self._svc.undo_loan(loan["id"], why))
 
     def _save(self, work):
         def done(_r):

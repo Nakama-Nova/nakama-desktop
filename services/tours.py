@@ -12,6 +12,12 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.0.2",
+        [
+            ("Loans", "Delete a loan entered by mistake", "Press Delete on a loan and say why. It leaves the list and the books correct themselves. A loan with payments needs those undone first."),
+        ],
+    ),
+    (
         "3.0.1",
         [
             ("Loans", "Correct a loan typed wrong", "Press Edit on a loan, change what was wrong and save. Payments already recorded stay, and the books correct themselves."),
