@@ -12,6 +12,10 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.3.1",
+        [("Home", "A new side panel", "The menu now floats beside the page and keeps one group open at a time. Click a group name to open it; Ctrl+K still jumps to any screen.")],
+    ),
+    (
         "3.3.0",
         [
             ("Tasks", "A board for the team's work", "New task gives work to yourself or someone under you. Drag a card between columns, double-click it to comment. Managers get a Team tab with everyone's load."),

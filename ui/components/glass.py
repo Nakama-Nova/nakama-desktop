@@ -212,6 +212,53 @@ class AnimatedSidebar(QFrame):
         self._anim.start()
 
 
+# ------------------------------------------------------------------------------- SlidingPill
+class SlidingPill(QFrame):
+    """The highlight behind the open screen's entry. Choosing another entry glides it there; if the
+    entry itself moves (a group folds, the rail narrows) the pill goes with it at once."""
+
+    def __init__(self, parent: QWidget, color: str, radius: int = 10):
+        super().__init__(parent)
+        self.setStyleSheet(f"background: {color}; border: none; border-radius: {radius}px;")
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.target: QWidget | None = None
+        self._anim = QPropertyAnimation(self, b"geometry", self)
+        self._anim.setDuration(220)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.hide()
+
+    def follow(self, target: QWidget) -> None:
+        if target is not self.target:
+            if self.target is not None:
+                self.target.removeEventFilter(self)
+            self.target = target
+            target.installEventFilter(self)
+            glide = self.isVisible() and AnimatedSidebar.animated
+        else:
+            glide = False
+        self._place(glide)
+
+    def _place(self, glide: bool) -> None:
+        target = self.target
+        if target is None or target.isHidden():
+            self.hide()
+            return
+        self._anim.stop()
+        if glide:
+            self._anim.setStartValue(self.geometry())
+            self._anim.setEndValue(target.geometry())
+            self._anim.start()
+        else:
+            self.setGeometry(target.geometry())
+        self.show()
+        self.lower()  # behind the entries, so their words stay on top
+
+    def eventFilter(self, obj, event):
+        if obj is self.target and event.type() in (QEvent.Type.Move, QEvent.Type.Resize, QEvent.Type.Show, QEvent.Type.Hide):
+            self._place(False)
+        return False
+
+
 # ------------------------------------------------------------------------------- CommandTopBar
 class CommandTopBar(Navbar):
     """The top bar: a Ctrl+K command search that warms when the pointer is on it, the

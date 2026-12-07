@@ -59,8 +59,10 @@ def test_a_section_folds_and_reopens_when_you_go_to_one_of_its_pages(qapp):
     w = window(qapp)
     w.resize(1500, 900)  # wide enough for the full sidebar; a narrow window shows icons only
     w.show()
-    stock_btn = w._nav_mapping[2]
-    assert stock_btn.isVisible()
+    stock_btn, bill_btn = w._nav_mapping[2], w._nav_mapping[1]
+    assert bill_btn.isVisible() and not stock_btn.isVisible()  # a short menu: only the first group starts open
+    w._toggle_group("Stock and buying")
+    assert stock_btn.isVisible() and not bill_btn.isVisible()  # opening one folds the others
     w._toggle_group("Stock and buying")
     assert not stock_btn.isVisible()
     w._switch_page(2, refresh=False)  # opening a page in a folded section unfolds it
