@@ -86,6 +86,13 @@ class SalesService:
         """Take a wrong payment off the bill (it stays on record with the reason). Returns the bill."""
         return self._api._post(f"/sales/{sale_id}/payments/{payment_id}/void", self._token(), json={"reason": reason})
 
+    def eway(self, sale_id: str) -> dict:
+        """Whether a bill's timber needs an e-way bill, and the figures for one."""
+        return self._api._get(f"/sales/{sale_id}/eway", self._token())
+
+    def save_eway(self, sale_id: str, data: dict) -> dict:
+        return self._api._put(f"/sales/{sale_id}/eway", self._token(), json=data)
+
     def returns(self, sale_id: str) -> list:
         return self._api._get(f"/sales/{sale_id}/returns", self._token()) or []
 

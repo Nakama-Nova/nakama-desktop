@@ -44,6 +44,7 @@ from ui.components.place_picker import PlacePicker, fetch_places, selling_places
 from ui.errors import handle_permissions
 from ui.sales_history_screen import METHODS, is_cancelled
 from ui.receipt_dialog import ReceiptDialog, shop_details
+from ui.eway_dialog import may_need_eway
 from ui.receipt_render import receipt_from_sale
 from ui.workers import load_async, run_async
 from ui.components.glass import AsyncWorker, GlassCard, ResponsiveSplitWorkspace, ScrollableGlassPanel
@@ -1243,6 +1244,8 @@ class SalesScreen(QWidget):
                 "\n\n⚠️ The server did not record the discount or payment as entered. "
                 "Check this bill in Bill History and correct it."
             )
+        if may_need_eway(sale_data):
+            note += "\n\n🚚 This timber may need an e-way bill before it leaves: Bill History, then E-way."
         QMessageBox.information(
             self,
             "Bill created",
