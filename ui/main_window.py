@@ -31,13 +31,13 @@ from services import notifications_service as ns
 from ui.assets import logo_path, scaled_pixmap
 from ui.components.bootstrap import Button
 from ui.components.carvings import attach_empty_state
-from ui.components.glass import AnimatedSidebar, BusyLine, CommandTopBar
+from ui.components.glass import AnimatedSidebar, BusyLine, CommandTopBar, SlidingPill
 from ui.components.pages import ScrollingPages
 from ui.components.goto_dialog import GoToDialog
 from ui import icons
 from ui.actions import WindowActions
 from ui.icons import IconButton
-from ui.theme import Theme, Colors, Fonts, Radius, Spacing, ROLES
+from ui.theme import Theme, Colors, Fonts, Radius, Spacing
 
 from ui.dashboard_window import DashboardWindow
 from ui.inventory_window import InventoryWindow
@@ -243,10 +243,11 @@ class MainWindow(QMainWindow):
         self.sidebar = AnimatedSidebar(SIDEBAR_WIDTH, COMPACT_WIDTH)
         self.sidebar.setObjectName("sidebar")
         self.sidebar.settled.connect(self._apply_compact_labels)  # labels come back once the rail has widened
-        self.sidebar.setStyleSheet(
-            f"QFrame#sidebar {{ background-color: {Colors.SIDEBAR_BG};"
-            f" border-right: 1px solid {Colors.CARD_BORDER}; }}"
-        )
+        self.sidebar.setStyleSheet(f"QFrame#sidebar {{ background-color: {Colors.RAIL_BG}; border: none; }}")
+        # the rail's colour runs behind the page too, so the page reads as a sheet laid on it
+        central.setObjectName("deskFrame")
+        central.setStyleSheet(f"QWidget#deskFrame {{ background-color: {Colors.RAIL_BG}; }}")
+        main_layout.setContentsMargins(0, 8, 0, 0)
         sidebar_layout = QVBoxLayout(self.sidebar)
         sidebar_layout.setContentsMargins(0, 0, 0, 0)
         sidebar_layout.setSpacing(0)
@@ -254,8 +255,7 @@ class MainWindow(QMainWindow):
         # Brand header: the Vriksha logo beside the name
         brand_container = QFrame()
         brand_container.setStyleSheet(
-            f"QFrame {{ background-color: {Colors.SIDEBAR_BG}; border: none;"
-            f" border-bottom: 1px solid {Colors.CARD_BORDER}; }}"
+            f"QFrame {{ background-color: {Colors.RAIL_BG}; border: none; }}"
             "QLabel { border: none; background: transparent; }"
         )
         brand_layout = QHBoxLayout(brand_container)
@@ -269,8 +269,8 @@ class MainWindow(QMainWindow):
         logo = scaled_pixmap(logo_path(), LOGO_BOX.height(), False, self.devicePixelRatioF())
         if not logo.isNull():
             self.logo_lbl.setPixmap(logo)
-        if Colors.DARK_MODE:  # the logo is brown and gold: give it a light plate to sit on
-            self.logo_lbl.setStyleSheet("background: #FBF6EC; border-radius: 12px;")
+        # the logo is brown and gold, and the rail is deep teak: give it a light plate to sit on
+        self.logo_lbl.setStyleSheet("background: #FBF6EC; border-radius: 12px;")
         brand_layout.addWidget(self.logo_lbl)
 
         brand_text = QVBoxLayout()
@@ -281,12 +281,12 @@ class MainWindow(QMainWindow):
             font-family: '{Fonts.HEADING_FAMILY}', Georgia, serif;
             font-size: 20px;
             font-weight: bold;
-            color: {Colors.BRAND_BROWN};
+            color: {Colors.RAIL_ACCENT};
         """)
         brand_lbl.setWordWrap(True)  # the name wraps to two lines rather than being cut off
         brand_text.addWidget(brand_lbl)
         brand_sub = QLabel("Staff desk")
-        brand_sub.setStyleSheet(f"font-size: {Fonts.CAPTION}px; color: {Colors.TEXT_MUTED};")
+        brand_sub.setStyleSheet(f"font-size: {Fonts.CAPTION}px; color: {Colors.RAIL_HEADING};")
         brand_text.addWidget(brand_sub)
         self._brand_words = [brand_lbl, brand_sub]
         brand_text.addStretch()
@@ -305,7 +305,10 @@ class MainWindow(QMainWindow):
         self._compact = False
 
         nav_box = QWidget()
-        nav_box.setStyleSheet(f"background-color: {Colors.SIDEBAR_BG};")
+        nav_box.setObjectName("navBox")
+        nav_box.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        nav_box.setStyleSheet(f"QWidget#navBox {{ background-color: {Colors.RAIL_BG}; }}")
+        self._pill = SlidingPill(nav_box, Colors.RAIL_ACTIVE)
         nav_layout = QVBoxLayout(nav_box)
         nav_layout.setContentsMargins(Spacing.SM, 0, Spacing.SM, Spacing.SM)
         nav_layout.setSpacing(2)
@@ -317,7 +320,7 @@ class MainWindow(QMainWindow):
             if section and section != current_section:
                 divider = QFrame()
                 divider.setFixedHeight(1)
-                divider.setStyleSheet(f"background: {Colors.CARD_BORDER}; border: none; margin: 0 14px;")
+                divider.setStyleSheet(f"background: {Colors.RAIL_LINE}; border: none; margin: 0 14px;")
                 divider.hide()
                 self._dividers.append(divider)
                 nav_layout.addWidget(divider)
@@ -337,10 +340,11 @@ class MainWindow(QMainWindow):
         nav_scroll.setFrameShape(QFrame.Shape.NoFrame)
         nav_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         nav_scroll.setStyleSheet(
-            f"QScrollArea {{ background-color: {Colors.SIDEBAR_BG}; border: none; }}"
+            f"QScrollArea {{ background-color: {Colors.RAIL_BG}; border: none; }}"
             f"QScrollBar:vertical {{ width: 6px; background: transparent; }}"
-            f"QScrollBar::handle:vertical {{ background: {Colors.INPUT_BORDER}; border-radius: 3px; min-height: 24px; }}"
+            f"QScrollBar::handle:vertical {{ background: {Colors.RAIL_LINE}; border-radius: 3px; min-height: 24px; }}"
             "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
+            "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }"
         )
         nav_scroll.setWidget(nav_box)
         self.nav_scroll = nav_scroll
@@ -363,13 +367,18 @@ class MainWindow(QMainWindow):
 
         # ── Navbar + content area ─────────────────────
         content_wrapper = QWidget()
-        content_wrapper.setStyleSheet(f"background-color: {Colors.BG};")
+        content_wrapper.setObjectName("sheet")
+        content_wrapper.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        content_wrapper.setStyleSheet(
+            f"QWidget {{ background-color: {Colors.BG}; }} QWidget#sheet {{ border-top-left-radius: 22px; }}"
+        )
         content_layout = QVBoxLayout(content_wrapper)
         content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(0)
 
         # Navbar: page title on the left; notifications, who is signed in, sign out on the right
         self.navbar = CommandTopBar()
+        self.navbar.setStyleSheet(self.navbar.styleSheet() + "QFrame#navbar { border-top-left-radius: 22px; }")
         # Ask: the chat box. Hidden until the server says the assistant is on for this person.
         self.ask_btn = Button("Ask", "secondary", "sm", outline=True)
         self.ask_btn.setToolTip("Ask about your shop (Ctrl+J)")
@@ -700,10 +709,10 @@ class MainWindow(QMainWindow):
         heading.setProperty("section", text)
         heading.setCursor(Qt.CursorShape.PointingHandCursor)
         heading.setStyleSheet(
-            f"QPushButton {{ color: {Colors.SIDEBAR_HEADING}; font-size: {Fonts.CAPTION}px; font-weight: 700;"
+            f"QPushButton {{ color: {Colors.RAIL_HEADING}; font-size: {Fonts.CAPTION}px; font-weight: 700;"
             f" letter-spacing: 1px; padding: {Spacing.MD}px 12px {Spacing.XS}px 12px; background: transparent; border: none;"
             " text-align: left; }"
-            f"QPushButton:hover {{ color: {Colors.TEXT_PRIMARY}; }}"
+            f"QPushButton:hover {{ color: {Colors.RAIL_ACTIVE_TEXT}; }}"
         )
         heading.clicked.connect(lambda _=False, name=text: self._toggle_group(name))
         self._set_heading_text(heading, text)
@@ -712,7 +721,7 @@ class MainWindow(QMainWindow):
     def _set_heading_text(self, heading: QPushButton, name: str) -> None:
         heading.setText(name.upper())
         chevron = "chevron-right" if name in self._collapsed else "chevron-down"  # right opens, down folds
-        heading.setIcon(icons.icon(chevron, Colors.SIDEBAR_HEADING, 12))
+        heading.setIcon(icons.icon(chevron, Colors.RAIL_HEADING, 12))
         heading.setIconSize(QSize(12, 12))
 
     def _toggle_group(self, name: str) -> None:
@@ -741,19 +750,20 @@ class MainWindow(QMainWindow):
     def _style_nav(self, btn: QPushButton, active: bool) -> None:
         """The button's look and its line icon, in the colour the state needs."""
         btn.setStyleSheet(self._nav_button_css(active))
-        colour = ROLES["primary"][1] if active else Colors.SIDEBAR_TEXT
+        colour = Colors.RAIL_ACCENT if active else Colors.RAIL_TEXT
         btn.setIcon(icons.icon(icons.for_label(btn.property("label_text")), colour))
+        if active:
+            self._pill.follow(btn)
 
     def _nav_button_css(self, active: bool) -> str:
-        """A rounded pill: the open screen is filled with the brand colour, the rest tint on hover."""
+        """Entries are clear so the sliding pill shows behind the open one; the rest tint on hover."""
         align = "center" if self._compact else "left"
-        base, on_base = ROLES["primary"]
-        background, colour, weight = (base, on_base, 700) if active else ("transparent", Colors.SIDEBAR_TEXT, 500)
+        colour, weight = (Colors.RAIL_ACTIVE_TEXT, 700) if active else (Colors.RAIL_TEXT, 500)
         hover = "" if active else (
-            f"QPushButton:hover {{ background-color: {Colors.SIDEBAR_HOVER}; color: {Colors.SIDEBAR_ACTIVE_TEXT}; }}"
+            f"QPushButton:hover {{ background-color: {Colors.RAIL_HOVER}; color: {Colors.RAIL_ACTIVE_TEXT}; }}"
         )
         return (
-            f"QPushButton {{ background-color: {background}; color: {colour}; border: none; border-radius: 10px;"
+            f"QPushButton {{ background-color: transparent; color: {colour}; border: none; border-radius: 10px;"
             f" padding: 0 12px; font-size: {Fonts.BODY}px; font-weight: {weight}; text-align: {align}; }}" + hover
         )
 
@@ -762,7 +772,7 @@ class MainWindow(QMainWindow):
         return f"""
             QPushButton {{
                 background-color: transparent;
-                color: {Colors.SIDEBAR_TEXT};
+                color: {Colors.RAIL_TEXT};
                 border: none;
                 border-radius: 10px;
                 margin: 2px {Spacing.SM}px;
@@ -771,8 +781,8 @@ class MainWindow(QMainWindow):
                 text-align: {align};
             }}
             QPushButton:hover {{
-                color: {Colors.SIDEBAR_ACTIVE_TEXT};
-                background-color: {Colors.SIDEBAR_HOVER};
+                color: {Colors.RAIL_ACTIVE_TEXT};
+                background-color: {Colors.RAIL_HOVER};
             }}
         """
 
