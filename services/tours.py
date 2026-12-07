@@ -12,6 +12,58 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.3.0",
+        [
+            ("Tasks", "A board for the team's work", "New task gives work to yourself or someone under you. Drag a card between columns, double-click it to comment. Managers get a Team tab with everyone's load."),
+        ],
+    ),
+    (
+        "3.2.0",
+        [
+            ("Demolition", "Partner or lender", "On a building's Partners tab choose the terms: a fixed percentage, a share by the money each put in (record yours with Our money), or a debt you return."),
+        ],
+    ),
+    (
+        "3.1.0",
+        [
+            ("Demolition", "Partners in a building", "Pick a building and open the Partners tab. Add each partner with their share, then record what they give and what you give back. It shows each one's part of the profit or loss and who owes whom."),
+        ],
+    ),
+    (
+        "3.0.2",
+        [
+            ("Loans", "Delete a loan entered by mistake", "Press Delete on a loan and say why. It leaves the list and the books correct themselves. A loan with payments needs those undone first."),
+        ],
+    ),
+    (
+        "3.0.1",
+        [
+            ("Loans", "Correct a loan typed wrong", "Press Edit on a loan, change what was wrong and save. Payments already recorded stay, and the books correct themselves."),
+        ],
+    ),
+    (
+        "3.0.0",
+        [
+            ("Demolition", "Print the statement", "Open a building and press Print statement: details, money, costs, what came out and the result as a PDF, ending with the signature lines."),
+            ("Demolition", "Print all buildings or the unsold items", "Print all buildings gives one line per building (agreed, paid, balance, result). Print unsold items lists what came out and is not sold yet. Both end with signature lines."),
+            ("Timber", "Print the stock or one lot's ledger", "Print stock makes a PDF of the lots now on screen (same filters) with totals by species. In a lot's ledger, Print gives that lot's history. Both end with signature lines."),
+        ],
+    ),
+    (
+        "2.38.0",
+        [
+            ("Accounts", "Type in an opening balance", "On the Entries tab, New entry takes a date, what it is and the accounts with a debit or a credit. It saves only when both sides are equal. For the owner."),
+            ("Accounts", "Correct or reverse an entry you typed", "Open an entry that says Typed in: Correct changes it and Reverse cancels it. Both ask why and the old entry stays in the history."),
+        ],
+    ),
+    (
+        "2.37.0",
+        [
+            ("Loans", "Money borrowed, with interest", "Add a loan from a relative, friend, bank or a gold loan, with simple or compound interest (for example ₹2 per 100 a month). The screen shows what is owed today and what to pay by."),
+            ("Loans", "Paying it back", "Pay back opens with the interest due filled in. Principal repaid is not a cost; interest paid shows in Expenses as Loan interest."),
+        ],
+    ),
+    (
         "2.36.0",
         [
             ("Demolition", "Agreement with the other party", "On a private building, Agreement drafts a letter you can rewrite. The owner reads it, approves and signs it; print it for the other party and upload the signed copy. Set your picture under My signature."),

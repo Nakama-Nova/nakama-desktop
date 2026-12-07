@@ -77,6 +77,7 @@ from ui.timber_screen import TimberScreen
 from ui.machines_screen import MachinesScreen
 from ui.budgets_screen import BudgetsScreen
 from ui.finance_screen import FinanceScreen
+from ui.loans_screen import LoansScreen
 from ui.live import LiveRefresh
 from ui.notifier import Notifier
 from ui.workers import on_busy_changed, run_async
@@ -150,7 +151,7 @@ class MainWindow(QMainWindow):
         ("🏛️", "Restoration", 14),
         ("🎨", "Designs", 16),
         ("🛠️", "Machines and tools", 19),
-        ("✅", "Tasks", 31),
+        ("✅", "Tasks", 32),
         ("👷", "Attendance", 6),
         ("📅", "Leave", 23),
         ("💰", "Wages", 11),
@@ -161,6 +162,7 @@ class MainWindow(QMainWindow):
         ("💹", "Profit", 13),
         ("🎯", "Budgets", 20),
         ("📒", "Accounts", 21),
+        ("🤝", "Loans", 31),
         ("📊", "Reports", 5),
         ("🔑", "Roles", 22),
         ("🕘", "Activity", 27),
@@ -170,7 +172,7 @@ class MainWindow(QMainWindow):
         "Stock and buying": ["Stock", "Materials", "Timber", "Demolition", "Purchases", "Places"],
         "Workshop": ["3D Lab", "Restoration", "Designs", "Machines and tools"],
         "People and pay": ["Tasks", "Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff"],
-        "Money": ["Expenses", "Profit", "Budgets", "Accounts", "Reports"],
+        "Money": ["Expenses", "Profit", "Budgets", "Accounts", "Loans", "Reports"],
         "Access": ["Roles", "Activity"],
     }
     # A menu entry shows when the user may use its main action (any one of these).
@@ -202,6 +204,7 @@ class MainWindow(QMainWindow):
         "Profit": ("items:cost:read",),
         "Budgets": ("budgets:budget:read",),
         "Accounts": ("finance:ledger:read",),
+        "Loans": ("finance:ledger:read",),
         "Reports": ("reports:report:read",),
         "Roles": ("iam:role:read",),
         "Activity": ("activity:log:read",),
@@ -424,6 +427,7 @@ class MainWindow(QMainWindow):
         self.labour_view = LabourScreen()
         self.demolition_view = DemolitionScreen()
         self.journal_view = JournalScreen()
+        self.loans_view = LoansScreen()
         self.tasks_view = TasksScreen()
 
         self.content_stack.addWidget(self.dashboard_view)  # 0
@@ -457,7 +461,8 @@ class MainWindow(QMainWindow):
         self.content_stack.addWidget(self.labour_view)  # 28
         self.content_stack.addWidget(self.demolition_view)  # 29
         self.content_stack.addWidget(self.journal_view)  # 30
-        self.content_stack.addWidget(self.tasks_view)  # 31
+        self.content_stack.addWidget(self.loans_view)  # 31
+        self.content_stack.addWidget(self.tasks_view)  # 32
 
         Theme.stripe_tables(self)
         self._decorate_empty_states()

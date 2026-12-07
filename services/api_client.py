@@ -302,7 +302,7 @@ class APIClient:
             raise ForbiddenError(
                 403, "Access Denied: You don't have permission for this action.", response.text
             )
-        if response.status_code != 200:
+        if response.status_code not in (200, 201):
             raise self._fail(response)
         return response.json()
 

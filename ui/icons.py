@@ -93,6 +93,7 @@ FOR_LABEL = {
     "Profit": "chart",
     "Budgets": "target",
     "Accounts": "ledger",
+    "Loans": "money",
     "Reports": "chart",
     "Roles": "key",
     "Activity": "clock",
