@@ -11,7 +11,7 @@ from services.places_service import PlacesService
 from services.session import Session
 from services.timber_service import TimberService
 from ui import timber_screen as screen_mod
-from ui.timber_screen import LedgerDialog, MoveDialog, PiecesDialog, ReceiveDialog, TimberScreen
+from ui.timber_screen import LedgerDialog, MoveDialog, PiecesDialog, ReceiveDialog, SawDialog, TimberScreen
 from ui.workers import wait_for_jobs
 
 
@@ -78,6 +78,10 @@ class FakeSvc:
     def seasoning(self, lot_id, state):
         self.calls.append(("seasoning", lot_id, state))
         return lot()
+
+    def convert(self, lot_id, pieces, outputs, note=None):
+        self.calls.append(("convert", lot_id, pieces, outputs, note))
+        return {"lots": [lot("TL-000002")], "waste_cft": "0.000"}
 
     def save_stock_pdf(self, **kw):
         self.calls.append(("pdf-stock", kw))
@@ -321,3 +325,80 @@ def test_the_stock_and_ledger_pdfs_come_from_their_routes(monkeypatch, tmp_path)
     svc.save_stock_pdf(status="all", species_id="s1", q="TL")
     svc.save_ledger_pdf({"id": "l9", "lot_code": "TL-9"})
     assert asked == ["/timber/lots.pdf?status=all&species_id=s1&q=TL", "/timber/lots/l9/ledger.pdf"]
+
+
+# ------------------------------------------------------------------ sawing logs
+def logs(**over):
+    # 3 logs, 10 ft, girth 48 in: 10 cft each by the quarter-girth rule
+    return lot(**{"form": "log", "girth_in": "48.00", "width_in": None, "thickness_in": None,
+                  "pieces": 3, "received_pieces": 3, "cft": "30.000", "received_cft": "30.000", **over})
+
+
+def size(d, row, pieces, length, width, thick):
+    for box, value in zip(d.rows[row], (pieces, length, width, thick)):
+        box.setValue(value)
+
+
+def test_only_logs_can_be_sawn(make):
+    assert "Saw" in row_buttons(make(ALL, [logs()]))
+    assert "Saw" not in row_buttons(make(ALL))  # sawn timber
+    assert "Saw" not in row_buttons(make(["timber:lot:read"], [logs()]))
+
+
+def test_the_saw_dialog_shows_the_waste_as_you_type(qapp):
+    d = SawDialog(None, logs())
+    d.pieces.setValue(2)
+    size(d, 0, 6, 10, 12, 2)  # 10 cft
+    assert d.result_label.text() == "Sawn 10.000 cft of 20.000 cft: waste 10.000 cft (50% yield)"
+    d.add_btn.click()
+    size(d, 1, 3, 10, 6, 2)  # 2.5 cft
+    assert d.result_label.text().startswith("Sawn 12.500 cft of 20.000 cft")
+    d.note.setText("band saw")
+    assert d.get_data() == (2, [
+        {"pieces": 6, "length_ft": "10.00", "width_in": "12.00", "thickness_in": "2.00"},
+        {"pieces": 3, "length_ft": "10.00", "width_in": "6.00", "thickness_in": "2.00"},
+    ], "band saw")
+
+
+def test_the_saw_dialog_refuses_nothing_half_a_size_and_too_much_wood(qapp, dialogs):
+    d = SawDialog(None, logs())
+    d._check()
+    d.add_btn.click()
+    size(d, 0, 6, 10, 12, 2)
+    size(d, 1, 1, 10, 0, 0)  # half filled
+    d._check()
+    size(d, 1, 0, 0, 0, 0)
+    size(d, 0, 40, 10, 12, 2)  # 66.7 cft out of one 10 cft log
+    d._check()
+    said = " | ".join(text for _k, _t, text in dialogs)
+    assert d.result() != QDialog.DialogCode.Accepted
+    assert "at least one size" in said and "every measure" in said and "more wood" in said
+
+
+def test_sawing_sends_the_sizes_and_says_what_was_made(make, monkeypatch, qapp):
+    s = make(ALL, [logs()])
+    said = []
+    monkeypatch.setattr(screen_mod, "toast", lambda _w, text: said.append(text))
+
+    def fill(self):
+        size(self, 0, 6, 10, 12, 2)
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(SawDialog, "exec", fill)
+    s._saw(s._lots[0])
+    settle(qapp)
+    assert ("convert", "l-TL-000001", 1, [{"pieces": 6, "length_ft": "10.00", "width_in": "12.00", "thickness_in": "2.00"}], None) in s._svc.calls
+    assert said == ["Sawn into TL-000002; waste 0.000 cft"]
+
+
+def test_the_service_saws_through_the_convert_route(monkeypatch):
+    calls = []
+
+    class Api:
+        def _post(self, path, token, json=None, quiet=False):
+            calls.append((path, json))
+            return {}
+
+    monkeypatch.setattr(Session, "get_token", classmethod(lambda cls: "t"))
+    TimberService(Api()).convert("L1", 2, [{"pieces": 1}])
+    assert calls == [("/timber/lots/L1/convert", {"pieces": 2, "outputs": [{"pieces": 1}], "note": None})]
