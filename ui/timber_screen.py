@@ -42,6 +42,7 @@ from ui.icons import IconButton
 from ui.item_scan import open_file
 from ui.theme import Colors, Fonts, Theme
 from ui.till_screen import reason
+from ui.timber_prices import PriceListDialog
 from ui.workers import load_async, run_async
 
 COLS = ["Lot", "Species", "Grade", "Size", "Pieces", "Volume", "Yard", "Seasoning", "Papers", "Status", ""]
@@ -495,7 +496,9 @@ class TimberScreen(QWidget):
         refresh = IconButton("🔄  Refresh")
         self.print_btn = IconButton("🖨  Print stock")
         self.print_btn.clicked.connect(self._print_stock)
-        for b in (refresh, self.print_btn, self.masters_btn):
+        self.prices_btn = IconButton("₹  Price list")
+        self.prices_btn.clicked.connect(self._prices)
+        for b in (refresh, self.print_btn, self.prices_btn, self.masters_btn):
             b.setStyleSheet(Theme.btn_secondary())
         self.receive_btn.setStyleSheet(Theme.btn_primary())
         refresh.clicked.connect(self.refresh_async)
@@ -503,7 +506,7 @@ class TimberScreen(QWidget):
         self.receive_btn.clicked.connect(self._receive)
         self.masters_btn.setVisible(Session.can(ts.MASTER))
         self.receive_btn.setVisible(Session.can(ts.RECEIVE))
-        for b in (refresh, self.print_btn, self.masters_btn, self.receive_btn):
+        for b in (refresh, self.print_btn, self.prices_btn, self.masters_btn, self.receive_btn):
             head.addWidget(b)
         root.addLayout(head)
 
@@ -639,6 +642,9 @@ class TimberScreen(QWidget):
         d.exec()
         if d.changed:
             self.refresh_async()
+
+    def _prices(self, _checked=False):
+        PriceListDialog(self, self._svc, self._species, self._grades).exec()
 
     def _ledger(self, lot: dict):
         try:
