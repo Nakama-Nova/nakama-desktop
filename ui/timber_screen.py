@@ -43,6 +43,7 @@ from ui.item_scan import open_file
 from ui.theme import Colors, Fonts, Theme
 from ui.till_screen import reason
 from ui.timber_prices import PriceListDialog
+from ui.timber_register import RegisterDialog
 from ui.workers import load_async, run_async
 
 COLS = ["Lot", "Species", "Grade", "Size", "Pieces", "Volume", "Yard", "Seasoning", "Papers", "Status", ""]
@@ -498,7 +499,9 @@ class TimberScreen(QWidget):
         self.print_btn.clicked.connect(self._print_stock)
         self.prices_btn = IconButton("₹  Price list")
         self.prices_btn.clicked.connect(self._prices)
-        for b in (refresh, self.print_btn, self.prices_btn, self.masters_btn):
+        self.register_btn = IconButton("📒  Register")
+        self.register_btn.clicked.connect(self._register)
+        for b in (refresh, self.print_btn, self.register_btn, self.prices_btn, self.masters_btn):
             b.setStyleSheet(Theme.btn_secondary())
         self.receive_btn.setStyleSheet(Theme.btn_primary())
         refresh.clicked.connect(self.refresh_async)
@@ -506,7 +509,7 @@ class TimberScreen(QWidget):
         self.receive_btn.clicked.connect(self._receive)
         self.masters_btn.setVisible(Session.can(ts.MASTER))
         self.receive_btn.setVisible(Session.can(ts.RECEIVE))
-        for b in (refresh, self.print_btn, self.prices_btn, self.masters_btn, self.receive_btn):
+        for b in (refresh, self.print_btn, self.register_btn, self.prices_btn, self.masters_btn, self.receive_btn):
             head.addWidget(b)
         root.addLayout(head)
 
@@ -663,6 +666,9 @@ class TimberScreen(QWidget):
                 q=self.f_code.text().strip() or None,
             )
         )
+
+    def _register(self, _checked=False):
+        RegisterDialog(self, self._svc, self._places, self.f_yard.currentData()).exec()
 
     def _print_ledger(self, lot: dict):
         self._print(lambda: self._svc.save_ledger_pdf(lot))
