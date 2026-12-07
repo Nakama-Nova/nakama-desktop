@@ -423,16 +423,20 @@ class TasksScreen(QWidget):
         kind, _, who = (self.filter.currentData() or "").partition(":")  # "person:<id>" or "team:<id>"
         return {kind: who} if who else {}
 
-    def _fetch(self):
+    def _fetcher(self):
+        """The filters are read here, on the window's thread; what it returns touches no widget."""
+        asked = {"done_days": self.done_days.currentData(), **self._scope()}
+
         def quietly(call):
             try:
                 return call()
             except Exception:  # the chart and the load table only decorate the board
                 return []
 
-        scope = self._scope()
-        board = self._svc.board(done_days=self.done_days.currentData(), **scope)
-        return board, quietly(self._svc.summary), quietly(self._svc.tree)
+        def fetch():
+            return self._svc.board(**asked), quietly(self._svc.summary), quietly(self._svc.tree)
+
+        return fetch
 
     def _show(self, result) -> None:
         board, summary, tree = result
@@ -446,10 +450,10 @@ class TasksScreen(QWidget):
 
     @handle_permissions
     def refresh_data(self, _checked=False):
-        self._show(self._fetch())
+        self._show(self._fetcher()())
 
     def refresh_async(self, _checked=False):
-        load_async(self, self._fetch, self._show)
+        load_async(self, self._fetcher(), self._show)
 
     def _tick(self):
         if self.isVisible():
