@@ -85,6 +85,19 @@ class TimberService:
             return self._api._put(f"/timber/grades/{grade_id}", self._t(), json=data)
         return self._api._post("/timber/grades", self._t(), json=data, quiet=True)
 
+    # ----- price list
+    def prices(self) -> list:
+        return self._api._get("/timber/prices", self._t()) or []
+
+    def save_price(self, data: dict) -> dict:
+        return self._api._put("/timber/prices", self._t(), json=data)
+
+    def delete_price(self, price_id: str):
+        return self._api._delete_json(f"/timber/prices/{price_id}", self._t())
+
+    def save_price_pdf(self) -> Path:
+        return save_pdf(self._api, self._t(), "/timber/prices.pdf", "timber-price-list.pdf", "price list")
+
     # ----- lots
     def lots(self, status: str = "in_stock", place_id: str | None = None, species_id: str | None = None,
              seasoning: str | None = None, q: str | None = None) -> list:
