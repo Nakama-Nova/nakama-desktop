@@ -29,6 +29,7 @@ from services.places_service import PlacesService
 from services.timber_service import TimberService
 from services.session import Session
 from ui.demolition_agreement import AgreementPanel, SignatureDialog, WaitingDialog
+from ui.demolition_partners import PartnerPanel
 from ui.demolition_photos import PhotoWall, open_map
 from ui.field_dialog import FieldDialog
 from ui.forms import toast
@@ -228,6 +229,8 @@ class DemolitionScreen(QWidget):
         self.found_btn = _button("Add what came out", primary=True)
         self.found = _table(["What", "Description", "Quantity", "Worth about", "Now", "Sold for", "", ""], 1)
         self._tab("What came out", [self.found_btn], [self.found])
+        self.partners = PartnerPanel(self._svc)
+        self.tabs.addTab(self.partners, "Partners")
         self.photos = PhotoWall(self._svc, self.refresh_async)
         self.tabs.addTab(self.photos, "Pictures")
         self.agreement = AgreementPanel(self._agreements, self._count_waiting)
@@ -338,6 +341,7 @@ class DemolitionScreen(QWidget):
         self.map_btn.setVisible(b.get("latitude") is not None)
         self.print_btn.setVisible(True)
         self.agreement.show_building(b)
+        self.partners.show_building(b)
         self.photos.show_photos(b["id"], s.get("photos") or [], bool(Session.can(ds.WRITE, b["place_id"])))
         self._fill(self.dues, [[x["due_date"], inr(x["amount"]), x.get("note") or ""] for x in s["dues"]])
         self._fill(

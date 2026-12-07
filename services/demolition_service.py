@@ -148,6 +148,22 @@ class DemolitionService:
         """The place typed or pasted from the stamp on the picture."""
         return self._api._put(f"/demolition/photos/{photo_id}/place", self._t(), json={"text": text})
 
+    def partners(self, building_id: str) -> dict:
+        """Shares, money in and out and who owes whom."""
+        view = self._api._get(f"/demolition/buildings/{building_id}/partners", self._t())
+        return {**view, "building_id": building_id} if view else view
+
+    def save_partner(self, building_id: str, data: dict, partner_id: str | None = None) -> dict:
+        if partner_id:
+            return self._api._put(f"/demolition/partners/{partner_id}", self._t(), json=data)
+        return self._api._post(f"/demolition/buildings/{building_id}/partners", self._t(), json=data)
+
+    def partner_money(self, partner_id: str, data: dict) -> dict:
+        return self._api._post(f"/demolition/partners/{partner_id}/money", self._t(), json=data)
+
+    def remove_partner(self, partner_id: str) -> bool:
+        return bool(self._api._delete_json(f"/demolition/partners/{partner_id}", self._t()))
+
     def undo(self, what: str, row_id: str, why: str) -> dict:
-        """what: "payments" or "costs"."""
+        """what: "payments", "costs" or "partner-money"."""
         return self._api._post(f"/demolition/{what}/{row_id}/void", self._t(), json={"reason": why})
