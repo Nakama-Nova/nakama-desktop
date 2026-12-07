@@ -31,6 +31,7 @@ from services import notifications_service as ns
 from ui.assets import logo_path, scaled_pixmap
 from ui.components.bootstrap import Button
 from ui.components.carvings import attach_empty_state
+from ui.components.cards import elevate
 from ui.components.glass import AnimatedSidebar, BusyLine, CommandTopBar, SlidingPill
 from ui.components.pages import ScrollingPages
 from ui.components.goto_dialog import GoToDialog
@@ -243,11 +244,14 @@ class MainWindow(QMainWindow):
         self.sidebar = AnimatedSidebar(SIDEBAR_WIDTH, COMPACT_WIDTH)
         self.sidebar.setObjectName("sidebar")
         self.sidebar.settled.connect(self._apply_compact_labels)  # labels come back once the rail has widened
-        self.sidebar.setStyleSheet(f"QFrame#sidebar {{ background-color: {Colors.RAIL_BG}; border: none; }}")
-        # the rail's colour runs behind the page too, so the page reads as a sheet laid on it
+        self.sidebar.setStyleSheet(
+            f"QFrame#sidebar {{ background-color: {Colors.RAIL_BG}; border: none; border-radius: 18px; }}"
+        )
+        # the rail floats: a rounded card with the page's own colour all round it
         central.setObjectName("deskFrame")
-        central.setStyleSheet(f"QWidget#deskFrame {{ background-color: {Colors.RAIL_BG}; }}")
-        main_layout.setContentsMargins(0, 8, 0, 0)
+        central.setStyleSheet(f"QWidget#deskFrame {{ background-color: {Colors.BG}; }}")
+        main_layout.setContentsMargins(10, 10, 0, 10)
+        elevate(self.sidebar, blur=28, dy=6, alpha=70)
         sidebar_layout = QVBoxLayout(self.sidebar)
         sidebar_layout.setContentsMargins(0, 0, 0, 0)
         sidebar_layout.setSpacing(0)
@@ -255,7 +259,7 @@ class MainWindow(QMainWindow):
         # Brand header: the Vriksha logo beside the name
         brand_container = QFrame()
         brand_container.setStyleSheet(
-            f"QFrame {{ background-color: {Colors.RAIL_BG}; border: none; }}"
+            "QFrame { background: transparent; border: none; }"
             "QLabel { border: none; background: transparent; }"
         )
         brand_layout = QHBoxLayout(brand_container)
@@ -306,8 +310,7 @@ class MainWindow(QMainWindow):
 
         nav_box = QWidget()
         nav_box.setObjectName("navBox")
-        nav_box.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        nav_box.setStyleSheet(f"QWidget#navBox {{ background-color: {Colors.RAIL_BG}; }}")
+        nav_box.setStyleSheet("QWidget#navBox { background: transparent; }")
         self._pill = SlidingPill(nav_box, Colors.RAIL_ACTIVE)
         nav_layout = QVBoxLayout(nav_box)
         nav_layout.setContentsMargins(Spacing.SM, 0, Spacing.SM, Spacing.SM)
@@ -335,18 +338,22 @@ class MainWindow(QMainWindow):
             self._nav_mapping[index] = btn
             nav_layout.addWidget(btn)
         nav_layout.addStretch()
+        self._collapsed = set(list(self._groups)[1:])  # a short menu: only the first group starts open
+        self._apply_groups()
         nav_scroll = QScrollArea()
         nav_scroll.setWidgetResizable(True)
         nav_scroll.setFrameShape(QFrame.Shape.NoFrame)
         nav_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         nav_scroll.setStyleSheet(
-            f"QScrollArea {{ background-color: {Colors.RAIL_BG}; border: none; }}"
+            "QScrollArea { background: transparent; border: none; }"
             f"QScrollBar:vertical {{ width: 6px; background: transparent; }}"
             f"QScrollBar::handle:vertical {{ background: {Colors.RAIL_LINE}; border-radius: 3px; min-height: 24px; }}"
             "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
             "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }"
         )
         nav_scroll.setWidget(nav_box)
+        nav_scroll.viewport().setAutoFillBackground(False)
+        nav_box.setAutoFillBackground(False)
         self.nav_scroll = nav_scroll
         sidebar_layout.addWidget(nav_scroll, 1)
 
@@ -361,24 +368,20 @@ class MainWindow(QMainWindow):
         self.news_btn.setStyleSheet(self._footer_button_css())
         self.news_btn.clicked.connect(lambda _=False: self.show_tour(replay=True))
         sidebar_layout.addWidget(self.news_btn)
+        sidebar_layout.addSpacing(Spacing.SM)  # clear of the rounded bottom corners
         self._footer = [(self.update_btn, "⬆", f"Updates  ·  v{APP_VERSION}"), (self.news_btn, "✨", "What's new")]
 
         main_layout.addWidget(self.sidebar)
 
         # ── Navbar + content area ─────────────────────
         content_wrapper = QWidget()
-        content_wrapper.setObjectName("sheet")
-        content_wrapper.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        content_wrapper.setStyleSheet(
-            f"QWidget {{ background-color: {Colors.BG}; }} QWidget#sheet {{ border-top-left-radius: 22px; }}"
-        )
+        content_wrapper.setStyleSheet(f"background-color: {Colors.BG};")
         content_layout = QVBoxLayout(content_wrapper)
         content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(0)
 
         # Navbar: page title on the left; notifications, who is signed in, sign out on the right
         self.navbar = CommandTopBar()
-        self.navbar.setStyleSheet(self.navbar.styleSheet() + "QFrame#navbar { border-top-left-radius: 22px; }")
         # Ask: the chat box. Hidden until the server says the assistant is on for this person.
         self.ask_btn = Button("Ask", "secondary", "sm", outline=True)
         self.ask_btn.setToolTip("Ask about your shop (Ctrl+J)")
@@ -725,7 +728,15 @@ class MainWindow(QMainWindow):
         heading.setIconSize(QSize(12, 12))
 
     def _toggle_group(self, name: str) -> None:
-        self._collapsed ^= {name}
+        if name in self._collapsed:
+            self._open_only(name)
+            return
+        self._collapsed.add(name)
+        self._apply_groups()
+
+    def _open_only(self, name: str) -> None:
+        """Open one group and fold the rest, so the menu stays short."""
+        self._collapsed = set(self._groups) - {name}
         self._apply_groups()
 
     def _apply_groups(self) -> None:
@@ -830,8 +841,7 @@ class MainWindow(QMainWindow):
             self._style_nav(btn, active=(i == index))
         group = self._page_group.get(index)
         if group in self._collapsed:  # never leave the open page hidden in a folded section
-            self._collapsed.discard(group)
-            self._apply_groups()
+            self._open_only(group)
         if index in self._nav_mapping:
             self.nav_scroll.ensureWidgetVisible(self._nav_mapping[index], 0, Spacing.XL)
 
