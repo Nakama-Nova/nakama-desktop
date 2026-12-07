@@ -69,6 +69,7 @@ from ui.orders_screen import OrdersScreen
 from ui.designs_screen import DesignsScreen
 from ui.letters_screen import LettersScreen
 from ui.journal_screen import JournalScreen
+from ui.tasks_screen import TasksScreen
 from ui.places_screen import PlacesScreen
 from ui.till_screen import TillScreen
 from ui.statutory_screen import StatutoryScreen
@@ -150,6 +151,7 @@ class MainWindow(QMainWindow):
         ("🏛️", "Restoration", 14),
         ("🎨", "Designs", 16),
         ("🛠️", "Machines and tools", 19),
+        ("✅", "Tasks", 32),
         ("👷", "Attendance", 6),
         ("📅", "Leave", 23),
         ("💰", "Wages", 11),
@@ -169,7 +171,7 @@ class MainWindow(QMainWindow):
         "Selling": ["New Bill", "Till", "Bill History", "Orders", "Buyers", "Letters", "Journal"],
         "Stock and buying": ["Stock", "Materials", "Timber", "Demolition", "Purchases", "Places"],
         "Workshop": ["3D Lab", "Restoration", "Designs", "Machines and tools"],
-        "People and pay": ["Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff"],
+        "People and pay": ["Tasks", "Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff"],
         "Money": ["Expenses", "Profit", "Budgets", "Accounts", "Loans", "Reports"],
         "Access": ["Roles", "Activity"],
     }
@@ -183,6 +185,7 @@ class MainWindow(QMainWindow):
         "Buyers": ("sales:customer:read",),
         "Letters": ("letters:quotation:issue", "letters:order_confirmation:issue", "letters:purchase_receipt:issue", "letters:completion_certificate:issue"),
         "Journal": ("site:journal:write",),
+        "Tasks": ("tasks:task:work",),
         "Stock": ("items:item:read",),
         "Materials": ("inventory:raw_material:read",),
         "Timber": ("timber:lot:read",),
@@ -425,6 +428,7 @@ class MainWindow(QMainWindow):
         self.demolition_view = DemolitionScreen()
         self.journal_view = JournalScreen()
         self.loans_view = LoansScreen()
+        self.tasks_view = TasksScreen()
 
         self.content_stack.addWidget(self.dashboard_view)  # 0
         self.content_stack.addWidget(self.sales_view)  # 1
@@ -458,6 +462,7 @@ class MainWindow(QMainWindow):
         self.content_stack.addWidget(self.demolition_view)  # 29
         self.content_stack.addWidget(self.journal_view)  # 30
         self.content_stack.addWidget(self.loans_view)  # 31
+        self.content_stack.addWidget(self.tasks_view)  # 32
 
         Theme.stripe_tables(self)
         self._decorate_empty_states()
@@ -498,6 +503,7 @@ class MainWindow(QMainWindow):
         self.notifier = Notifier(self)
         self.notifier.changed.connect(self._show_unread)
         self.notifier.open_screen.connect(self._open_screen)
+        self.notifier.open_target.connect(self._open_target)
         self.bell_btn.clicked.connect(lambda: self.notifier.show_list())
         self._show_unread()
         self.notifier.start()
@@ -599,6 +605,11 @@ class MainWindow(QMainWindow):
         index = next((i for _, name, i in self.NAV_ITEMS if name == label), None)
         if index is not None and index in self._nav_mapping:
             self._switch_page(index)
+
+    def _open_target(self, screen: str, target_id: str):
+        """...and the one thing on it that the notification is about."""
+        if screen == "tasks" and self.content_stack.currentWidget() is self.tasks_view:  # it was allowed to open
+            self.tasks_view.open_task(target_id)
 
     # ------------------------------------------------------------------
     # Background sync cycle
