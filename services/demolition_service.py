@@ -161,6 +161,10 @@ class DemolitionService:
     def partner_money(self, partner_id: str, data: dict) -> dict:
         return self._api._post(f"/demolition/partners/{partner_id}/money", self._t(), json=data)
 
+    def our_money(self, building_id: str, data: dict) -> dict:
+        """What we put into the building ourselves."""
+        return self._api._post(f"/demolition/buildings/{building_id}/our-money", self._t(), json=data)
+
     def remove_partner(self, partner_id: str) -> bool:
         return bool(self._api._delete_json(f"/demolition/partners/{partner_id}", self._t()))
 
