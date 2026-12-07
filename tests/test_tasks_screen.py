@@ -166,6 +166,11 @@ def test_opening_a_job_card_is_read_only(qapp, fake, dialogs):
 
 
 # ------------------------------------------------------------------ filters
+def filtered(calls):
+    """Board loads for a person or team. A window left by an earlier test may also load, unfiltered."""
+    return [c for c in calls if c[0] == "board" and (c[1] or c[2])]
+
+
 def test_the_filter_lists_people_and_teams_from_the_reporting_chart(qapp, fake):
     s = screen(fake)
     labels = [s.filter.itemText(i).strip() for i in range(s.filter.count())]
@@ -179,8 +184,7 @@ def test_choosing_a_person_or_a_team_asks_the_server_for_that(qapp, fake):
     settle()
     s.filter.setCurrentIndex(s.filter.findData(f"person:{RAVI}"))
     settle()
-    asked = [c for c in calls if c[0] == "board"]
-    assert asked[-2:] == [("board", None, ANU, 14), ("board", RAVI, None, 14)]
+    assert filtered(calls) == [("board", None, ANU, 14), ("board", RAVI, None, 14)]
 
 
 def test_how_long_done_cards_stay_is_asked_of_the_server(qapp, fake):
@@ -188,7 +192,7 @@ def test_how_long_done_cards_stay_is_asked_of_the_server(qapp, fake):
     s = screen(fake)
     s.done_days.setCurrentIndex(s.done_days.findData(30))
     settle()
-    assert [c for c in calls if c[0] == "board"][-1][3] == 30
+    assert ("board", None, None, 30) in calls
 
 
 # ------------------------------------------------------------------ the manager view
@@ -214,7 +218,7 @@ def test_double_clicking_a_person_shows_their_teams_board(qapp, fake):
     s = screen(fake)
     s._open_person(s.team.topLevelItem(0).child(0))
     settle()
-    assert [c for c in calls if c[0] == "board"][-1][:3] == ("board", None, ANU)
+    assert filtered(calls) == [("board", None, ANU, 14)]
     assert s.tabs.currentIndex() == 0 and s.filter.currentData() == f"team:{ANU}"
 
 
