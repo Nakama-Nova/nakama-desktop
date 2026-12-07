@@ -12,6 +12,12 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.3.0",
+        [
+            ("Tasks", "A board for the team's work", "New task gives work to yourself or someone under you. Drag a card between columns, double-click it to comment. Managers get a Team tab with everyone's load."),
+        ],
+    ),
+    (
         "3.2.1",
         [("Home", "New icon", "The program now shows the full Vriksha Studios logo as its icon.")],
     ),
