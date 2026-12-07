@@ -604,6 +604,7 @@ class APIClient:
         payment_method: str | None = None,
         payment_status: str | None = None,
         payments: list | None = None,
+        place_of_supply: str | None = None,
     ) -> dict | None:
         """
         POST /sales
@@ -628,6 +629,8 @@ class APIClient:
             payload["discount"] = discount
         if payments:
             payload["payments"] = payments
+        if place_of_supply:
+            payload["place_of_supply"] = place_of_supply
         if payment_method is not None:
             payload["payment_method"] = payment_method
         if payment_status is not None:

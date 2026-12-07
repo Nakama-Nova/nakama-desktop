@@ -36,6 +36,7 @@ from ui.receipt_render import receipt_from_sale
 from ui.bill_payments import PaymentsDialog, ReturnDialog
 from ui.components.interactive import ChipBar
 from ui.errors import handle_permissions
+from ui.eway_dialog import EwayDialog, has_timber
 from ui.components.metric_card import MetricCard
 from ui.theme import Colors, Fonts, Theme
 from ui.workers import load_async
@@ -56,7 +57,7 @@ def bill_text(sale: dict, items: list[dict]) -> str:
     for item in items:
         qty = item.get("quantity", 0)
         price = float(item.get("price_at_sale", 0))
-        gst = float(item.get("cgst_amount") or 0) + float(item.get("sgst_amount") or 0)
+        gst = sum(float(item.get(k) or 0) for k in ("cgst_amount", "sgst_amount", "igst_amount"))
         line = f"  • {item.get('item_name', 'Item')}:  {qty} × {inr(price)}"
         if gst:
             line += f"  + GST {float(item.get('gst_percent') or 0):g}% {inr(gst)}"
@@ -66,7 +67,9 @@ def bill_text(sale: dict, items: list[dict]) -> str:
     discount = float(sale.get("discount") or 0)
     msg += f"\nSubtotal (before GST): {inr(before_gst)}"
     if tax:
-        msg += f"\nGST: {inr(tax)}  (CGST {inr(tax / 2)} + SGST {inr(tax / 2)})"
+        away = any(float(item.get("igst_amount") or 0) for item in items)
+        parts = f"IGST {inr(tax)}" if away else f"CGST {inr(tax / 2)} + SGST {inr(tax / 2)}"
+        msg += f"\nGST: {inr(tax)}  ({parts})"
     if discount:
         msg += f"\nDiscount: -{inr(discount)}"
     msg += f"\nTotal: {inr(float(sale.get('total_amount', 0)))}"
@@ -366,6 +369,8 @@ class SalesHistoryScreen(QWidget):
                 buttons.append(("💳 Payments", self._payments, "See, add or take off payments on this bill"))
             elif "payments" not in sale and self._can_edit:  # an older server: only the status and method
                 buttons.append(("✏️ Payment", self._edit_payment, "Correct how it was paid"))
+            if has_timber(sale):
+                buttons.append(("🚚 E-way", self._eway, "Does this timber need an e-way bill, and what to enter"))
             if Session.can("sales:sale:return"):
                 buttons.append(("↩️ Return", self._return_goods, "Take goods back and make a credit note"))
         if self._can_delete and not cancelled:
@@ -416,6 +421,10 @@ class SalesHistoryScreen(QWidget):
             return
         self._sales_service.edit_sale(str(sale["id"]), changes)
         self.refresh_async()
+
+    @handle_permissions
+    def _eway(self, sale):
+        EwayDialog(self, sale, self._sales_service).exec()
 
     @handle_permissions
     def _receipt(self, sale):

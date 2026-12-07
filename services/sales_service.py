@@ -46,6 +46,7 @@ class SalesService:
         payment_method: str | None = None,
         payment_status: str | None = None,
         payments: list | None = None,
+        place_of_supply: str | None = None,
     ) -> dict | None:
         """POST /sales and return the SaleResponse dict. discount is rupees off the bill total;
         payments is [{"amount", "method"}, ...] when the bill is paid in more than one way."""
@@ -58,6 +59,8 @@ class SalesService:
             paid["discount"] = discount
         if payments:
             paid["payments"] = payments
+        if place_of_supply:
+            paid["place_of_supply"] = place_of_supply
         if location_id is None:  # the common case: one shop, which the server fills in
             return self._api.create_sale(self._token(), items, customer_id, client_id, **paid)
         return self._api.create_sale(self._token(), items, customer_id, client_id, location_id, **paid)
@@ -85,6 +88,21 @@ class SalesService:
     def void_payment(self, sale_id: str, payment_id: str, reason: str) -> dict:
         """Take a wrong payment off the bill (it stays on record with the reason). Returns the bill."""
         return self._api._post(f"/sales/{sale_id}/payments/{payment_id}/void", self._token(), json={"reason": reason})
+
+    def tax_state(self) -> dict:
+        """The shop's GST state, to show IGST before a bill is saved."""
+        return self._api._get("/sales/tax-state", self._token(), quiet=True)
+
+    def eway(self, sale_id: str) -> dict:
+        """Whether a bill's timber needs an e-way bill, and the figures for one."""
+        return self._api._get(f"/sales/{sale_id}/eway", self._token())
+
+    def save_eway(self, sale_id: str, data: dict) -> dict:
+        return self._api._put(f"/sales/{sale_id}/eway", self._token(), json=data)
+
+    def eway_file(self, sale_id: str) -> dict:
+        """The file to upload on the government site; an error says what is still missing."""
+        return self._api._get(f"/sales/{sale_id}/eway/file", self._token())
 
     def returns(self, sale_id: str) -> list:
         return self._api._get(f"/sales/{sale_id}/returns", self._token()) or []
