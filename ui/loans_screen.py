@@ -163,8 +163,10 @@ class _Form(QDialog):
 class LoanDialog(_Form):
     TITLE = "Money borrowed"
 
-    def __init__(self, parent, svc):
+    def __init__(self, parent, svc, loan: dict | None = None):
         super().__init__(parent)
+        if loan:
+            self.setWindowTitle("Correct the loan")
         self._svc = svc
         self.lender = _line("Who the money is from")
         self.source = _choice(ls.SOURCES)
@@ -203,7 +205,22 @@ class LoanDialog(_Form):
         for box in (self.amount, self.rate, self.months):
             box.valueChanged.connect(lambda _v: self._count())
         self.day.dateChanged.connect(lambda _d: self._count())
+        if loan:
+            self._fill(loan)
         self._show_rows()
+
+    def _fill(self, loan: dict):
+        for box, key in (
+            (self.source, "source"), (self.method, "method"), (self.interest, "interest_type"),
+            (self.basis, "rate_basis"), (self.compound, "compound_every"),
+        ):
+            box.setCurrentIndex(max(0, box.findData(loan.get(key))))
+        for box, key in ((self.lender, "lender_name"), (self.reference, "reference"), (self.note, "note")):
+            box.setText(loan.get(key) or "")
+        self.day.setDate(QDate.fromString(loan["taken_on"], "yyyy-MM-dd"))
+        for box, key in ((self.amount, "amount"), (self.rate, "rate"), (self.gold_grams, "gold_grams")):
+            box.setValue(float(loan.get(key) or 0))
+        self.months.setValue(loan.get("months") or 0)
 
     def _show_rows(self):
         kind = self.interest.currentData()
@@ -368,6 +385,10 @@ class LoanDetailDialog(QDialog):
         self.table.setColumnWidth(5, 100)
         root.addWidget(self.table, 1)
         bar = QHBoxLayout()
+        self.edit_btn = _button("Edit this loan")
+        self.edit_btn.setVisible(Session.can(ls.WRITE))
+        self.edit_btn.clicked.connect(lambda _=False: self._edit_loan())
+        bar.addWidget(self.edit_btn)
         self.undo_loan_btn = _button("Undo this loan")
         self.undo_loan_btn.setVisible(Session.can(ls.WRITE))
         self.undo_loan_btn.setEnabled(not paid)
@@ -391,6 +412,12 @@ class LoanDetailDialog(QDialog):
         why = ask_why(self, "Undo payment", f"Why undo the payment of {day_text(row['paid_on'])}?")
         if why:
             self._run(lambda: self._svc.undo_repayment(row["id"], why))
+
+    def _edit_loan(self):
+        dialog = LoanDialog(self, self._svc, self._loan)
+        if dialog.exec():
+            body = dialog.data()
+            self._run(lambda: self._svc.update(self._loan["id"], body))
 
     def _undo_loan(self):
         why = ask_why(self, "Undo loan", f"Why undo the loan from {self._loan['lender_name']}?")
@@ -434,7 +461,7 @@ class LoansScreen(QWidget):
         self.table = _table(self.HEADERS)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(8, QHeaderView.ResizeMode.Fixed)
-        self.table.setColumnWidth(8, 120)
+        self.table.setColumnWidth(8, 210)
         self.table.cellDoubleClicked.connect(lambda r, _c: self._details(self._loans[r]))
         root.addWidget(self.table, 1)
 
@@ -457,8 +484,8 @@ class LoansScreen(QWidget):
             ]
             for c, text in enumerate(values):
                 self.table.setItem(r, c, QTableWidgetItem(text))
-            if Session.can(ls.WRITE) and ls.d(x["total_due"]) > 0:
-                self.table.setCellWidget(r, 8, _row_button("Pay back", lambda row=x: self._pay(row)))
+            if Session.can(ls.WRITE):
+                self.table.setCellWidget(r, 8, self._actions(x))
         if not loans:
             self.totals.setText("No loans recorded.")
             return
@@ -466,6 +493,22 @@ class LoansScreen(QWidget):
         total = sum((ls.d(x["total_due"]) for x in loans), ls.d(0))
         month = sum((ls.d(x.get("interest_a_month")) for x in loans), ls.d(0))
         self.totals.setText(f"Principal owed {inr(owed)}  ·  with interest {inr(total)}  ·  interest a month now {inr(month)}")
+
+    def _actions(self, loan: dict) -> QWidget:
+        cell = QWidget()
+        row = QHBoxLayout(cell)
+        row.setContentsMargins(4, 2, 4, 2)
+        row.addWidget(_row_button("Edit", lambda: self._edit(loan)))
+        if ls.d(loan["total_due"]) > 0:
+            row.addWidget(_row_button("Pay back", lambda: self._pay(loan)))
+        row.addStretch()
+        return cell
+
+    def _edit(self, loan: dict):
+        dialog = LoanDialog(self, self._svc, loan)
+        if dialog.exec():
+            body = dialog.data()
+            self._save(lambda: self._svc.update(loan["id"], body))
 
     def _save(self, work):
         def done(_r):

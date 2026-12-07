@@ -55,6 +55,9 @@ class LoanService:
     def borrow(self, body: dict) -> dict:
         return self._api._post("/finance/loans", self._t(), json=body)
 
+    def update(self, loan_id: str, body: dict) -> dict:
+        return self._api._put(f"/finance/loans/{loan_id}", self._t(), json=body)
+
     def repay(self, loan_id: str, body: dict) -> dict:
         return self._api._post(f"/finance/loans/{loan_id}/repayments", self._t(), json=body)
 

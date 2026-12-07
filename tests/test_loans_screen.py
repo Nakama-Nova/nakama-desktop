@@ -150,3 +150,34 @@ def test_the_details_list_payments_and_undo_asks_why(qapp, monkeypatch):
     d._undo_repayment(REPAID)
     settle(qapp)
     assert ("undo_repayment", "r1", "typed wrong") in svc.calls and asked == ["again"]
+
+
+def test_editing_starts_from_the_loan_and_sends_all_of_it(qapp):
+    d = LoanDialog(None, Svc(), GOLD)
+    settle(qapp)
+    body = d.data()
+    for key in ("lender_name", "source", "taken_on", "method", "interest_type", "rate_basis", "compound_every", "months", "note", "reference"):
+        assert body[key] == GOLD[key], key
+    assert (body["amount"], body["rate"], body["gold_grams"]) == ("50000.00", "9.000", "48.250")
+    assert d.problem() == "" and d.windowTitle() == "Correct the loan"
+
+
+def test_each_loan_has_edit_even_when_nothing_is_due(screen, monkeypatch):
+    from ui.icons import IconButton
+
+    s = screen()
+    cell = s.table.cellWidget(0, 8)
+    assert [b.text() for b in cell.findChildren(IconButton)] == ["Edit", "Pay back"]
+    done = {**LOAN, "owed": "0.00", "total_due": "0.00"}
+    s._show([done])
+    cell = s.table.cellWidget(0, 8)
+    assert [b.text() for b in cell.findChildren(IconButton)] == ["Edit"]
+
+
+def test_saving_an_edit_calls_the_server(screen, qapp, monkeypatch):
+    s = screen()
+    s._svc.update = lambda loan_id, body: s._svc.calls.append(("update", loan_id, body["lender_name"]))
+    monkeypatch.setattr(LoanDialog, "exec", lambda self: True)
+    s._edit(LOAN)
+    settle(qapp)
+    assert ("update", "l1", "Lakshmi") in s._svc.calls
