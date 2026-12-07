@@ -58,6 +58,7 @@ _DOCS_BOSS = _DOCS_DESK + (
     "letters:purchase_receipt:issue", "letters:payslip:issue", "budgets:budget:read", "reports:report:read",
     "reports:dashboard:read",
 )
+_TASKS = ("tasks:task:work",)  # everyone but the accountant
 _PEOPLE_DESK = ("people:user:read",)
 _PEOPLE_BOSS = _PEOPLE_DESK + (
     "people:user:read_pay", "people:user:id_card", "people:signature:write", "comments:comment:review", "site:content:manage", "site:stats:read", "site:journal:write",
@@ -68,15 +69,15 @@ BUILTIN_ACTIONS: dict[str, tuple[str, ...]] = {
     "manager": (
         ("finance:ledger:read", "iam:role:read", "iam:role:write", "iam:user_role:assign")
         + _PAYMASTER + _ATTENDANCE_BOSS + _SALES_BOSS + _PRODUCTION_BOSS
-        + _LAB_BOSS + _DOCS_BOSS + _PEOPLE_BOSS + _TIMBER_BOSS + _STATUTORY_BOSS + _LABOUR_BOSS + ("leave:request:create", "leave:request:approve", "leave:request:read_all")
+        + _LAB_BOSS + _DOCS_BOSS + _PEOPLE_BOSS + _TIMBER_BOSS + _STATUTORY_BOSS + _LABOUR_BOSS + ("leave:request:create", "leave:request:approve", "leave:request:read_all") + _TASKS
     ),
     "accountant": ("finance:ledger:read", "finance:balance_sheet:read"),
     "sales": (
         _ATTENDANCE_DESK + _SALES_DESK + _FLOOR_VIEW
-        + ("inventory:stock_location:view",) + _DOCS_DESK + _PEOPLE_DESK
+        + ("inventory:stock_location:view",) + _DOCS_DESK + _PEOPLE_DESK + _TASKS
     ),
-    "achari": _ACHARI + _TIMBER_VIEW,
-    "worker": _FLOOR_VIEW + ("lab:part:read",),
-    "artisan": _FLOOR_VIEW + _ARTISAN,
+    "achari": _ACHARI + _TIMBER_VIEW + _TASKS,
+    "worker": _FLOOR_VIEW + ("lab:part:read",) + _TASKS,
+    "artisan": _FLOOR_VIEW + _ARTISAN + _TASKS,
 }
 # fmt: on
