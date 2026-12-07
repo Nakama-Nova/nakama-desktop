@@ -32,6 +32,9 @@ class Svc:
     def buildings(self):
         return [B]
 
+    def partners(self, bid):
+        return {}
+
     def statement(self, bid):
         return S
 

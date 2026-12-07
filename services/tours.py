@@ -12,6 +12,12 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.1.0",
+        [
+            ("Demolition", "Partners in a building", "Pick a building and open the Partners tab. Add each partner with their share, then record what they give and what you give back. It shows each one's part of the profit or loss and who owes whom."),
+        ],
+    ),
+    (
         "3.0.2",
         [
             ("Loans", "Delete a loan entered by mistake", "Press Delete on a loan and say why. It leaves the list and the books correct themselves. A loan with payments needs those undone first."),
