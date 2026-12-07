@@ -93,6 +93,10 @@ class SalesService:
     def save_eway(self, sale_id: str, data: dict) -> dict:
         return self._api._put(f"/sales/{sale_id}/eway", self._token(), json=data)
 
+    def eway_file(self, sale_id: str) -> dict:
+        """The file to upload on the government site; an error says what is still missing."""
+        return self._api._get(f"/sales/{sale_id}/eway/file", self._token())
+
     def returns(self, sale_id: str) -> list:
         return self._api._get(f"/sales/{sale_id}/returns", self._token()) or []
 

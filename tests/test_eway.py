@@ -1,7 +1,9 @@
 """E-way bill on the desktop: the button on timber bills, the figures, and saving the details."""
 
+import json
+
 import pytest
-from PyQt6.QtWidgets import QPushButton
+from PyQt6.QtWidgets import QFileDialog, QPushButton
 
 from services.sales_service import SalesService
 from services.session import Session
@@ -38,6 +40,9 @@ class Svc:
     def save_eway(self, sale_id, data):
         self.saved.append((sale_id, data))
         return {**SUMMARY, **data}
+
+    def eway_file(self, sale_id):
+        return {"version": "x", "billLists": []}
 
 
 def test_only_a_big_timber_bill_may_need_one():
@@ -101,4 +106,25 @@ def test_the_service_talks_to_the_eway_routes(monkeypatch):
     monkeypatch.setattr(SalesService, "_token", lambda self: "t")
     svc.eway("s1")
     svc.save_eway("s1", {})
-    assert calls == [("get", "/sales/s1/eway"), ("put", "/sales/s1/eway")]
+    svc.eway_file("s1")
+    assert calls == [("get", "/sales/s1/eway"), ("put", "/sales/s1/eway"), ("get", "/sales/s1/eway/file")]
+
+
+def test_the_upload_file_is_saved_after_the_details(qapp, monkeypatch, tmp_path):
+    monkeypatch.setattr(Session, "_allowed", ["sales:sale:create"])
+    target = tmp_path / "eway.json"
+    asked = []
+
+    def pick(parent, title, name, kind):
+        asked.append(name)
+        return str(target), kind
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", pick)
+    svc = Svc()
+    d = EwayDialog(None, TIMBER, svc)
+    settle(qapp)
+    d.vehicle.setText("KA01AB1234")
+    d.file_btn.click()
+    settle(qapp)
+    assert svc.saved and asked == ["eway-NTD-0009.json"]
+    assert json.loads(target.read_text(encoding="utf-8")) == {"version": "x", "billLists": []}

@@ -1,11 +1,14 @@
 """E-way bill for a timber bill: whether it needs one, what to enter on the government site, and
 the vehicle, distance and number kept with the bill."""
 
+import json
+
 from PyQt6.QtCore import QUrl
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import (
     QComboBox,
     QDialog,
+    QFileDialog,
     QFormLayout,
     QHBoxLayout,
     QLabel,
@@ -67,6 +70,7 @@ class EwayDialog(QDialog):
     def __init__(self, parent, sale: dict, service):
         super().__init__(parent)
         self._svc, self._id = service, str(sale["id"])
+        self._number = sale.get("invoice_number") or "bill"
         self.setWindowTitle(f"E-way bill: {sale.get('invoice_number', '')}")
         self.setMinimumSize(620, 660)
         self.setStyleSheet(f"background-color: {Colors.BG};")
@@ -102,19 +106,23 @@ class EwayDialog(QDialog):
         site = IconButton("Open the government site")
         close = IconButton("Close")
         self.save_btn = IconButton("Save")
-        for b in (site, close):
+        self.file_btn = IconButton("Save upload file")
+        for b in (site, close, self.file_btn):
             b.setStyleSheet(Theme.btn_secondary())
         self.save_btn.setStyleSheet(Theme.btn_primary())
         site.clicked.connect(lambda _=False: QDesktopServices.openUrl(QUrl(SITE)))
         close.clicked.connect(self.accept)
         self.save_btn.clicked.connect(self._save)
+        self.file_btn.clicked.connect(self._save_file)
         row.addWidget(site)
+        row.addWidget(self.file_btn)
         row.addStretch()
         row.addWidget(close)
         row.addWidget(self.save_btn)
         root.addLayout(row)
         self.save_btn.setVisible(Session.can("sales:sale:create"))
         self.save_btn.setEnabled(False)
+        self.file_btn.setEnabled(False)
         run_async(lambda: self._svc.eway(self._id), self._show, self._failed)
 
     def _failed(self, exc):
@@ -132,17 +140,45 @@ class EwayDialog(QDialog):
         self.distance.setValue(int(s.get("distance_km") or 0))
         self.number.setText(s.get("eway_bill_no") or "")
         self.save_btn.setEnabled(True)
+        self.file_btn.setEnabled(True)
 
-    def _save(self, _checked=False):
-        data = {
+    def _typed(self) -> dict:
+        return {
             "vehicle_no": self.vehicle.text().strip() or None,
             "distance_km": self.distance.value() or None,
             "eway_bill_no": self.number.text().strip() or None,
             "to_state": self.state.currentData(),
         }
 
+    def _save(self, _checked=False):
+        data = self._typed()
+
         def done(s):
             self._show(s)
             toast(self, "Saved with the bill")
 
         run_async(lambda: self._svc.save_eway(self._id, data), done, self._failed)
+
+    def _save_file(self, _checked=False):
+        data, keep = self._typed(), Session.can("sales:sale:create")
+
+        def fetch():
+            if keep:  # the file is made from what the server holds
+                self._svc.save_eway(self._id, data)
+            return self._svc.eway_file(self._id)
+
+        run_async(fetch, self._write, self._failed)
+
+    def _write(self, content: dict):
+        name = "eway-" + self._number.replace("/", "-") + ".json"
+        path, _ = QFileDialog.getSaveFileName(self, "Save the upload file", name, "JSON (*.json)")
+        if not path:
+            return
+        try:
+            with open(path, "w", encoding="utf-8") as out:
+                json.dump(content, out, indent=1)
+        except OSError as e:
+            QMessageBox.warning(self, "E-way bill", f"Could not save the file: {e.strerror}")
+            return
+        toast(self, "File saved. Upload it on the site under Bulk Generation.")
+
