@@ -9,7 +9,10 @@ out the figure that is kept, this one only previews it.
 
 from decimal import ROUND_HALF_UP, Decimal
 
+from pathlib import Path
+
 from services.api_client import APIClient
+from services.printouts import save_pdf
 from services.session import Session
 
 READ = "timber:lot:read"
@@ -90,6 +93,16 @@ class TimberService:
             if value:
                 params[key] = value
         return self._api._get("/timber/lots", self._t(), params=params) or []
+
+    def save_stock_pdf(self, status: str = "in_stock", place_id: str | None = None, species_id: str | None = None,
+                       seasoning: str | None = None, q: str | None = None) -> Path:
+        """The stock list as on screen (same filters, every lot), to print."""
+        params = {"status": status, "place_id": place_id, "species_id": species_id, "seasoning": seasoning, "q": q}
+        return save_pdf(self._api, self._t(), "/timber/lots.pdf", "timber-stock.pdf", "stock list", params)
+
+    def save_ledger_pdf(self, lot: dict) -> Path:
+        """One lot's ledger, to print."""
+        return save_pdf(self._api, self._t(), f"/timber/lots/{lot['id']}/ledger.pdf", f"{lot['lot_code']}-ledger.pdf", "ledger")
 
     def lot(self, lot_id: str) -> dict:
         return self._api._get(f"/timber/lots/{lot_id}", self._t())

@@ -39,6 +39,7 @@ from services.timber_service import TimberService
 from ui.components.interactive import action_buttons
 from ui.forms import toast
 from ui.icons import IconButton
+from ui.item_scan import open_file
 from ui.theme import Colors, Fonts, Theme
 from ui.till_screen import reason
 from ui.workers import load_async, run_async
@@ -260,7 +261,7 @@ class MoveDialog(QDialog):
 class LedgerDialog(QDialog):
     """Everything that ever happened to a lot."""
 
-    def __init__(self, parent, lot: dict, place_names: dict):
+    def __init__(self, parent, lot: dict, place_names: dict, on_print=None):
         super().__init__(parent)
         self.setWindowTitle(f"{lot['lot_code']}: ledger")
         self.setMinimumSize(640, 380)
@@ -282,7 +283,15 @@ class LedgerDialog(QDialog):
         close = IconButton("Close")
         close.setStyleSheet(Theme.btn_secondary())
         close.clicked.connect(self.accept)
-        root.addWidget(close, 0, Qt.AlignmentFlag.AlignRight)
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        if on_print:
+            self.print_btn = IconButton("🖨  Print")
+            self.print_btn.setStyleSheet(Theme.btn_secondary())
+            self.print_btn.clicked.connect(lambda _=False: on_print(lot))
+            buttons.addWidget(self.print_btn)
+        buttons.addWidget(close)
+        root.addLayout(buttons)
 
 
 class MastersDialog(QDialog):
@@ -362,6 +371,7 @@ class TimberScreen(QWidget):
         self._grades: list[dict] = []
         self._lots: list[dict] = []
         self._busy = False
+        self._open = open_file  # tests put their own here
         self.setStyleSheet(Theme.content_bg())
         self._build_ui()
 
@@ -377,7 +387,9 @@ class TimberScreen(QWidget):
         self.masters_btn = IconButton("🌳  Species and grades")
         self.receive_btn = IconButton("➕  Receive a lot")
         refresh = IconButton("🔄  Refresh")
-        for b in (refresh, self.masters_btn):
+        self.print_btn = IconButton("🖨  Print stock")
+        self.print_btn.clicked.connect(self._print_stock)
+        for b in (refresh, self.print_btn, self.masters_btn):
             b.setStyleSheet(Theme.btn_secondary())
         self.receive_btn.setStyleSheet(Theme.btn_primary())
         refresh.clicked.connect(self.refresh_async)
@@ -385,7 +397,7 @@ class TimberScreen(QWidget):
         self.receive_btn.clicked.connect(self._receive)
         self.masters_btn.setVisible(Session.can(ts.MASTER))
         self.receive_btn.setVisible(Session.can(ts.RECEIVE))
-        for b in (refresh, self.masters_btn, self.receive_btn):
+        for b in (refresh, self.print_btn, self.masters_btn, self.receive_btn):
             head.addWidget(b)
         root.addLayout(head)
 
@@ -526,7 +538,23 @@ class TimberScreen(QWidget):
         except Exception as exc:  # no connection: say so, keep the screen
             QMessageBox.warning(self, "Timber yard", reason(exc))
             return
-        LedgerDialog(self, full, self._names()["place"]).exec()
+        LedgerDialog(self, full, self._names()["place"], self._print_ledger).exec()
+
+    def _print_stock(self, _checked=False):
+        """The stock list with the filters now on screen, opened as a PDF to print."""
+        self._print(
+            lambda: self._svc.save_stock_pdf(
+                status=self.f_status.currentData() or "in_stock", place_id=self.f_yard.currentData(),
+                species_id=self.f_species.currentData(), seasoning=self.f_season.currentData(),
+                q=self.f_code.text().strip() or None,
+            )
+        )
+
+    def _print_ledger(self, lot: dict):
+        self._print(lambda: self._svc.save_ledger_pdf(lot))
+
+    def _print(self, make):
+        run_async(make, lambda path: self._open(str(path)), lambda exc: QMessageBox.warning(self, "Timber yard", reason(exc)))
 
     def _move(self, lot: dict):
         d = MoveDialog(self, lot, self._places)

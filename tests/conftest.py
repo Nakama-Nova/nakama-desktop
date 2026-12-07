@@ -67,11 +67,34 @@ def finish_background_jobs():
     gc.collect()
 
 
+_app = None  # held for the whole run, so pytest dropping the fixture does not destroy it
+
+
 @pytest.fixture(scope="session")
 def qapp():
+    global _app
     from PyQt6.QtWidgets import QApplication
 
-    return QApplication.instance() or QApplication([])
+    _app = QApplication.instance() or QApplication([])
+    return _app
+
+
+def pytest_sessionfinish(session, exitstatus):
+    session.config._exit_status = int(exitstatus)
+
+
+def pytest_unconfigure(config):
+    """The very last step, after the summary. Leave without destroying the Qt application:
+    the windows the tests left behind crash it when it deletes them (segfault, exit code 139,
+    on about half of the runs, after every test had already passed)."""
+    from ui.workers import wait_for_jobs
+
+    if _app is None:
+        return
+    wait_for_jobs()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(getattr(config, "_exit_status", 0))
 
 
 @pytest.fixture
