@@ -1,8 +1,9 @@
 """
 ui/demolition_partners.py
 
-The Partners tab of a demolition building: who shares it and at what percentage, the money
-each one put in or took out, and where that leaves us with them.
+The Partners tab of a demolition building. A partner shares its profit or loss by a fixed
+percentage or by the money each put in; a lender only gets their money back. Shows what each
+put in or took out, and where that leaves us with them.
 """
 
 from PyQt6.QtWidgets import (
@@ -28,7 +29,11 @@ from ui.till_screen import reason
 from ui.workers import run_async
 
 TITLE = "Partners"
-PARTNER = [("name", "Partner *", "text"), ("share_percent", "Share, % of profit or loss *", "number")]
+KINDS = [("Partner: fixed percentage", "percent"), ("Partner: by money put in", "invested"), ("Debt: we return it", "debt")]
+PARTNER = [
+    ("name", "Name *", "text"), ("kind", "Terms", "choice", KINDS),
+    ("share_percent", "Fixed percentage only: share %", "number"),
+]
 MONEY = [
     ("paid_on", "Date", "date"), ("direction", "Which way", "choice", [("Partner gave us", "in"), ("We gave the partner", "out")]),
     ("amount", "Amount *", "money"), ("method", "By", "choice", ds.METHODS), ("note", "Note", "text"),
@@ -38,6 +43,21 @@ MONEY = [
 def _result(value) -> str:
     amount = ds.d(value)
     return f"{'profit' if amount >= 0 else 'loss'} {inr(abs(amount))}"
+
+
+def partner_data(data: dict) -> tuple[dict, str]:
+    """The form's answers as the server takes them, or what is wrong."""
+    if data["kind"] != "percent":
+        return {**data, "share_percent": None}, ""
+    if not data.get("share_percent"):
+        return {}, "Enter their share in percent."
+    return {**data, "share_percent": f"{float(data['share_percent']):.2f}"}, ""
+
+
+def terms(p: dict) -> str:
+    if p["kind"] == "debt":
+        return "Debt"
+    return f"{ds.number(p['share_percent'])}%" + (" by money" if p["kind"] == "invested" else "")
 
 
 def owes(balance) -> str:
@@ -68,14 +88,19 @@ class PartnerPanel(QWidget):
         row = QHBoxLayout()
         self.summary = QLabel()
         self.summary.setWordWrap(True)
-        self.add_btn = IconButton("Add partner")
+        self.ours_btn = IconButton("Our money")
+        self.ours_btn.setStyleSheet(Theme.btn_secondary())
+        self.ours_btn.clicked.connect(lambda _=False: self._add_ours())
+        self.ours_btn.setVisible(False)
+        self.add_btn = IconButton("Add partner or lender")
         self.add_btn.setStyleSheet(Theme.btn_primary())
         self.add_btn.clicked.connect(lambda _=False: self._edit(None))
         self.add_btn.setVisible(False)
         row.addWidget(self.summary, 1)
+        row.addWidget(self.ours_btn)
         row.addWidget(self.add_btn)
         v.addLayout(row)
-        self.partners = _table(["Partner", "Share", "Put in", "Taken out", "Share of result", "Stands", "", "", ""], 0)
+        self.partners = _table(["Name", "Terms", "Put in", "Taken out", "Share of result", "Stands", "", "", ""], 0)
         v.addWidget(self.partners, 1)
         v.addWidget(QLabel("Money in and out"))
         self.money = _table(["Date", "Partner", "Which way", "Amount", "By", "Note", ""], 5)
@@ -91,6 +116,7 @@ class PartnerPanel(QWidget):
     def _clear(self):
         self.view = None
         self.summary.clear()
+        self.ours_btn.setVisible(False)
         self.partners.setRowCount(0)
         self.money.setRowCount(0)
 
@@ -106,12 +132,18 @@ class PartnerPanel(QWidget):
                 f"Building so far: {_result(view['result'])}. Your part ({ds.number(view['our_percent'])}%): {_result(view['our_share'])}.\n"
                 f"Counting what is unsold at its estimate: {_result(view['result_with_yard'])}, your part {_result(view['our_share_with_yard'])}."
             )
+            if view["basis"] == "invested":
+                self.summary.setText(self.summary.text() + (
+                    "\nRecord your own money with “Our money”: until then the split is wrong."
+                    if view["our_money_missing"] else f"\nYou put in {inr(view['our_invested'])}."
+                ))
         else:
             self.summary.setText("No partners: this building is all yours.")
+        self.ours_btn.setVisible(self._may() and view["basis"] == "invested")
         names = {p["id"]: p["name"] for p in view["partners"]}
-        self._fill(self.partners, [[p["name"], f"{ds.number(p['share_percent'])}%", inr(p["put_in"]), inr(p["taken_out"]),
-                                    _result(p["share"]), owes(p["balance"])] for p in view["partners"]])
-        self._fill(self.money, [[m["paid_on"], names.get(m["partner_id"], ""), ds.word(MONEY[1][3], m["direction"]), inr(m["amount"]),
+        self._fill(self.partners, [[p["name"], terms(p), inr(p["put_in"]), inr(p["taken_out"]),
+                                    "—" if p["kind"] == "debt" else _result(p["share"]), owes(p["balance"])] for p in view["partners"]])
+        self._fill(self.money, [[m["paid_on"], names.get(m["partner_id"], "Us"), ds.word(MONEY[1][3], m["direction"]), inr(m["amount"]),
                                  ds.word(ds.METHODS, m["method"]), m.get("note") or ""] for m in view["money"]])
         if not self._may():
             return
@@ -143,15 +175,28 @@ class PartnerPanel(QWidget):
 
     def _edit(self, partner: dict | None):
         bid = self._building["id"]
-        data = self._ask("Edit partner" if partner else "Add partner", PARTNER, partner)
-        if data:
-            data["share_percent"] = f"{float(data['share_percent']):.2f}"
-            self._save(lambda: self._svc.save_partner(bid, data, partner["id"] if partner else None))
+        title = "Edit" if partner else "Add partner or lender"
+        dialog = FieldDialog(self, title, PARTNER, partner)
+        while dialog.exec():
+            data, problem = partner_data(dialog.data())
+            if not problem:
+                self._save(lambda: self._svc.save_partner(bid, data, partner["id"] if partner else None))
+                return
+            QMessageBox.warning(self, title, problem)
 
     def _add_money(self, partner: dict):
         data = self._ask(f"Money: {partner['name']}", MONEY)
         if data:
             self._save(lambda: self._svc.partner_money(partner["id"], data))
+
+    def _add_ours(self):
+        bid = self._building["id"]
+        data = self._ask("Our money in this building", [
+            ("paid_on", "Date", "date"), ("direction", "Which way", "choice", [("We put in", "in"), ("We took back", "out")]),
+            ("amount", "Amount *", "money"), ("method", "By", "choice", ds.METHODS), ("note", "Note", "text"),
+        ])
+        if data:
+            self._save(lambda: self._svc.our_money(bid, data))
 
     def _remove(self, partner: dict):
         yes = QMessageBox.StandardButton.Yes
