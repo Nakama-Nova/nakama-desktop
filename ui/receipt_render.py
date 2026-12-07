@@ -47,8 +47,9 @@ def receipt_from_sale(sale: dict, items: list[dict], shop: dict | None = None, p
     sub = _num(sale.get("sub_total")) or sum(ln["price"] * ln["qty"] for ln in lines)
     cgst = sum(_num(it.get("cgst_amount")) for it in items or [])
     sgst = sum(_num(it.get("sgst_amount")) for it in items or [])
-    tax = _num(sale.get("tax_total")) or cgst + sgst or sum(ln["price"] * ln["qty"] * ln["gst_pct"] / 100 for ln in lines)
-    if not (cgst or sgst):
+    igst = sum(_num(it.get("igst_amount")) for it in items or [])
+    tax = _num(sale.get("tax_total")) or cgst + sgst + igst or sum(ln["price"] * ln["qty"] * ln["gst_pct"] / 100 for ln in lines)
+    if not (cgst or sgst or igst):
         cgst = sgst = tax / 2
     discount = _num(sale.get("discount"))
     total = _num(sale.get("total_amount")) or sub + tax - discount
@@ -59,7 +60,7 @@ def receipt_from_sale(sale: dict, items: list[dict], shop: dict | None = None, p
         "shop": shop or {}, "provisional": provisional, "number": sale.get("invoice_number") or "",
         "date": str(sale.get("invoice_date") or sale.get("created_at") or datetime.now().isoformat())[:10],
         "buyer": {"name": sale.get("customer_name"), "phone": sale.get("customer_phone"), "gstin": sale.get("customer_gstin")},
-        "lines": lines, "sub": sub, "cgst": cgst, "sgst": sgst, "discount": discount, "total": total,
+        "lines": lines, "sub": sub, "cgst": cgst, "sgst": sgst, "igst": igst, "discount": discount, "total": total,
         "paid": None if paid is None else _num(paid),
         "balance": _num(sale["balance_due"]) if sale.get("balance_due") is not None else (None if paid is None else max(0.0, total - _num(paid))),
         "method": sale.get("payment_method"),
@@ -201,7 +202,9 @@ def _paint(p, k, fmt, r: dict, draw: bool) -> float:
             pen.pair(f"{qty} × {inr(ln['price'])}" + (f" +{ln['gst_pct']:g}%" if ln["gst_pct"] else ""), inr(ln["amount"]), 0.95)
         pen.gap(0.6)
     pen.rule()
-    pen.pair("Subtotal (before GST)" if r["cgst"] or r["sgst"] else "Subtotal", inr(r["sub"]), 0.95)
+    pen.pair("Subtotal (before GST)" if r["cgst"] or r["sgst"] or r.get("igst") else "Subtotal", inr(r["sub"]), 0.95)
+    if r.get("igst"):
+        pen.pair("IGST", inr(r["igst"]), 0.95)
     if r["cgst"] or r["sgst"]:
         pen.pair("CGST", inr(r["cgst"]), 0.95)
         pen.pair("SGST", inr(r["sgst"]), 0.95)

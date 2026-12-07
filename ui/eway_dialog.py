@@ -61,7 +61,8 @@ def figures_text(s: dict) -> str:
     for x in s["lines"]:
         lines.append(f"{x['name']}\n    HSN {x['hsn'] or '-'}, {float(x['quantity']):g} {x['unit']}, "
                      f"taxable {inr(x['taxable'])}, GST {float(x['gst_percent']):g}%")
-    lines += ["", f"Taxable {inr(s['taxable'])}   CGST {inr(s['cgst'])}   SGST {inr(s['sgst'])}",
+    lines += ["", f"Taxable {inr(s['taxable'])}   CGST {inr(s['cgst'])}   SGST {inr(s['sgst'])}"
+              + (f"   IGST {inr(s['igst'])}" if float(s.get("igst") or 0) else ""),
               f"Invoice value {inr(s['value'])}"]
     return "\n".join(lines)
 

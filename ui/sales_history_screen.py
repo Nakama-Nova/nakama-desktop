@@ -57,7 +57,7 @@ def bill_text(sale: dict, items: list[dict]) -> str:
     for item in items:
         qty = item.get("quantity", 0)
         price = float(item.get("price_at_sale", 0))
-        gst = float(item.get("cgst_amount") or 0) + float(item.get("sgst_amount") or 0)
+        gst = sum(float(item.get(k) or 0) for k in ("cgst_amount", "sgst_amount", "igst_amount"))
         line = f"  • {item.get('item_name', 'Item')}:  {qty} × {inr(price)}"
         if gst:
             line += f"  + GST {float(item.get('gst_percent') or 0):g}% {inr(gst)}"
@@ -67,7 +67,9 @@ def bill_text(sale: dict, items: list[dict]) -> str:
     discount = float(sale.get("discount") or 0)
     msg += f"\nSubtotal (before GST): {inr(before_gst)}"
     if tax:
-        msg += f"\nGST: {inr(tax)}  (CGST {inr(tax / 2)} + SGST {inr(tax / 2)})"
+        away = any(float(item.get("igst_amount") or 0) for item in items)
+        parts = f"IGST {inr(tax)}" if away else f"CGST {inr(tax / 2)} + SGST {inr(tax / 2)}"
+        msg += f"\nGST: {inr(tax)}  ({parts})"
     if discount:
         msg += f"\nDiscount: -{inr(discount)}"
     msg += f"\nTotal: {inr(float(sale.get('total_amount', 0)))}"

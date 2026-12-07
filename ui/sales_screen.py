@@ -290,6 +290,19 @@ class SalesScreen(QWidget):
         self.buyer_note.hide()
         col.addWidget(self.buyer_note)
 
+        # Where the goods go decides the tax: shown only once the shop has a GSTIN
+        self.state_box = QWidget()
+        state_col = QVBoxLayout(self.state_box)
+        state_col.setContentsMargins(0, 0, 0, 0)
+        state_lbl = QLabel("Goods going to")
+        state_lbl.setStyleSheet(f"font-size: {Fonts.BODY}px; color: {Colors.TEXT_SECONDARY};")
+        self.state_pick = QComboBox()
+        self.state_pick.setStyleSheet(Theme.input_style())
+        state_col.addWidget(state_lbl)
+        state_col.addWidget(self.state_pick)
+        self.state_box.setVisible(False)
+        col.addWidget(self.state_box)
+
         # Where the bill is sold from: shown only when more than one place can sell
         self.place_box = QWidget()
         place_col = QVBoxLayout(self.place_box)
@@ -319,6 +332,10 @@ class SalesScreen(QWidget):
         self.subtotal_lbl = self._money_row(col, "Subtotal")
         self.cgst_lbl = self._money_row(col, "CGST")
         self.sgst_lbl = self._money_row(col, "SGST")
+        self.igst_lbl = self._money_row(col, "IGST")
+        self._show_tax_rows(False)
+        self.state_pick.currentIndexChanged.connect(lambda _i: self._update_totals())
+        self.phone_input.textChanged.connect(lambda _t: self._update_totals())
 
         # Discount: rupees or per cent off the bill total (the server takes the rupees off items + GST)
         drow = QHBoxLayout()
@@ -441,6 +458,7 @@ class SalesScreen(QWidget):
         row.addWidget(label)
         row.addWidget(value, 1)
         layout.addLayout(row)
+        value.title = label  # to hide the whole line
         return value
 
     def _enforce_rbac(self):
@@ -478,11 +496,53 @@ class SalesScreen(QWidget):
     def refresh_data(self):
         self._load_items()
         load_async(self, self._fetch_context, self._show_context)
+        self._load_tax_state()
 
     def refresh_async(self, _checked=False):
         """The items (the last saved list when offline), the places and the holds, all in the
         background: the window never waits for the server."""
         load_async(self, self._fetch_context, self._show_context)
+        self._load_tax_state()
+
+    # ------------------------------------------------------------------
+    # IGST: goods going to another state
+    # ------------------------------------------------------------------
+    _shop_state: str | None = None
+    _buyer_gstin: tuple = ("", "")  # (phone, GSTIN) of the buyer last looked up
+
+    def _load_tax_state(self):
+        # offline or an older server: keep what was known
+        run_async(self._sales_service.tax_state, self._show_tax_state, lambda _e: None)
+
+    def _show_tax_state(self, data: dict):
+        self._shop_state = (data or {}).get("shop_state")
+        chosen = self.state_pick.currentData()
+        self.state_pick.blockSignals(True)
+        self.state_pick.clear()
+        self.state_pick.addItem("", None)
+        for code, name in sorted(gst.STATES.items(), key=lambda kv: kv[1]):
+            if code <= "38":
+                self.state_pick.addItem(name, code)
+        self.state_pick.setCurrentIndex(max(0, self.state_pick.findData(chosen)))
+        self.state_pick.blockSignals(False)
+        self.state_box.setVisible(bool(self._shop_state))
+        self._update_totals()
+
+    def _supply_away(self) -> bool:
+        """Will this bill carry IGST? The server decides; this shows the same beforehand."""
+        if not self._shop_state:
+            return False
+        phone, known = self._buyer_gstin
+        gstin = gst.clean(self.gstin_input.text()) or (known if phone == self.phone_input.text().strip() else "")
+        automatic = gstin[:2] if gstin[:2] in gst.STATES else self._shop_state
+        if self.state_pick.count():
+            self.state_pick.setItemText(0, f"Automatic: {gst.STATES.get(automatic, automatic)}")
+        return (self.state_pick.currentData() or automatic) != self._shop_state
+
+    def _show_tax_rows(self, away: bool):
+        for value, shown in ((self.cgst_lbl, not away), (self.sgst_lbl, not away), (self.igst_lbl, away)):
+            value.setVisible(shown)
+            value.title.setVisible(shown)
 
     def _fetch_context(self):
         return self._inventory_service.get_items(allow_cached=True), fetch_places(), self._inventory_service.held()
@@ -579,6 +639,8 @@ class SalesScreen(QWidget):
     def _lookup_done(self, phone: str, customer) -> None:
         if self.phone_input.text().strip() != phone:
             return
+        self._buyer_gstin = (phone, gst.clean((customer or {}).get("gstin")))
+        self._update_totals()
         if customer:
             name = customer.get("name", "")
             self.customer_input.setText(name)
@@ -804,6 +866,8 @@ class SalesScreen(QWidget):
         self._cart.clear()
         self._clear_split_rows()
         self.gstin_input.clear()
+        self._buyer_gstin = ("", "")
+        self.state_pick.setCurrentIndex(0)
         self._received_touched = False  # the next bill starts as "paid in full, cash, no discount"
         self.discount_in.setValue(0)
         self._refresh_table()
@@ -893,6 +957,8 @@ class SalesScreen(QWidget):
         self.subtotal_lbl.setText(inr(subtotal))
         self.cgst_lbl.setText(inr(cgst))
         self.sgst_lbl.setText(inr(sgst))
+        self.igst_lbl.setText(inr(total_gst))
+        self._show_tax_rows(self._supply_away())
         self.discount_lbl.setText(f"-{inr(discount)}" if discount else inr(0))
         self.grandtotal_lbl.setText(inr(grand_total))
         if not self._received_touched:  # until the cashier types an amount, the customer pays it all
@@ -963,6 +1029,7 @@ class SalesScreen(QWidget):
     def _gstin_changed(self, text: str):
         """Tell the cashier at once if a GSTIN is mistyped, or which state it belongs to."""
         problem, state = gst.gstin_problem(text), gst.state_of(text)
+        self._update_totals()
         if not text.strip() or (problem and len(text.strip()) < 15):
             self.gstin_note.setVisible(False)
         elif problem:
@@ -1040,11 +1107,12 @@ class SalesScreen(QWidget):
                 "Press Create bill again when the connection is back (it will not be billed twice).",
             )
             return False
-        if self._discount or "payments" in pay:  # the sync carries neither yet: a bill saved now would lose them
+        chosen_state = self._shop_state and self.state_pick.currentData()
+        if self._discount or "payments" in pay or chosen_state:  # the sync carries none yet: a bill saved now would lose them
             QMessageBox.warning(
                 self,
                 "This needs a connection",
-                "There is no connection, and a discount or a split payment cannot be saved offline yet.\n\n"
+                "There is no connection, and a discount, a split payment or a chosen delivery state cannot be saved offline yet.\n\n"
                 "Take it off to save this bill on this computer, or press Create bill again "
                 "when the connection is back (it will not be billed twice).",
             )
@@ -1124,6 +1192,8 @@ class SalesScreen(QWidget):
         pay = self._payment()
         extra = {"location_id": place} if place else {}  # one shop: the server fills it in
         extra.update(pay)
+        if self._shop_state and self.state_pick.currentData():
+            extra["place_of_supply"] = self.state_pick.currentData()
         if self._discount:
             extra["discount"] = self._discount
         return {
