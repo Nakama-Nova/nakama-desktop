@@ -1,6 +1,7 @@
-"""Workshop jobs: what is being made, where each stands, and the yard timber that went into it."""
+"""Workshop jobs: what is being made, where each stands, its designs and the yard timber in it."""
 
 from PyQt6.QtCore import QDate, Qt
+from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -11,6 +12,7 @@ from PyQt6.QtWidgets import (
     QHeaderView,
     QInputDialog,
     QLabel,
+    QListWidget,
     QMessageBox,
     QSpinBox,
     QTableWidget,
@@ -164,6 +166,73 @@ class WoodDialog(QDialog):
             run_async(lambda: self._svc.give_back(lot["lot_id"], self._job["id"], pieces), lambda _l: self._load(), self._warn)
 
 
+class DesignDialog(QDialog):
+    """The designs of the product a job makes: the picture, and where on the piece it goes."""
+
+    def __init__(self, parent, svc, job: dict):
+        super().__init__(parent)
+        self._svc, self._job = svc, job
+        self._designs: list[dict] = []
+        self.setWindowTitle(f"Designs for {job['job_number']}: {ps.what(job)}")
+        self.setMinimumSize(820, 520)
+        self.setStyleSheet(f"background-color: {Colors.BG};")
+        root = QHBoxLayout(self)
+        root.setContentsMargins(20, 16, 20, 16)
+        self.list = QListWidget()
+        self.list.setFixedWidth(240)
+        self.list.currentRowChanged.connect(self._pick)
+        root.addWidget(self.list)
+        side = QVBoxLayout()
+        self.picture = QLabel("Loading...")
+        self.picture.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.picture.setWordWrap(True)
+        self.picture.setMinimumSize(520, 380)
+        self.about = QLabel()
+        self.about.setWordWrap(True)
+        self.about.setTextFormat(Qt.TextFormat.PlainText)
+        side.addWidget(self.picture, 1)
+        side.addWidget(self.about)
+        root.addLayout(side, 1)
+        run_async(lambda: self._svc.designs(job["id"]), self._show, self._warn)
+
+    def _warn(self, exc):
+        self.picture.setText(reason(exc))
+
+    def _show(self, designs):
+        self._designs = designs or []
+        for d in self._designs:
+            note = "" if d["status"] == "ready" else f", {d['status']}"
+            self.list.addItem(f"{d['name']} ({d['sku']}){note}")
+        if self._designs:
+            self.list.setCurrentRow(0)
+        else:
+            self.picture.setText("This product has no design yet. Link one on the Designs screen.")
+
+    def _pick(self, row: int):
+        if not 0 <= row < len(self._designs):
+            return
+        design = self._designs[row]
+        lines = ([design["description"]] if design.get("description") else []) + design["carved"]
+        self.about.setText("\n".join(lines))
+        if not design["has_image"]:
+            self.picture.setText("No picture for this design.")
+            return
+        self.picture.setText("Loading...")
+        run_async(lambda: (design["id"], self._svc.design_image(self._job["id"], design["id"])), self._draw, self._warn)
+
+    def _draw(self, result):
+        design_id, data = result
+        row = self.list.currentRow()
+        if not 0 <= row < len(self._designs) or self._designs[row]["id"] != design_id:
+            return  # another design was chosen while this one loaded
+        image = QPixmap()
+        if not image.loadFromData(data):
+            self.picture.setText("The picture could not be opened.")
+            return
+        self.picture.setPixmap(image.scaled(self.picture.size(), Qt.AspectRatioMode.KeepAspectRatio,
+                                            Qt.TransformationMode.SmoothTransformation))
+
+
 class ProductionScreen(QWidget):
     def __init__(self, svc=None):
         super().__init__()
@@ -194,7 +263,7 @@ class ProductionScreen(QWidget):
             head.addWidget(w)
         root.addLayout(head)
         self.table = _table(COLS)
-        self.table.setColumnWidth(5, 300)
+        self.table.setColumnWidth(5, 380)
         self.table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeMode.Fixed)
         root.addWidget(self.table, 1)
 
@@ -221,6 +290,8 @@ class ProductionScreen(QWidget):
             for c, text in enumerate(cells):
                 self.table.setItem(r, c, QTableWidgetItem(text))
             acts = [("Timber", lambda j=job: self._wood(j), "The yard timber in this job")]
+            if job.get("item_id"):
+                acts.append(("Design", lambda j=job: self._designs(j), "The designs to carve, and where"))
             if job["status"] == "pending" and Session.can(ps.RUN):
                 acts.append(("Start", lambda j=job: self._start(j), "Takes the product's materials out of stock"))
             if job["status"] == "in_progress" and Session.can(ps.RUN):
@@ -244,6 +315,9 @@ class ProductionScreen(QWidget):
         if d.exec() == QDialog.DialogCode.Accepted:
             data = d.get_data()
             self._run(lambda: self._svc.create(data), "Job created")
+
+    def _designs(self, job: dict):
+        DesignDialog(self, self._svc, job).exec()
 
     def _wood(self, job: dict):
         WoodDialog(self, self._svc, job).exec()
