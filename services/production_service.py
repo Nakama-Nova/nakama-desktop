@@ -41,6 +41,12 @@ class ProductionService:
     def cancel(self, job_id: str, reason: str) -> dict:
         return self._api._post(f"/production/jobs/{job_id}/cancel", self._t(), json={"reason": reason}, quiet=True)
 
+    def designs(self, job_id: str) -> list:
+        return self._api._get(f"/production/jobs/{job_id}/designs", self._t()) or []
+
+    def design_image(self, job_id: str, design_id: str) -> bytes:
+        return self._api._get_file(f"/production/jobs/{job_id}/designs/{design_id}/image", self._t())
+
     def wood(self, job_id: str) -> dict:
         return self._api._get(f"/production/jobs/{job_id}/timber", self._t())
 

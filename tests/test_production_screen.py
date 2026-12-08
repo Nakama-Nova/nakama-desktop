@@ -4,7 +4,7 @@ import pytest
 from PyQt6.QtWidgets import QInputDialog
 
 from services.session import Session
-from ui.production_screen import NewJobDialog, ProductionScreen, WoodDialog
+from ui.production_screen import DesignDialog, NewJobDialog, ProductionScreen, WoodDialog
 from ui.timber_screen import PiecesDialog
 from ui.workers import wait_for_jobs
 
@@ -86,3 +86,69 @@ def test_issuing_for_a_job_needs_no_note(qapp):
     assert d.job_id() == "j1" and d.result() == d.DialogCode.Accepted
     plain = PiecesDialog(None, "Issue", lot, jobs=[])
     assert plain.job is None and plain.job_id() is None
+
+
+DESIGNS = [
+    {"id": "d1", "sku": "DSN-1", "name": "Lotus panel", "description": None, "status": "ready", "has_image": True,
+     "carved": ["Left door, front face", "Right door, front face, mirrored"]},
+    {"id": "d2", "sku": "DSN-2", "name": "Vine border", "description": "Top rail", "status": "draft", "has_image": False, "carved": []},
+]
+
+
+class DesignSvc(FakeSvc):
+    def __init__(self, designs, picture=b""):
+        super().__init__()
+        self._designs, self._picture = designs, picture
+
+    def designs(self, job_id):
+        return self._designs
+
+    def design_image(self, job_id, design_id):
+        self.calls.append(("image", job_id, design_id))
+        return self._picture
+
+
+def png_bytes():
+    from PyQt6.QtCore import QBuffer, QByteArray, QIODevice
+    from PyQt6.QtGui import QColor, QImage
+
+    image = QImage(40, 20, QImage.Format.Format_RGB32)
+    image.fill(QColor("red"))
+    data = QByteArray()
+    buffer = QBuffer(data)
+    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+    image.save(buffer, "PNG")
+    return bytes(data)
+
+
+def test_a_design_shows_its_picture_and_where_it_is_carved(qapp):
+    svc = DesignSvc(DESIGNS, png_bytes())
+    d = DesignDialog(None, svc, RUNNING)
+    settle(qapp)  # the list, then (below) the first picture
+    settle(qapp)
+    assert [d.list.item(r).text() for r in range(d.list.count())] == ["Lotus panel (DSN-1)", "Vine border (DSN-2), draft"]
+    assert not d.picture.pixmap().isNull() and "Right door, front face, mirrored" in d.about.text()
+
+    d.list.setCurrentRow(1)
+    settle(qapp)
+    assert d.picture.text() == "No picture for this design."
+    assert "Top rail" in d.about.text() and svc.calls == [("image", "j2", "d1")]
+
+
+def test_a_product_with_no_design_says_so(qapp):
+    d = DesignDialog(None, DesignSvc([]), RUNNING)
+    settle(qapp)
+    assert d.list.count() == 0 and "no design" in d.picture.text()
+
+
+def test_only_jobs_for_a_product_have_a_design_button(qapp):
+    from PyQt6.QtWidgets import QPushButton
+
+    class Svc(FakeSvc):
+        def jobs(self):
+            return [PENDING, {**RUNNING, "item_id": "i1"}]
+
+    s = ProductionScreen(Svc())
+    s.refresh_data()
+    labels = [[b.text() for b in s.table.cellWidget(r, 5).findChildren(QPushButton)] for r in range(2)]
+    assert not any("Design" in t for t in labels[0]) and any("Design" in t for t in labels[1])
