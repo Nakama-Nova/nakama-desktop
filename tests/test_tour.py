@@ -7,7 +7,7 @@ from services.session import Session
 from ui.main_window import MainWindow
 from ui.tour_dialog import TourDialog
 
-MENU = {"Home", "Daily labour", "Activity", "Staff", "Statutory pay", "Places", "New Bill", "Demolition", "Loans", "Accounts", "Tasks", "Reports"}
+MENU = {"Home", "Daily labour", "Activity", "Staff", "Statutory pay", "Places", "New Bill", "Demolition", "Loans", "Accounts", "Tasks", "Reports", "Production", "Timber"}
 
 
 @pytest.fixture(autouse=True)
