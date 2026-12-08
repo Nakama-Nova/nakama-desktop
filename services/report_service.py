@@ -39,6 +39,23 @@ class ReportService:
         except Exception:  # forbidden, offline or an older server: the panel says it could not load
             return None
 
+    def get_insights(self, start_date: str, end_date: str) -> dict:
+        """The four sales insights for a period: compare, product earnings, customers, stock cover.
+        Each is None when the server refuses it, is too old to have it, or cannot be reached."""
+        period = {"start_date": start_date, "end_date": end_date}
+        out = {}
+        for key, path, params in (
+            ("compare", "/reports/compare", period),
+            ("earnings", "/reports/product-earnings", period),
+            ("customers", "/reports/customers", period),
+            ("cover", "/reports/stock-cover", None),
+        ):
+            try:
+                out[key] = self._api._get(path, self._token(), params=params, quiet=True)
+            except Exception:
+                out[key] = None
+        return out
+
     def get_inventory_report(self) -> list:
         """
         GET /reports/inventory

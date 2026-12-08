@@ -12,6 +12,10 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.5.0",
+        [("Reports", "Sales insights", "Under the GST summary: compare this month with the days before, see what each product earns, who your best and quiet buyers are, and how long stock will last.")],
+    ),
+    (
         "3.4.0",
         [
             ("Timber", "Saw logs, price list and register", "Saw turns a log lot into planks. Price list holds your rates, and the bill fills them in. Register prints a yard's forest register."),
