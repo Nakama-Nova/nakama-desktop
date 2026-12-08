@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import (
     QFrame,
     QScrollArea,
     QTableWidget,
+    QMenu,
 )
 from PyQt6.QtCore import QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QShortcut
@@ -51,7 +52,7 @@ from ui.attendance_screen import AttendanceScreen
 from ui.lab_screen import LabScreen
 from ui.materials_screen import MaterialsScreen
 from ui.purchases_screen import PurchasesScreen
-from services import activity_service, tours
+from services import activity_service, guide, tours
 from ui.activity_screen import ActivityScreen
 from services.agreement_service import SIGNATURE
 from ui.demolition_agreement import SignatureDialog
@@ -375,8 +376,15 @@ class MainWindow(QMainWindow):
         self.news_btn.setStyleSheet(self._footer_button_css())
         self.news_btn.clicked.connect(lambda _=False: self.show_tour(replay=True))
         sidebar_layout.addWidget(self.news_btn)
+        self.guide_btn = IconButton("📖  How to use")
+        self.guide_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.guide_btn.setStyleSheet(self._footer_button_css())
+        self.guide_btn.clicked.connect(
+            lambda _=False: self._guide_menu().exec(self.guide_btn.mapToGlobal(self.guide_btn.rect().topRight()))
+        )
+        sidebar_layout.addWidget(self.guide_btn)
         sidebar_layout.addSpacing(Spacing.SM)  # clear of the rounded bottom corners
-        self._footer = [(self.update_btn, "⬆", f"Updates  ·  v{APP_VERSION}"), (self.news_btn, "✨", "What's new")]
+        self._footer = [(self.update_btn, "⬆", f"Updates  ·  v{APP_VERSION}"), (self.news_btn, "✨", "What's new"), (self.guide_btn, "📖", "How to use")]
 
         main_layout.addWidget(self.sidebar)
 
@@ -1004,13 +1012,35 @@ class MainWindow(QMainWindow):
 
     def show_tour(self, replay: bool = False):
         if self._tour is not None and self._tour.isVisible():
-            return self._tour
+            if not replay:
+                return self._tour
+            self._tour.reject()  # What's new was asked for: it takes the place of what is open
         user = Session.get_user_id() or ""
         menu = {label for _, label, _ in self._get_allowed_nav_items()}
         steps = tours.latest(APP_VERSION, menu) if replay else tours.pending(tours.seen_by(user), APP_VERSION, menu)
         if not steps:
             return None
         self._tour = TourDialog(self, steps, self._tour_page, lambda: tours.mark_seen(user, APP_VERSION))
+        self._tour.show()
+        return self._tour
+
+    def _guide_menu(self) -> QMenu:
+        """How to use: choose everything, or one group of the menu."""
+        menu = QMenu(self)
+        menu.addAction("Everything").triggered.connect(lambda _=False: self.show_guide())
+        menu.addSeparator()
+        for group in guide.groups([label for _, label, _ in self._get_allowed_nav_items()], self.NAV_SECTIONS):
+            menu.addAction(group).triggered.connect(lambda _=False, g=group: self.show_guide(g))
+        return menu
+
+    def show_guide(self, group: str | None = None):
+        if self._tour is not None and self._tour.isVisible():
+            self._tour.reject()
+        steps = guide.steps([label for _, label, _ in self._get_allowed_nav_items()], self.NAV_SECTIONS, group)
+        if not steps:
+            return None
+        # nothing to remember afterwards: What's new keeps its own record of what was seen
+        self._tour = TourDialog(self, steps, self._tour_page, lambda: None, title="How to use")
         self._tour.show()
         return self._tour
 

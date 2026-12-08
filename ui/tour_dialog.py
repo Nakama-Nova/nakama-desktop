@@ -1,5 +1,6 @@
-"""The quick tour: a small window that walks through what is new, one screen at a time. It does
-not block the program, so each thing can be tried while its step is showing."""
+"""The quick tour: a small window that walks through what is new, or how to use each screen, one
+screen at a time. It does not block the program, so each thing can be tried while its step is
+showing."""
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QDialog, QHBoxLayout, QLabel, QVBoxLayout
@@ -9,12 +10,12 @@ from ui.theme import Colors, Fonts, Theme
 
 
 class TourDialog(QDialog):
-    def __init__(self, parent, steps: list[dict], show_page, done):
+    def __init__(self, parent, steps: list[dict], show_page, done, title: str = "What's new"):
         """show_page(menu label or None) opens and highlights it; done() runs once, however
         the tour is left."""
         super().__init__(parent)
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.Tool)
-        self.setWindowTitle("What's new")
+        self.setWindowTitle(title)
         self.setMinimumWidth(380)
         self.setStyleSheet(f"background-color: {Colors.BG};")
         self._steps, self._show_page, self._done, self._at = steps, show_page, done, 0
@@ -52,7 +53,8 @@ class TourDialog(QDialog):
             return
         self._at = max(0, index)
         step = self._steps[self._at]
-        self.count.setText(f"Step {self._at + 1} of {len(self._steps)}  ·  version {step['version']}")
+        about = step.get("group") or f"version {step['version']}"
+        self.count.setText(f"Step {self._at + 1} of {len(self._steps)}  ·  {about}")
         self.heading.setText(step["title"])
         self.text.setText(step["text"])
         self.back.setEnabled(self._at > 0)
