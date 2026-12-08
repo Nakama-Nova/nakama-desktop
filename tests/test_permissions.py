@@ -11,10 +11,10 @@ from services.session import Session
 # What each built-in role's menu looked like before dynamic roles (the old hardcoded lists).
 OLD_MENU = {
     "owner": {"Home", "New Bill", "Bill History", "Orders", "Buyers", "Letters", "Journal", "Stock", "Materials", "Timber", "Demolition", "Purchases",
-              "Places", "3D Lab", "Restoration", "Designs", "Machines and tools", "Tasks", "Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff",
+              "Places", "Production", "3D Lab", "Restoration", "Designs", "Machines and tools", "Tasks", "Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff",
               "Expenses", "Profit", "Budgets", "Accounts", "Loans", "Reports", "Till", "Activity"},
     "sales": {"Home", "New Bill", "Till", "Bill History", "Orders", "Buyers", "Letters", "Stock", "Places", "Tasks", "Attendance"},
-    "achari": {"Home", "Stock", "Timber", "Tasks", "Attendance", "Wages", "3D Lab", "Machines and tools"},
+    "achari": {"Home", "Stock", "Timber", "Production", "Tasks", "Attendance", "Wages", "3D Lab", "Machines and tools"},
     "artisan": {"Home", "Stock", "Tasks", "Attendance", "Wages", "3D Lab", "Restoration", "Designs"},
     "accountant": {"Accounts", "Loans"},
     "worker": {"Home", "Stock", "Tasks", "Attendance", "Wages", "3D Lab"},

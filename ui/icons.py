@@ -97,6 +97,7 @@ FOR_LABEL = {
     "Restoration": "restore",
     "Designs": "palette",
     "Machines and tools": "tool",
+    "Production": "tool",
     "Attendance": "clock",
     "Wages": "wallet",
     "Statutory pay": "shield",

@@ -205,7 +205,7 @@ class ReceiveDialog(QDialog):
 class PiecesDialog(QDialog):
     """Issue, write off or count: a number of pieces and the reason."""
 
-    def __init__(self, parent, title: str, lot: dict, count: bool = False):
+    def __init__(self, parent, title: str, lot: dict, count: bool = False, jobs: list | None = None):
         super().__init__(parent)
         self.setWindowTitle(f"{title}: {lot['lot_code']}")
         self.setMinimumWidth(380)
@@ -222,17 +222,25 @@ class PiecesDialog(QDialog):
         else:
             self.pieces.setRange(1, max(1, int(lot["pieces"])))
             form.addRow("Pieces", self.pieces)
-        self.note = _line("Which job, or why (at least 3 letters)")
+        self.job = None
+        if jobs:
+            self.job = _combo([("No job", None)] + [(f"{j['job_number']}  {j['what']}".strip(), j["id"]) for j in jobs])
+            form.addRow("Job", self.job)
+        self.note = _line("Not needed when a job is chosen" if jobs else "Which job, or why (at least 3 letters)")
         form.addRow("Note", self.note)
         row, ok = _buttons(self, title)
         ok.clicked.connect(self._check)
         form.addRow(row)
 
     def _check(self, _checked=False):
-        if len(self.note.text().strip()) < 3:
+        note = self.note.text().strip()
+        if len(note) < 3 and (note or not self.job_id()):
             QMessageBox.warning(self, "Note", "Say which job it is for, or why.")
             return
         self.accept()
+
+    def job_id(self) -> str | None:
+        return self.job.currentData() if self.job else None
 
     def get_data(self) -> tuple:
         return self.pieces.value(), self.note.text().strip()
@@ -690,11 +698,18 @@ class TimberScreen(QWidget):
             self._run(lambda: self._svc.seasoning(lot["id"], state), lambda _l: toast(self, "Saved"))
 
     def _take(self, lot: dict, kind: str):
-        d = PiecesDialog(self, "Issue" if kind == "issue" else "Write off", lot)
+        jobs = []
+        if kind == "issue":
+            try:
+                jobs = self._svc.open_jobs()
+            except Exception:  # an older server: issue with a note, as before
+                jobs = []
+        d = PiecesDialog(self, "Issue" if kind == "issue" else "Write off", lot, jobs=jobs)
         if d.exec() == QDialog.DialogCode.Accepted:
             pieces, note = d.get_data()
             call = self._svc.issue if kind == "issue" else self._svc.write_off
-            self._run(lambda: call(lot["id"], pieces, note), lambda _l: toast(self, "Saved"))
+            job = {"job_id": d.job_id()} if d.job_id() else {}
+            self._run(lambda: call(lot["id"], pieces, note, **job), lambda _l: toast(self, "Saved"))
 
     def _saw(self, lot: dict):
         d = SawDialog(self, lot)
