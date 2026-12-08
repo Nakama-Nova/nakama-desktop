@@ -12,11 +12,15 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.5.0",
+        [("Reports", "Sales insights", "Under the GST summary: compare this month with the days before, see what each product earns, who your best and quiet buyers are, and how long stock will last.")],
+    ),
+    (
         "3.4.0",
         [
-            ("Reports", "Sales insights", "Under the GST summary: compare this month with the days before, see what each product earns, who your best and quiet buyers are, and how long stock will last."),
-            ("Timber", "Saw, price and register", "Saw turns logs into planks, Price list keeps your rates (a bill fills them in), and Register prints the forest register of a yard."),
-            ("New Bill", "Timber to another state", "Say where the goods are going: another state is billed with IGST, and a timber bill tells you when it needs an e-way bill."),
+            ("Timber", "Saw logs, price list and register", "Saw turns a log lot into planks. Price list holds your rates, and the bill fills them in. Register prints a yard's forest register."),
+            ("New Bill", "Sales to another state", "Choose where the goods are going: another state is charged IGST. This needs the shop's GSTIN."),
+            ("Bill History", "E-way bill", "On a timber bill, E-way shows whether one is needed, saves the upload file and keeps its number."),
         ],
     ),
     (
