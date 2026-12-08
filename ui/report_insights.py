@@ -1,0 +1,192 @@
+"""
+ui/report_insights.py
+
+Sales insights on the Reports screen, in four tabs:
+
+  Compare          this period against the same number of days before it
+  Product earnings what each product brought in, cost and earned
+  Customers        who spends the most, who has gone quiet, and the walk-in total
+  Stock cover      how many days each selling product's free stock will last
+
+The server does the sums. A report it cannot give (an older server, or no connection) says so
+in its own tab and the others still show.
+"""
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QHeaderView, QLabel, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget
+
+from services.money import inr
+from services.money_service import PERIODS, period_range
+from ui.components.metric_card import MetricCard
+from ui.theme import Colors, Theme
+from ui.workers import load_async
+
+UNAVAILABLE = "This report could not be loaded. Check the connection; an older server does not have it yet."
+
+
+def change_words(percent) -> str:
+    """'up 12.5%' / 'down 3%' / 'no change'; empty figures (nothing before to compare with) say so."""
+    if percent is None:
+        return "nothing before to compare"
+    value = float(percent)
+    if not value:
+        return "no change"
+    return f"{'up' if value > 0 else 'down'} {abs(value):g}%"
+
+
+def _money(value) -> str:
+    return "—" if value is None else inr(float(value))
+
+
+def _table(headers: list[str]) -> QTableWidget:
+    table = QTableWidget(0, len(headers))
+    table.setHorizontalHeaderLabels(headers)
+    table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+    table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+    table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+    table.verticalHeader().setVisible(False)
+    table.setMinimumHeight(240)
+    Theme.style_table(table)
+    return table
+
+
+def _fill(table: QTableWidget, rows: list[list[str]]) -> None:
+    table.setRowCount(len(rows))
+    for r, cells in enumerate(rows):
+        for c, text in enumerate(cells):
+            item = QTableWidgetItem(text)
+            if c:  # the first column is the name; the rest are figures
+                item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            table.setItem(r, c, item)
+
+
+def _note() -> QLabel:
+    label = QLabel("")
+    label.setWordWrap(True)
+    label.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
+    return label
+
+
+class InsightsPanel(QWidget):
+    def __init__(self, service, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._service = service
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        head = QHBoxLayout()
+        head.addWidget(QLabel("Sales insights", styleSheet=Theme.subheading()))
+        head.addStretch()
+        self.period = QComboBox()
+        for label, key in PERIODS:
+            if key != "all":  # a comparison needs a period with a "before"
+                self.period.addItem(label, key)
+        self.period.setStyleSheet(Theme.input_style())
+        self.period.currentIndexChanged.connect(lambda _i: self.refresh())
+        head.addWidget(self.period)
+        root.addLayout(head)
+
+        self.tabs = QTabWidget()
+        root.addWidget(self.tabs)
+
+        page = QWidget()
+        v = QVBoxLayout(page)
+        cards = QHBoxLayout()
+        self.cards = {
+            "revenue": MetricCard("Revenue", "—", Colors.GREEN, icon="💰"),
+            "orders": MetricCard("Bills", "—", Colors.BLUE, icon="🧾"),
+            "average_bill": MetricCard("Average bill", "—", Colors.TEAL, icon="📈"),
+            "discount": MetricCard("Discount given", "—", Colors.ORANGE, icon="🏷️"),
+        }
+        for card in self.cards.values():
+            cards.addWidget(card)
+        v.addLayout(cards)
+        self.compare_note = _note()
+        v.addWidget(self.compare_note)
+        v.addStretch()
+        self.tabs.addTab(page, "Compare")
+
+        page = QWidget()
+        v = QVBoxLayout(page)
+        self.earnings_note = _note()
+        self.earnings = _table(["Product", "Sold", "Revenue", "Cost", "Earned", "Margin"])
+        v.addWidget(self.earnings_note)
+        v.addWidget(self.earnings)
+        self.tabs.addTab(page, "Product earnings")
+
+        page = QWidget()
+        v = QVBoxLayout(page)
+        self.customers_note = _note()
+        v.addWidget(self.customers_note)
+        v.addWidget(QLabel("Spend the most"))
+        self.top = _table(["Buyer", "Phone", "Bills", "Spent", "Last bill"])
+        v.addWidget(self.top)
+        self.quiet_title = QLabel("Gone quiet")
+        v.addWidget(self.quiet_title)
+        self.quiet = _table(["Buyer", "Phone", "Bills", "Spent", "Days away"])
+        v.addWidget(self.quiet)
+        self.tabs.addTab(page, "Customers")
+
+        page = QWidget()
+        v = QVBoxLayout(page)
+        self.cover_note = _note()
+        self.cover = _table(["Product", "Code", "Free stock", "Sold (90 days)", "Days left"])
+        v.addWidget(self.cover_note)
+        v.addWidget(self.cover)
+        self.tabs.addTab(page, "Stock cover")
+
+    def refresh(self) -> None:
+        start, end = period_range(self.period.currentData())
+        load_async(self, lambda: self._service.get_insights(start, end), self.show_data)
+
+    def show_data(self, data: dict) -> None:
+        self._show_compare(data.get("compare"))
+        self._show_earnings(data.get("earnings"))
+        self._show_customers(data.get("customers"))
+        self._show_cover(data.get("cover"))
+
+    def _show_compare(self, compare) -> None:
+        if compare is None:
+            for card in self.cards.values():
+                card.set_value("—")
+            self.compare_note.setText(UNAVAILABLE)
+            return
+        current, previous, change = compare["current"], compare["previous"], compare["change_pct"]
+        for key, card in self.cards.items():
+            card.set_value(str(current[key]) if key == "orders" else _money(current[key]))
+        names = {"revenue": "Revenue", "orders": "Bills", "average_bill": "Average bill", "discount": "Discount"}
+        lines = [
+            f"{names[key]}: {change_words(change.get(key))} (before: {previous[key] if key == 'orders' else _money(previous[key])})"
+            for key in names
+        ]
+        self.compare_note.setText(
+            f"{compare['start_date']} to {compare['end_date']} against {compare['previous_start']} to {compare['previous_end']}.\n"
+            + "\n".join(lines)
+        )
+
+    def _show_earnings(self, rows) -> None:
+        self.earnings_note.setText(
+            UNAVAILABLE if rows is None else "Before tax, biggest earner first. Cost is today's cost; a product without one shows no earnings."
+        )
+        _fill(self.earnings, [
+            [r["name"], str(r["quantity_sold"]), _money(r["revenue"]), _money(r.get("cost")), _money(r.get("earned")),
+             "—" if r.get("margin_pct") is None else f"{float(r['margin_pct']):g}%"]
+            for r in rows or []
+        ])
+
+    def _show_customers(self, data) -> None:
+        if data is None:
+            self.customers_note.setText(UNAVAILABLE)
+            _fill(self.top, [])
+            _fill(self.quiet, [])
+            return
+        walk = data["walk_in"]
+        self.customers_note.setText(f"Walk-in buyers: {walk['bills']} bills, {_money(walk['spent'])}.")
+        self.quiet_title.setText(f"Gone quiet (no bill for {data['quiet_days']} days)")
+        _fill(self.top, [[c["name"], c.get("phone") or "", str(c["bills"]), _money(c["spent"]), c.get("last_bill_on") or ""] for c in data["top"]])
+        _fill(self.quiet, [[c["name"], c.get("phone") or "", str(c["bills"]), _money(c["spent"]), str(c.get("days_since_last") or "")] for c in data["quiet"]])
+
+    def _show_cover(self, rows) -> None:
+        self.cover_note.setText(
+            UNAVAILABLE if rows is None else "Soonest to run out first, from the average of the last 90 days. It does not allow for season."
+        )
+        _fill(self.cover, [[r["name"], r.get("sku") or "", str(r["free_stock"]), str(r["sold_in_window"]), str(r["days_left"])] for r in rows or []])
