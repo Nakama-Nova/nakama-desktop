@@ -145,12 +145,12 @@ def test_filters_are_sent_to_the_server(make):
 
 def test_buttons_follow_what_each_yard_allows(make):
     s = make(ALL)
-    assert [t for t in row_buttons(s)] == ["Ledger", "Move", "Dry", "Issue", "Waste", "Count"]
+    assert [t for t in row_buttons(s)] == ["Ledger", "Move", "Dry", "Issue", "Waste", "Count", "Cost"]
     assert not s.receive_btn.isHidden() and not s.masters_btn.isHidden()
     s = make(["timber:lot:read"])  # an achari: can look
     assert row_buttons(s) == ["Ledger"] and s.receive_btn.isHidden() and s.masters_btn.isHidden()
     s = make(ALL, [lot(status="used_up")])
-    assert row_buttons(s) == ["Ledger"]  # nothing to do to a lot that is used up
+    assert row_buttons(s) == ["Ledger", "Cost"]  # only its bill can still be entered
 
 
 def test_a_depot_manager_gets_buttons_only_for_their_own_yard(make, monkeypatch):
@@ -158,6 +158,16 @@ def test_a_depot_manager_gets_buttons_only_for_their_own_yard(make, monkeypatch)
     monkeypatch.setattr(Session, "_by_plant_unit", {"y1": ["timber:lot:move", "timber:lot:issue"]})
     s._show(s._fetch())
     assert "Issue" in row_buttons(s, 0) and row_buttons(s, 1) == ["Ledger"]
+
+
+def test_the_cost_of_a_lot_can_be_entered_later(make, monkeypatch, qapp):
+    s = make(ALL)
+    s._svc.set_cost = lambda lot_id, cost: s._svc.calls.append(("cost", lot_id, cost))
+    for typed, sent in ((5000.0, "5000.00"), (0.0, None)):  # 0 takes the figure off
+        monkeypatch.setattr(screen_mod.QInputDialog, "getDouble", lambda *a, v=typed: (v, True))
+        s._cost(lot())
+        settle(qapp)
+        assert ("cost", "l-TL-000001", sent) in s._svc.calls
 
 
 def test_the_receive_dialog_works_out_the_volume_as_you_type(qapp):
