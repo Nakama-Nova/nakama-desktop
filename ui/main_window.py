@@ -75,6 +75,7 @@ from ui.places_screen import PlacesScreen
 from ui.till_screen import TillScreen
 from ui.statutory_screen import StatutoryScreen
 from ui.timber_screen import TimberScreen
+from ui.production_screen import ProductionScreen
 from ui.machines_screen import MachinesScreen
 from ui.budgets_screen import BudgetsScreen
 from ui.finance_screen import FinanceScreen
@@ -112,6 +113,7 @@ EMPTY_STATES = {
     "Places": ("No stock counted at a place yet", "Move stock to a place, or receive a purchase there, and it will be listed here.", "horse"),
     "Materials": ("No materials yet", "Wood and other materials you add will be listed here.", "dark"),
     "Purchases": ("No purchases yet", "Record what you buy and it will show here.", "horse"),
+    "Production": ("No jobs yet", "Add a job with New job, then issue timber to it from the Timber screen.", "temple"),
     "3D Lab": ("No 3D models yet", "Scan a carving and its model will appear here.", "dark-horse"),
     "Restoration": ("No restoration jobs yet", "Temple and heritage work you take up will be tracked here.", "pillar"),
     "Designs": ("No designs yet", "Designs you save will be listed here.", "temple"),
@@ -148,6 +150,7 @@ class MainWindow(QMainWindow):
         ("🏚️", "Demolition", 29),
         ("🛒", "Purchases", 9),
         ("📍", "Places", 18),
+        ("🔨", "Production", 33),
         ("🧊", "3D Lab", 7),
         ("🏛️", "Restoration", 14),
         ("🎨", "Designs", 16),
@@ -171,7 +174,7 @@ class MainWindow(QMainWindow):
     NAV_SECTIONS = {
         "Selling": ["New Bill", "Till", "Bill History", "Orders", "Buyers", "Letters", "Journal"],
         "Stock and buying": ["Stock", "Materials", "Timber", "Demolition", "Purchases", "Places"],
-        "Workshop": ["3D Lab", "Restoration", "Designs", "Machines and tools"],
+        "Workshop": ["Production", "3D Lab", "Restoration", "Designs", "Machines and tools"],
         "People and pay": ["Tasks", "Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff"],
         "Money": ["Expenses", "Profit", "Budgets", "Accounts", "Loans", "Reports"],
         "Access": ["Roles", "Activity"],
@@ -192,6 +195,7 @@ class MainWindow(QMainWindow):
         "Timber": ("timber:lot:read",),
         "Purchases": ("purchases:purchase:create",),
         "Places": ("inventory:stock_location:view",),
+        "Production": ("production:job:read",),
         "3D Lab": ("lab:part:read",),
         "Restoration": ("restoration:project:access",),
         "Designs": ("restoration:project:access",),
@@ -448,6 +452,7 @@ class MainWindow(QMainWindow):
         self.journal_view = JournalScreen()
         self.loans_view = LoansScreen()
         self.tasks_view = TasksScreen()
+        self.production_view = ProductionScreen()
 
         self.content_stack.addWidget(self.dashboard_view)  # 0
         self.content_stack.addWidget(self.sales_view)  # 1
@@ -482,6 +487,7 @@ class MainWindow(QMainWindow):
         self.content_stack.addWidget(self.journal_view)  # 30
         self.content_stack.addWidget(self.loans_view)  # 31
         self.content_stack.addWidget(self.tasks_view)  # 32
+        self.content_stack.addWidget(self.production_view)  # 33
 
         Theme.stripe_tables(self)
         self._decorate_empty_states()

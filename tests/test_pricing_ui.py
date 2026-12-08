@@ -134,9 +134,9 @@ def test_the_side_panel_is_grouped_under_headings(qapp):
     w = MainWindow()
     w._sync_timer.stop()
     labels = [label for _, label, _ in w._get_allowed_nav_items()]
-    assert labels == ["Home", "New Bill", "Till", "Bill History", "Orders", "Buyers", "Letters", "Journal", "Stock", "Materials", "Timber", "Demolition", "Purchases", "Places", "3D Lab", "Restoration", "Designs", "Machines and tools", "Tasks", "Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff", "Expenses", "Profit", "Budgets", "Accounts", "Loans", "Reports", "Roles", "Activity"]  # fmt: skip
+    assert labels == ["Home", "New Bill", "Till", "Bill History", "Orders", "Buyers", "Letters", "Journal", "Stock", "Materials", "Timber", "Demolition", "Purchases", "Places", "Production", "3D Lab", "Restoration", "Designs", "Machines and tools", "Tasks", "Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff", "Expenses", "Profit", "Budgets", "Accounts", "Loans", "Reports", "Roles", "Activity"]  # fmt: skip
     assert headings(w) == ["Selling", "Stock and buying", "Workshop", "People and pay", "Money", "Access"]
-    assert sorted(i for _, _, i in w.NAV_ITEMS) == list(range(33))  # every page is still reachable, once
+    assert sorted(i for _, _, i in w.NAV_ITEMS) == list(range(34))  # every page is still reachable, once
     assert {label for names in w.NAV_SECTIONS.values() for label in names} == set(labels) - {"Home"}
 
 

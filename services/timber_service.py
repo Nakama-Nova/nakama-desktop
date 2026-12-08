@@ -143,8 +143,12 @@ class TimberService:
     def move(self, lot_id: str, place_id: str, bay: str | None, note: str | None = None) -> dict:
         return self._act(lot_id, "move", {"place_id": place_id, "bay": bay or None, "note": note or None})
 
-    def issue(self, lot_id: str, pieces: int, note: str) -> dict:
-        return self._act(lot_id, "issue", {"pieces": pieces, "note": note})
+    def open_jobs(self) -> list:
+        """Production jobs that can still take wood."""
+        return self._api._get("/timber/open-jobs", self._t(), quiet=True) or []
+
+    def issue(self, lot_id: str, pieces: int, note: str, job_id: str | None = None) -> dict:
+        return self._act(lot_id, "issue", {"pieces": pieces, "note": note or None, "job_id": job_id})
 
     def write_off(self, lot_id: str, pieces: int, note: str) -> dict:
         return self._act(lot_id, "write-off", {"pieces": pieces, "note": note})
