@@ -12,6 +12,14 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.4.0",
+        [
+            ("Timber", "Saw logs, price list and register", "Saw turns a log lot into planks. Price list holds your rates, and the bill fills them in. Register prints a yard's forest register."),
+            ("New Bill", "Sales to another state", "Choose where the goods are going: another state is charged IGST. This needs the shop's GSTIN."),
+            ("Bill History", "E-way bill", "On a timber bill, E-way shows whether one is needed, saves the upload file and keeps its number."),
+        ],
+    ),
+    (
         "3.3.1",
         [("Home", "A new side panel", "The menu now floats beside the page and keeps one group open at a time. Click a group name to open it; Ctrl+K still jumps to any screen.")],
     ),
