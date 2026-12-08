@@ -137,6 +137,9 @@ class TimberService:
     def receive(self, data: dict) -> dict:
         return self._api._post("/timber/lots", self._t(), json=data, quiet=True)
 
+    def set_cost(self, lot_id: str, cost_total: str | None) -> dict:
+        return self._api._put(f"/timber/lots/{lot_id}/cost", self._t(), json={"cost_total": cost_total})
+
     def _act(self, lot_id: str, action: str, body: dict) -> dict:
         return self._api._post(f"/timber/lots/{lot_id}/{action}", self._t(), json=body, quiet=True)
 

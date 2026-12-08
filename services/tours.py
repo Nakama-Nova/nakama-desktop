@@ -12,6 +12,10 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.6.1",
+        [("Timber", "Enter a lot's cost later", "Cost on a lot sets or corrects what the whole lot cost, even after it is used up. The wood cost on its production jobs follows.")],
+    ),
+    (
         "3.6.0",
         [
             ("Production", "Jobs and their wood", "New job says what is being made. Open a job's wood to issue timber to it from the yard, give back what was not used, and see what the wood cost."),
