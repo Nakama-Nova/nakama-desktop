@@ -98,6 +98,17 @@ class TimberService:
     def save_price_pdf(self) -> Path:
         return save_pdf(self._api, self._t(), "/timber/prices.pdf", "timber-price-list.pdf", "price list")
 
+    # ----- forest register
+    def licence(self, place_id: str) -> str | None:
+        return (self._api._get(f"/timber/yards/{place_id}/licence", self._t()) or {}).get("licence_no")
+
+    def save_licence(self, place_id: str, number: str):
+        return self._api._put(f"/timber/yards/{place_id}/licence", self._t(), json={"licence_no": number or None})
+
+    def save_register_pdf(self, place_id: str, start: str, end: str) -> Path:
+        params = {"place_id": place_id, "start_date": start, "end_date": end}
+        return save_pdf(self._api, self._t(), "/timber/register.pdf", f"timber-register-{start}-to-{end}.pdf", "register", params)
+
     # ----- lots
     def lots(self, status: str = "in_stock", place_id: str | None = None, species_id: str | None = None,
              seasoning: str | None = None, q: str | None = None) -> list:
