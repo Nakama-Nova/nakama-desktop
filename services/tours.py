@@ -12,6 +12,10 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.7.0",
+        [("Production", "See the carving design", "Press Design on a job to see the pictures for what is being made, and where each one is carved.")],
+    ),
+    (
         "3.6.0",
         [
             ("Production", "Jobs and their wood", "New job says what is being made. Open a job's wood to issue timber to it from the yard, give back what was not used, and see what the wood cost."),
