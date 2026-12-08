@@ -55,7 +55,9 @@ from services.session import Session
 from ui.components.interactive import action_buttons
 from ui.errors import handle_permissions
 from ui.expenses_screen import METHODS, date_edit, dialog_buttons, iso, money_spin
+from ui.forms import run_form
 from ui.letters_screen import issue_letter, show_letter
+from ui.online_payments_dialog import OnlinePaymentsDialog
 from ui.components.metric_card import MetricCard
 from ui.theme import Colors, Fonts, Theme
 from ui.workers import load_async
@@ -485,6 +487,11 @@ class OrdersScreen(QWidget):
         refresh.setStyleSheet(Theme.btn_secondary())
         refresh.clicked.connect(self.refresh_async)
         head.addWidget(refresh)
+        online = IconButton("💳  Online payments")
+        online.setStyleSheet(Theme.btn_secondary())
+        online.clicked.connect(self._online_payments)
+        online.setVisible(Session.can("sales:online_payments:manage"))
+        head.addWidget(online)
         self.new_btn = IconButton("➕  New order")
         self.new_btn.setStyleSheet(Theme.btn_primary())
         self.new_btn.clicked.connect(self._new)
@@ -831,6 +838,11 @@ class OrdersScreen(QWidget):
             if changes:
                 self._svc.update(o["id"], changes)
                 self.refresh_data()
+
+    @handle_permissions
+    def _online_payments(self, _checked=False):
+        d = OnlinePaymentsDialog(self, self._svc.online_payments())
+        run_form(d, self._svc.save_online_payments, failed="Could not save the Razorpay setup")
 
     @handle_permissions
     def _new(self, _checked=False):
