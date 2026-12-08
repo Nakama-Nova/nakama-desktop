@@ -947,19 +947,21 @@ class SalesScreen(QWidget):
     def _update_totals(self):
         subtotal = sum(c.base for c in self._cart)
         total_gst = sum(c.base * c.gst_pct / 100 for c in self._cart)
-        cgst = total_gst / 2
-        sgst = total_gst / 2
         gross = subtotal + total_gst
         discount = discount_amount(gross, self.discount_kind.currentData(), self.discount_in.value())
         grand_total = gross - discount
         self._discount, self._total = discount, grand_total
+        # GST is on what is paid, so a discount shrinks the tax too (as the server bills it)
+        total_gst *= grand_total / gross if gross else 0
+        cgst = sgst = total_gst / 2
+        before_gst = subtotal - (grand_total - total_gst)
 
         self.subtotal_lbl.setText(inr(subtotal))
         self.cgst_lbl.setText(inr(cgst))
         self.sgst_lbl.setText(inr(sgst))
         self.igst_lbl.setText(inr(total_gst))
         self._show_tax_rows(self._supply_away())
-        self.discount_lbl.setText(f"-{inr(discount)}" if discount else inr(0))
+        self.discount_lbl.setText(f"-{inr(before_gst)}" if discount else inr(0))
         self.grandtotal_lbl.setText(inr(grand_total))
         if not self._received_touched:  # until the cashier types an amount, the customer pays it all
             self.received_in.blockSignals(True)
@@ -1307,7 +1309,7 @@ class SalesScreen(QWidget):
         elif kind == "balance":
             note = f"\n\nBalance to collect: {inr(rupees)}."
         # An older server would ignore the discount or the payment and bill in full: say so, never silently.
-        if float(sale_data.get("discount") or 0) != self._discount or (
+        if (self._discount and not float(sale_data.get("discount") or 0)) or (
             sale_data.get("payment_status") and sale_data["payment_status"] != pay["payment_status"]
         ):
             note += (

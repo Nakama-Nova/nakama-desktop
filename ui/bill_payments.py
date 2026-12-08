@@ -263,7 +263,8 @@ class ReturnDialog(QDialog):
         """The estimate; the server's figure on the credit note is the real one."""
         return refund_estimate(
             [(it.get("total_price"), int(it.get("quantity") or 0), s.value()) for it, s in zip(self._items, self.spins)],
-            self._sale.get("discount"),
+            # newer bills have the discount already off each line's total
+            0 if any(it.get("discount") is not None for it in self._items) else self._sale.get("discount"),
         )
 
     def _recount(self, _v=0):
