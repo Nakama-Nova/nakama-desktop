@@ -12,6 +12,13 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.7.0",
+        [
+            ("Home", "How to use any screen", "The How to use button at the bottom of the menu explains each screen with a small example. Choose Everything or one group."),
+            ("Production", "See the carving design", "Press Design on a job to see the pictures for what is being made, and where each one is carved."),
+        ],
+    ),
+    (
         "3.6.1",
         [("Timber", "Enter a lot's cost later", "Cost on a lot sets or corrects what the whole lot cost, even after it is used up. The wood cost on its production jobs follows.")],
     ),

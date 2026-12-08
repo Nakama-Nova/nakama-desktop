@@ -200,6 +200,7 @@ EMOJI = {
     "↩": "undo", "\U0001f3e0": "home", "\U0001f310": "globe", "\U0001f4c5": "calendar",
     "\U0001f3ed": "tool", "\U0001f6e1": "shield", "\U0001f5a8": "printer", "\U0001faaa": "idcard",
     "\U0001f30d": "globe", "\U0001f4df": "idcard", "\u2728": "sparkle",
+    "\U0001f4d6": "book",
 }
 
 _COLOR = re.compile(r"(?<![\w-])color:\s*([^;}]+)")
