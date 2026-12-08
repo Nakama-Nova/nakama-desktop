@@ -34,6 +34,8 @@ def test_till_sends_discount_and_payment_and_blocks_offline_discount(qapp, monke
     s.discount_kind.setCurrentIndex(1)
     s.discount_in.setValue(10)  # 10 % of 1180
     assert s._discount == 118 and s._total == 1062 and s.received_in.value() == 1062
+    # GST is shown on the discounted amount: 1000 - 100 + 81 + 81 = 1062
+    assert "100" in s.discount_lbl.text() and "81" in s.cgst_lbl.text() and "81" in s.sgst_lbl.text()
     s.received_in.setValue(500)  # the cashier types an amount: part paid, then it stays put
     s.pay_pick.setCurrentIndex(1)
     assert s._payment() == {"payment_method": "upi", "payment_status": "partial"}

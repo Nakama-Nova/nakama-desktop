@@ -12,6 +12,13 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.8.0",
+        [
+            ("Orders", "Take payments online", "Owner: press Online payments to enter your Razorpay keys and switch it on. Customers can then pay a confirmed order on the website."),
+            ("New Bill", "A discount lowers the GST", "GST is now charged on what the customer pays, and a discounted bill shows the discount on each line."),
+        ],
+    ),
+    (
         "3.7.0",
         [
             ("Home", "How to use any screen", "The How to use button at the bottom of the menu explains each screen with a small example. Choose Everything or one group."),

@@ -68,6 +68,13 @@ class OrdersService:
             body["notes"] = notes
         return self._api._patch(f"/orders/{order_id}/status", self._t(), json=body)
 
+    def online_payments(self) -> dict:
+        """The Razorpay setup (owner). Secrets are never sent back, only whether they are saved."""
+        return self._api._get("/online-payments/settings", self._t())
+
+    def save_online_payments(self, data: dict) -> dict:
+        return self._api._put("/online-payments/settings", self._t(), json=data)
+
     def add_payment(self, order_id: str, data: dict) -> dict:
         return self._api._post(f"/orders/{order_id}/payments", self._t(), json=data)
 
