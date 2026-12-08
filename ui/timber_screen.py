@@ -540,7 +540,7 @@ class TimberScreen(QWidget):
         root.addLayout(filt)
 
         self.table = _table(COLS)
-        self.table.setColumnWidth(C_ACTIONS, 380)
+        self.table.setColumnWidth(C_ACTIONS, 440)
         self.table.horizontalHeader().setSectionResizeMode(C_ACTIONS, QHeaderView.ResizeMode.Fixed)
         self.table.cellDoubleClicked.connect(lambda r, _c: self._ledger(self._lots[r]) if 0 <= r < len(self._lots) else None)
         root.addWidget(self.table, 1)
@@ -623,6 +623,8 @@ class TimberScreen(QWidget):
             acts += [("Issue", lambda l=lot: self._take(l, "issue"), "Pieces to a job"),
                      ("Waste", lambda l=lot: self._take(l, "write-off"), "Lost, rotted or cut to waste"),
                      ("Count", lambda l=lot: self._count(l), "Set the pieces after a stock count")]
+        if Session.can(ts.RECEIVE, pid):  # a used-up lot still has a bill to enter
+            acts.append(("Cost", lambda l=lot: self._cost(l), "What the whole lot cost"))
         return action_buttons(acts)
 
     # ------------------------------------------------------------------ actions
@@ -719,6 +721,14 @@ class TimberScreen(QWidget):
                 lambda: self._svc.convert(lot["id"], pieces, outputs, note),
                 lambda made: toast(self, f"Sawn into {', '.join(x['lot_code'] for x in made['lots'])}; waste {made['waste_cft']} cft"),
             )
+
+    def _cost(self, lot: dict):
+        cost, ok = QInputDialog.getDouble(
+            self, f"Cost of {lot['lot_code']}", "What the whole lot cost, ₹ (0 if not known)",
+            float(lot.get("cost_total") or 0), 0, 99_999_999, 2,
+        )
+        if ok:
+            self._run(lambda: self._svc.set_cost(lot["id"], f"{cost:.2f}" if cost else None), lambda _l: toast(self, "Cost saved"))
 
     def _count(self, lot: dict):
         d = PiecesDialog(self, "Count", lot, count=True)
