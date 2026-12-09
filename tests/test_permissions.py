@@ -12,14 +12,14 @@ from services.session import Session
 OLD_MENU = {
     "owner": {"Home", "New Bill", "Bill History", "Orders", "Buyers", "Letters", "Journal", "Stock", "Materials", "Timber", "Demolition", "Purchases",
               "Places", "Production", "3D Lab", "Restoration", "Designs", "Machines and tools", "Tasks", "Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff",
-              "Expenses", "Profit", "Budgets", "Accounts", "Loans", "Reports", "Till", "Activity"},
+              "Expenses", "Profit", "Budgets", "Accounts", "Loans", "Reports", "Till", "Activity", "Backup"},
     "sales": {"Home", "New Bill", "Till", "Bill History", "Orders", "Buyers", "Letters", "Stock", "Places", "Tasks", "Attendance"},
     "achari": {"Home", "Stock", "Timber", "Production", "Tasks", "Attendance", "Wages", "3D Lab", "Machines and tools"},
     "artisan": {"Home", "Stock", "Tasks", "Attendance", "Wages", "3D Lab", "Restoration", "Designs"},
     "accountant": {"Accounts", "Loans"},
     "worker": {"Home", "Stock", "Tasks", "Attendance", "Wages", "3D Lab"},
 }
-OLD_MENU["manager"] = OLD_MENU["owner"] - {"Staff", "Restoration", "Designs", "Activity", "Demolition"}
+OLD_MENU["manager"] = OLD_MENU["owner"] - {"Staff", "Restoration", "Designs", "Activity", "Backup", "Demolition"}
 
 # role -> actions the screens check, with the old answer (owner/manager/... lists in the old code)
 OLD_BUTTONS = {
