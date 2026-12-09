@@ -47,6 +47,7 @@ class SalesService:
         payment_status: str | None = None,
         payments: list | None = None,
         place_of_supply: str | None = None,
+        counter_payment_id: str | None = None,
     ) -> dict | None:
         """POST /sales and return the SaleResponse dict. discount is rupees off the bill total;
         payments is [{"amount", "method"}, ...] when the bill is paid in more than one way."""
@@ -61,6 +62,8 @@ class SalesService:
             paid["payments"] = payments
         if place_of_supply:
             paid["place_of_supply"] = place_of_supply
+        if counter_payment_id:
+            paid["counter_payment_id"] = counter_payment_id
         if location_id is None:  # the common case: one shop, which the server fills in
             return self._api.create_sale(self._token(), items, customer_id, client_id, **paid)
         return self._api.create_sale(self._token(), items, customer_id, client_id, location_id, **paid)
@@ -111,6 +114,20 @@ class SalesService:
         """Take goods back: items [{"sale_item_id", "quantity"}]. Returns the credit note."""
         body = {"items": items, "reason": reason, "refund_method": refund_method, "restock": restock}
         return self._api._post(f"/sales/{sale_id}/returns", self._token(), json=body)
+
+    # Razorpay at the counter -------------------------------------------------
+    def razorpay_on(self) -> bool:
+        got = self._api._get("/online-payments/available", self._token(), quiet=True)
+        return bool(got and got.get("enabled"))
+
+    def counter_start(self, amount: float) -> dict:
+        return self._api._post("/online-payments/counter", self._token(), json={"amount": f"{amount:.2f}"})
+
+    def counter_status(self, payment_id: str) -> dict:
+        return self._api._get(f"/online-payments/counter/{payment_id}", self._token(), quiet=True)
+
+    def counter_cancel(self, payment_id: str) -> dict:
+        return self._api._post(f"/online-payments/counter/{payment_id}/cancel", self._token(), json={}, quiet=True)
 
     def is_online(self) -> bool:
         return self._api.health_check()

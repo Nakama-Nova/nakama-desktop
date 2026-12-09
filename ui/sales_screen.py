@@ -397,6 +397,12 @@ class SalesScreen(QWidget):
         self.upi_btn.setVisible(False)
         self.upi_btn.clicked.connect(self._show_upi)
         col.addWidget(self.upi_btn)
+        self.razorpay_btn = IconButton("Take by Razorpay")
+        self.razorpay_btn.setToolTip("Cards, UPI and net banking. Shows a QR and makes the bill once paid. Razorpay charges a fee.")
+        self.razorpay_btn.setStyleSheet(Theme.btn("secondary", "sm", outline=True))
+        self.razorpay_btn.setVisible(False)  # shown once the server says online payments are on
+        self.razorpay_btn.clicked.connect(self._take_razorpay)
+        col.addWidget(self.razorpay_btn)
         rrow.addWidget(rrow_lbl)
         rrow.addWidget(self.received_in, 1)
         col.addLayout(rrow)
@@ -497,12 +503,53 @@ class SalesScreen(QWidget):
         self._load_items()
         load_async(self, self._fetch_context, self._show_context)
         self._load_tax_state()
+        self._load_razorpay()
 
     def refresh_async(self, _checked=False):
         """The items (the last saved list when offline), the places and the holds, all in the
         background: the window never waits for the server."""
         load_async(self, self._fetch_context, self._show_context)
         self._load_tax_state()
+        self._load_razorpay()
+
+    # ------------------------------------------------------------------
+    # Razorpay at the counter
+    # ------------------------------------------------------------------
+    _counter_paid: dict | None = None  # money Razorpay already has for the bill on screen
+
+    def _load_razorpay(self):
+        run_async(self._sales_service.razorpay_on, lambda on: self.razorpay_btn.setVisible(on is True), lambda _e: None)
+
+    @handle_permissions
+    def _take_razorpay(self, _checked=False):
+        if self._bill_in_flight or not self._ready_to_bill():
+            return
+        if self._split_rows:
+            QMessageBox.information(self, "Razorpay", "Razorpay takes the whole bill. Remove the split payment first.")
+            return
+        if not self._sales_service.is_online():
+            QMessageBox.information(self, "Razorpay", "Razorpay needs an internet connection.")
+            return
+        total = round(self._total, 2)
+        started = self._sales_service.counter_start(total)
+        if started["paid"]:  # taken earlier, and no bill was made from it
+            answer = QMessageBox.question(
+                self, "Already paid",
+                f"Razorpay already has {inr(total)} ({started['payment_id']}) with no bill made for it.\n\n"
+                "Use it for this bill?",
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            paid = started
+        else:
+            from ui.razorpay_dialog import RazorpayDialog
+
+            dialog = RazorpayDialog(self, started, self._sales_service)
+            dialog.exec()
+            paid = dialog.paid
+        if paid:
+            self._counter_paid = {"id": paid["id"], "total": self._total}
+            self._generate_invoice()
 
     # ------------------------------------------------------------------
     # IGST: goods going to another state
@@ -861,6 +908,7 @@ class SalesScreen(QWidget):
 
     def _clear_cart(self):
         self._bill_key = None
+        self._counter_paid = None
         self._note("", "muted")
         self.pay_pick.setCurrentIndex(self._default_payment_index())  # back to the usual for the next bill
         self._cart.clear()
@@ -1077,6 +1125,8 @@ class SalesScreen(QWidget):
 
     def _payment(self) -> dict:
         """What to tell the server about payment: the method and paid / part paid, or just "pending"."""
+        if self._counter_paid and self._counter_paid["total"] == self._total:
+            return {"payment_method": "razorpay", "payment_status": "paid", "counter_payment_id": self._counter_paid["id"]}
         method = self.pay_pick.currentData()
         if method is None:  # "Not paid yet"
             return {"payment_status": "pending"}
@@ -1101,6 +1151,14 @@ class SalesScreen(QWidget):
 
     def _save_offline(self, customer_name: str, phone: str, client_id: str) -> bool:
         pay = self._payment()
+        if "counter_payment_id" in pay:  # a bill saved on this computer would lose the Razorpay payment
+            QMessageBox.warning(
+                self,
+                "Paid, but no bill yet",
+                "Razorpay has the money, but there is no connection to make the bill.\n\n"
+                "Do not take it again. When the connection is back, press Create bill.",
+            )
+            return False
         if any(c.timber for c in self._cart):
             QMessageBox.warning(
                 self,
@@ -1158,24 +1216,10 @@ class SalesScreen(QWidget):
     def _generate_invoice(self):
         if self._bill_in_flight:
             return  # this bill is already on its way: a second press (or Ctrl+Enter) must not send it twice
+        if not self._ready_to_bill():
+            return
         phone = self.phone_input.text().strip()
         customer_name = self.customer_input.text().strip()
-
-        if not phone:
-            QMessageBox.warning(
-                self, "Missing Info", "Please enter the buyer's phone number."
-            )
-            return
-        if not customer_name:
-            QMessageBox.warning(self, "Missing Info", "Please enter the buyer's name.")
-            return
-        if not self._cart:
-            QMessageBox.warning(self, "Empty Bill", "Please add at least one item.")
-            return
-        problem = gst.gstin_problem(self.gstin_input.text())
-        if problem:
-            QMessageBox.warning(self, "Buyer's GSTIN", problem + "\n\nCorrect it, or clear it for a buyer without one.")
-            return
 
         client_id = self._client_id_for_cart(phone)
         request = self._bill_request(customer_name, phone, client_id)
@@ -1186,6 +1230,28 @@ class SalesScreen(QWidget):
         self._bill_worker = worker  # kept until it answers
         self._bill_in_flight = True
         worker.start()
+
+    def _ready_to_bill(self) -> bool:
+        """The buyer, the lines and the GSTIN are in order; says what is missing otherwise."""
+        phone = self.phone_input.text().strip()
+        customer_name = self.customer_input.text().strip()
+
+        if not phone:
+            QMessageBox.warning(
+                self, "Missing Info", "Please enter the buyer's phone number."
+            )
+            return False
+        if not customer_name:
+            QMessageBox.warning(self, "Missing Info", "Please enter the buyer's name.")
+            return False
+        if not self._cart:
+            QMessageBox.warning(self, "Empty Bill", "Please add at least one item.")
+            return False
+        problem = gst.gstin_problem(self.gstin_input.text())
+        if problem:
+            QMessageBox.warning(self, "Buyer's GSTIN", problem + "\n\nCorrect it, or clear it for a buyer without one.")
+            return False
+        return True
 
     def _bill_request(self, customer_name: str, phone: str, client_id: str) -> dict:
         """Everything the worker needs, copied now, so it never reads a widget."""
@@ -1304,9 +1370,11 @@ class SalesScreen(QWidget):
 
         note = ""
         kind, rupees = change_or_balance(self._total, self._received())
+        if "counter_payment_id" in pay:  # Razorpay took the whole bill, whatever the Received box says
+            rupees = 0
         if pay["payment_status"] != "pending" and kind == "change" and rupees and pay.get("payment_method") == "cash":
             note = f"\n\nHand back {inr(rupees)}."
-        elif kind == "balance":
+        elif kind == "balance" and rupees:
             note = f"\n\nBalance to collect: {inr(rupees)}."
         # An older server would ignore the discount or the payment and bill in full: say so, never silently.
         if (self._discount and not float(sale_data.get("discount") or 0)) or (

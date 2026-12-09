@@ -605,9 +605,11 @@ class APIClient:
         payment_status: str | None = None,
         payments: list | None = None,
         place_of_supply: str | None = None,
+        counter_payment_id: str | None = None,
     ) -> dict | None:
         """
         POST /sales
+        counter_payment_id: a Razorpay payment taken at the counter; the server records it.
         payments: [{"amount", "method"}, ...] for a bill paid in more than one way.
         discount: rupees off the bill total (items + GST). payment_method / payment_status:
         how it was paid (paid, partial, pending); left out, the server records "pending".
@@ -635,6 +637,8 @@ class APIClient:
             payload["payment_method"] = payment_method
         if payment_status is not None:
             payload["payment_status"] = payment_status
+        if counter_payment_id:
+            payload["counter_payment_id"] = counter_payment_id
         try:
             return self._post("/sales", token, json=payload)
         except ForbiddenError:
