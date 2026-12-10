@@ -144,6 +144,10 @@ GUIDE = {
         "Who did what, when and from which computer. Pick a day, a person or a word.",
         "a bill is missing. Type 'delete' in Find and press Enter to see who removed it.",
     ),
+    "Backup": (
+        "The copy of everything kept in Google Drive: when it last ran, when it runs next, and Back up now.",
+        "before changing many prices, press Back up now, then Refresh after a few minutes.",
+    ),
 }
 
 

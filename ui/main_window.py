@@ -54,6 +54,7 @@ from ui.materials_screen import MaterialsScreen
 from ui.purchases_screen import PurchasesScreen
 from services import activity_service, guide, tours
 from ui.activity_screen import ActivityScreen
+from ui.backup_screen import BackupScreen
 from services.agreement_service import SIGNATURE
 from ui.demolition_agreement import SignatureDialog
 from ui.demolition_screen import DemolitionScreen
@@ -171,6 +172,7 @@ class MainWindow(QMainWindow):
         ("📊", "Reports", 5),
         ("🔑", "Roles", 22),
         ("🕘", "Activity", 27),
+        ("☁", "Backup", 34),
     ]
     NAV_SECTIONS = {
         "Selling": ["New Bill", "Till", "Bill History", "Orders", "Buyers", "Letters", "Journal"],
@@ -178,7 +180,7 @@ class MainWindow(QMainWindow):
         "Workshop": ["Production", "3D Lab", "Restoration", "Designs", "Machines and tools"],
         "People and pay": ["Tasks", "Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff"],
         "Money": ["Expenses", "Profit", "Budgets", "Accounts", "Loans", "Reports"],
-        "Access": ["Roles", "Activity"],
+        "Access": ["Roles", "Activity", "Backup"],
     }
     # A menu entry shows when the user may use its main action (any one of these).
     NAV_ACTIONS = {
@@ -214,6 +216,7 @@ class MainWindow(QMainWindow):
         "Reports": ("reports:report:read",),
         "Roles": ("iam:role:read",),
         "Activity": ("activity:log:read",),
+        "Backup": ("system:backup:read",),
         "Demolition": ("demolition:building:read",),
         "Daily labour": ("labour:casual:read",),
     }
@@ -455,6 +458,7 @@ class MainWindow(QMainWindow):
         self.timber_view = TimberScreen()
         self.statutory_view = StatutoryScreen()
         self.activity_view = ActivityScreen()
+        self.backup_view = BackupScreen()
         self.labour_view = LabourScreen()
         self.demolition_view = DemolitionScreen()
         self.journal_view = JournalScreen()
@@ -496,6 +500,7 @@ class MainWindow(QMainWindow):
         self.content_stack.addWidget(self.loans_view)  # 31
         self.content_stack.addWidget(self.tasks_view)  # 32
         self.content_stack.addWidget(self.production_view)  # 33
+        self.content_stack.addWidget(self.backup_view)  # 34
 
         Theme.stripe_tables(self)
         self._decorate_empty_states()
