@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 _KEYRING_SERVICE = "NakamaDesk"
 _KEYRING_TOKEN_KEY = "auth_token"
 _KEYRING_ROLE_KEY = "auth_role"
+_KEYRING_REFRESH_KEY = "refresh_token"
 
 
 def _permissions_cache_path() -> Path:
@@ -110,6 +111,19 @@ def _persist_role(role: str | None) -> None:
         logger.exception("Failed to persist session role to keyring")
 
 
+def _persist_refresh(token: str | None) -> None:
+    kr = _keyring()
+    if kr is None:
+        return
+    try:
+        if token:
+            kr.set_password(_KEYRING_SERVICE, _KEYRING_REFRESH_KEY, token)
+        else:
+            _delete_password_quietly(kr, _KEYRING_SERVICE, _KEYRING_REFRESH_KEY)
+    except Exception:
+        logger.exception("Failed to persist the refresh token to keyring")
+
+
 def _token_payload(token: str) -> dict:
     """The JWT's claims, decoded without checking the signature (the server's job)."""
     payload_segment = token.split(".")[1]
@@ -156,6 +170,7 @@ class Session(metaclass=_SessionMeta):
 
     _token: str | None = None
     _role: str | None = None  # the role's key: a built-in one or any custom role
+    _refresh: str | None = None  # buys a new token when this one runs out
     _allowed: list[str] | None = None  # actions from GET /iam/me; None = not known (old server)
     _by_plant_unit: dict[str, list[str]] = {}
     _remember: bool = True  # False: the login lives only until the program closes
@@ -172,12 +187,32 @@ class Session(metaclass=_SessionMeta):
         if not remember:
             _persist_token(None)
             _persist_role(None)
+            _persist_refresh(None)
 
     @classmethod
     def set_token(cls, token: str) -> None:
         cls._token = token
         if cls._remember:
             _persist_token(token)
+
+    @classmethod
+    def get_refresh(cls) -> str | None:
+        return cls._refresh
+
+    @classmethod
+    def set_refresh(cls, token: str | None) -> None:
+        """None: an older server, which cannot keep us signed in."""
+        cls._refresh = token
+        if cls._remember:
+            _persist_refresh(token)
+
+    @classmethod
+    def expires_within(cls, seconds: int) -> bool:
+        """Whether the token has run out, or will within `seconds`."""
+        try:
+            return _token_payload(cls._token)["exp"] - time.time() < seconds
+        except Exception:
+            return False  # cannot tell: let the server say
 
     @classmethod
     def get_role(cls) -> str | None:
@@ -244,9 +279,11 @@ class Session(metaclass=_SessionMeta):
     def clear_token(cls) -> None:
         cls._token = None
         cls._role = None
+        cls._refresh = None
         cls._allowed, cls._by_plant_unit = None, {}
         _persist_token(None)
         _persist_role(None)
+        _persist_refresh(None)
 
     @classmethod
     def get_user_id(cls) -> str | None:
@@ -277,8 +314,9 @@ class Session(metaclass=_SessionMeta):
         Attempt to restore a previously persisted session (called once at
         app startup, before deciding whether to show the login screen).
 
-        An expired token is normally discarded. If `allow_expired` is given and
-        returns True (the caller found the server unreachable), it is kept instead:
+        An expired token is renewed with the refresh token. Without one (or if the
+        server refuses it) it is discarded. If the server cannot be reached and
+        `allow_expired` is given and returns True, it is kept instead:
         signing in needs the server, but the counter must still open and bill
         offline. The server rejects the stale token later, which sends the user
         to sign in again.
@@ -296,10 +334,24 @@ class Session(metaclass=_SessionMeta):
 
         if not token:
             return False
+        try:
+            cls._refresh = kr.get_password(_KEYRING_SERVICE, _KEYRING_REFRESH_KEY) or None
+        except Exception:
+            logger.exception("Failed to read the refresh token from keyring")
         expired = _is_token_expired(token)
+        if expired and cls._refresh:
+            from services.api_client import renew_session
+
+            cls._token = token
+            try:
+                if not renew_session(token):  # signed out elsewhere, or unused too long
+                    cls.clear_token()
+                    return False
+                token, expired = cls._token, False
+            except Exception:
+                logger.warning("Could not renew the sign-in yet")
         if expired and not (allow_expired and allow_expired()):
-            _persist_token(None)
-            _persist_role(None)
+            cls.clear_token()
             return False
 
         role = None
