@@ -85,6 +85,43 @@ def test_product_form_collects_everything_the_website_needs(qapp):
     assert data["description"] is None and data["hsn_code"] is None
 
 
+def test_product_page_details_round_trip_and_clear(qapp):
+    saved = {
+        "name": "Bed",
+        "highlights": ["Carved headboard", "Solid teak"],
+        "specs": [{"label": "Finish", "value": "Matte"}, {"label": "Size", "value": "King: 78 x 72"}],
+        "care_instructions": "Dust it.\nKeep it dry.",
+        "warranty": "Ask us",
+    }
+    d = ItemDialog(None, saved, [])
+    data = d.get_data()
+    assert d.problems() == []
+    assert {k: data[k] for k in saved if k != "name"} == {k: v for k, v in saved.items() if k != "name"}
+
+    for box in (d.highlights, d.specs, d.care, d.warranty):
+        box.setPlainText("  \n")
+    data = d.get_data()
+    assert [data[k] for k in ("highlights", "specs", "care_instructions", "warranty")] == [None] * 4
+
+
+@pytest.mark.parametrize(
+    "field, text",
+    [
+        ("highlights", "\n".join(["x"] * 9)),
+        ("highlights", "x" * 201),
+        ("specs", "no colon here"),
+        ("specs", "Finish:"),
+        ("specs", "x" * 41 + ": y"),
+        ("care", "x" * 1001),
+        ("warranty", "x" * 501),
+    ],
+)
+def test_product_page_details_are_checked_before_saving(qapp, field, text):
+    d = ItemDialog(None, None, [])
+    getattr(d, field).setPlainText(text)
+    assert [w for w, _message in d.problems()] == [getattr(d, field)]
+
+
 def test_editing_never_overwrites_stock(qapp):
     existing = {"name": "Chair", "sku": "C", "current_stock": 7, "gst_percent": "18.00", "category_id": "c1"}
     d = ItemDialog(None, existing, [{"id": "c1", "name": "Chairs"}], [])
