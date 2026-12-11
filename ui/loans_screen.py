@@ -88,6 +88,7 @@ def _date(day: QDate) -> QDateEdit:
     box = QDateEdit(day)
     box.setCalendarPopup(True)
     box.setDisplayFormat("dd MMM yyyy")
+    box.setStyleSheet(Theme.input_style())
     return box
 
 
@@ -190,6 +191,7 @@ class LoanDialog(_Form):
         self.cost = QLabel()
         self.cost.setWordWrap(True)
         self.cost.setStyleSheet("font-weight: 600;")
+        self.cost.setMinimumHeight(3 * self.cost.fontMetrics().lineSpacing() + 6)  # a form clips a wrapped label
         for label, widget in (
             ("From *", self.lender), ("Kind", self.source), ("Taken on", self.day), ("Amount *", self.amount),
             ("Received by", self.method), ("Interest", self.interest), ("Rate *", self.rate), ("Rate is", self.basis),
