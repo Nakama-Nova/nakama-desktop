@@ -495,8 +495,11 @@ class APIClient:
     # ------------------------------------------------------------------
     # Auth
     # ------------------------------------------------------------------
-    def login(self, username: str, password: str) -> dict | None:
+    def login(self, username: str, password: str, otp: str | None = None) -> dict | None:
         """The login response, or None for a wrong username/password.
+
+        With two-step sign-in on, a right password without a right `otp` (the code from the
+        authenticator app) raises APIError 401 with the server's words.
 
         Raises requests.RequestException when the server can't be reached and
         APIError when it answers with anything else (it is down or broken).
@@ -505,12 +508,12 @@ class APIClient:
             "post",
             f"{self._base_url}/auth/login",
             fast_fail=False,
-            data={"username": username, "password": password},
+            data={"username": username, "password": password, **({"otp": otp} if otp else {})},
             timeout=LOGIN_TIMEOUT,
         )
         if response.status_code == 200:
             return response.json()
-        if response.status_code == 401:
+        if response.status_code == 401 and "authenticator app" not in str(response.text):
             return None
         raise APIError(response.status_code, response.text)
 

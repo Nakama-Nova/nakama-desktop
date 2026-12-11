@@ -18,9 +18,9 @@ class AuthService:
     def __init__(self, api: APIClient | None = None):
         self._api = api or APIClient()
 
-    def login(self, username: str, password: str) -> dict | None:
+    def login(self, username: str, password: str, otp: str | None = None) -> dict | None:
         """Authenticate and store the token + role in Session. Returns the response dict or None."""
-        result = self._api.login(username, password)
+        result = self._api.login(username, password, *([otp] if otp else []))
         if result:
             Session.set_token(result["access_token"])
             Session.set_refresh(result.get("refresh_token"))
