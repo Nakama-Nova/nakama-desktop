@@ -200,7 +200,7 @@ class MainWindow(QMainWindow):
         "Stock": ("items:item:read",),
         "Materials": ("inventory:raw_material:read",),
         "Timber": ("timber:lot:read",),
-        "Purchases": ("purchases:purchase:create",),
+        "Purchases": ("purchases:purchase:create", "finance:ledger:read"),  # the accountant looks
         "Places": ("inventory:stock_location:view",),
         "Production": ("production:job:read",),
         "3D Lab": ("lab:part:read",),
@@ -212,7 +212,7 @@ class MainWindow(QMainWindow):
         "Statutory pay": ("statutory:payroll:read",),
         "Wages": ("payroll:records:read_all",),  # plus the self-service rule in _can_see
         "Staff": ("people:user:create", "people:user:update"),
-        "Expenses": ("expenses:expense:write",),
+        "Expenses": ("expenses:expense:write", "expenses:expense:read"),
         "Profit": ("items:cost:read",),
         "Budgets": ("budgets:budget:read",),
         "Accounts": ("finance:ledger:read",),

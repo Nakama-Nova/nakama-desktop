@@ -64,6 +64,15 @@ _PEOPLE_BOSS = _PEOPLE_DESK + (
     "people:user:read_pay", "people:user:id_card", "people:signature:write", "comments:comment:review", "site:content:manage", "site:stats:read", "site:journal:write",
 )
 
+# an outside accountant or CA: looks at everything about money, changes none of it
+_ACCOUNTANT_VIEW = (
+    "finance:ledger:read", "finance:balance_sheet:read", "reports:report:read", "reports:dashboard:read",
+    "budgets:budget:read", "sales:sale:read", "sales:order:read", "sales:invoice:read", "sales:credit_note:read",
+    "sales:customer:read", "sales:estimate:read", "purchases:purchase:read", "inventory:master:read",
+    "items:item:read", "items:cost:read", "expenses:expense:read", "payroll:summary:read",
+    "payroll:records:read_all", "statutory:payroll:read", "demolition:building:read", "labour:casual:read",
+)
+
 BUILTIN_ACTIONS: dict[str, tuple[str, ...]] = {
     "owner": ("*",),
     "manager": (
@@ -71,7 +80,7 @@ BUILTIN_ACTIONS: dict[str, tuple[str, ...]] = {
         + _PAYMASTER + _ATTENDANCE_BOSS + _SALES_BOSS + _PRODUCTION_BOSS
         + _LAB_BOSS + _DOCS_BOSS + _PEOPLE_BOSS + _TIMBER_BOSS + _STATUTORY_BOSS + _LABOUR_BOSS + ("leave:request:create", "leave:request:approve", "leave:request:read_all") + _TASKS
     ),
-    "accountant": ("finance:ledger:read", "finance:balance_sheet:read"),
+    "accountant": _ACCOUNTANT_VIEW,
     "sales": (
         _ATTENDANCE_DESK + _SALES_DESK + _FLOOR_VIEW
         + ("inventory:stock_location:view",) + _DOCS_DESK + _PEOPLE_DESK + _TASKS

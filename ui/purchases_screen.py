@@ -296,6 +296,8 @@ class PurchasesScreen(QWidget):
             b.setStyleSheet(style)
             b.clicked.connect(slot)
             head.addWidget(b)
+            if slot == self._new:
+                b.setVisible(Session.can("purchases:purchase:create"))
         layout.addLayout(head)
 
         hint = QLabel(
