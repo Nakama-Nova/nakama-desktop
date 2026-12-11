@@ -679,6 +679,9 @@ class SalesScreen(QWidget):
             return
         if isinstance(exc, ForbiddenError):
             QMessageBox.warning(self, "Access Denied", "You don’t have permission to perform this action.")
+        elif isinstance(exc, requests.RequestException) and (saved := self._customer_service.saved_by_phone(phone)):
+            self._lookup_done(phone, saved)
+            self._note(f"{saved.get('name')} is already a buyer (from the saved list, no connection).", "good")
         else:  # no connection (or the server would not say): the sale carries on with a typed name
             self._note("Can't look up buyers while offline. Type the name; it is saved with the bill.", "muted")
         self.customer_input.setFocus()

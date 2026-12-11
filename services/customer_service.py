@@ -5,12 +5,20 @@ Customer domain service — CRUD and lookup operations.
 IDs are UUIDs (strings), not integers.
 """
 
+from pathlib import Path
+
+from services import saved_lists
 from services.api_client import APIClient
 from services.session import Session
+
+# Last buyer list the backend returned, to look buyers up with no connection.
+CUSTOMERS_CACHE = Path("data") / "customers_cache.json"
 
 
 class CustomerService:
     """Customer management operations."""
+
+    saved_at = None  # set when the last get_all_or_saved() answered from the saved copy
 
     def __init__(self, api: APIClient | None = None):
         self._api = api or APIClient()
@@ -20,7 +28,23 @@ class CustomerService:
 
     def get_all(self) -> list:
         """Return all customers, or an empty list on failure."""
-        return self._api.get_customers(self._token()) or []
+        customers = self._api.get_customers(self._token())
+        if customers is not None:
+            saved_lists.save(CUSTOMERS_CACHE, customers)
+        return customers or []
+
+    def get_all_or_saved(self) -> list:
+        """get_all(), or the saved copy with saved_at set so the screen can say how old it is."""
+        customers, self.saved_at = saved_lists.fetch_or_saved(CUSTOMERS_CACHE, self.get_all)
+        return customers
+
+    def saved_by_phone(self, phone: str) -> dict | None:
+        """The buyer with this number in the saved copy. For showing only: a bill still asks the server."""
+        return next((c for c in saved_lists.read(CUSTOMERS_CACHE) or [] if c.get("phone") == phone), None)
+
+    @staticmethod
+    def clear_cache() -> None:
+        saved_lists.forget(CUSTOMERS_CACHE)
 
     def create(self, name: str, phone: str = None, address: str = None, gstin: str = None) -> dict | None:
         return self._api.create_customer(self._token(), name, phone, address, gstin)

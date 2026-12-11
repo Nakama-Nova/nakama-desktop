@@ -27,7 +27,7 @@ from services.customer_service import CustomerService
 from services.session import Session
 from ui.workers import load_async
 from ui.forms import run_form, toast
-from services import dues
+from services import dues, saved_lists
 from services.money import inr
 from services.sales_service import SalesService
 
@@ -196,6 +196,10 @@ class CustomersScreen(QWidget):
         self.search_input.textChanged.connect(self._filter_table)
         layout.addWidget(self.search_input)
 
+        self.saved_note = QLabel(wordWrap=True, styleSheet=f"color: {Colors.ORANGE};")
+        self.saved_note.hide()
+        layout.addWidget(self.saved_note)
+
         # Table — NO UUID ID column, NO "Created At"
         self.table = QTableWidget()
 
@@ -221,7 +225,7 @@ class CustomersScreen(QWidget):
 
     def _fetch(self):
         """The buyers, and the bills (to show who owes what)."""
-        customers = self._customer_service.get_all()
+        customers = self._customer_service.get_all_or_saved()
         try:
             sales = SalesService().get_sales() if Session.can("sales:sale:read") else []
         except Exception:  # offline or refused: the list still shows, without the dues
@@ -238,6 +242,9 @@ class CustomersScreen(QWidget):
 
     def _show_customers(self, data):
         customers, sales = data if isinstance(data, tuple) else (data, [])
+        saved_at = self._customer_service.saved_at
+        self.saved_note.setText(f"{saved_lists.note(saved_at)} Money owed is not shown." if saved_at else "")
+        self.saved_note.setVisible(bool(saved_at))
         self._dues = dues.dues_by_customer(sales or [])
         self._all_customers = customers or []
         self._populate_table(self._all_customers)
