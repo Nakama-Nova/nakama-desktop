@@ -31,6 +31,7 @@ from services.money import inr
 from services.event_bus import SALE_CREATED, EventBus
 from services.sales_service import BillPdfError, SalesService
 from services.session import Session
+from services.customer_service import CustomerService
 from ui.receipt_dialog import ReceiptDialog, shop_details
 from ui.receipt_render import receipt_from_sale
 from ui.bill_payments import PaymentsDialog, ReturnDialog
@@ -435,7 +436,19 @@ class SalesHistoryScreen(QWidget):
         if not items:
             QMessageBox.information(self, "Receipt", "No items found for this bill.")
             return
-        ReceiptDialog(self, receipt_from_sale(sale, items, shop_details())).exec()
+        ReceiptDialog(self, receipt_from_sale(self._with_buyer(sale), items, shop_details())).exec()
+
+    @staticmethod
+    def _with_buyer(sale: dict) -> dict:
+        """The bill with its buyer's name and number, so WhatsApp opens on their chat."""
+        if sale.get("customer_phone") or not sale.get("customer_id"):
+            return sale
+        try:
+            buyers = CustomerService().get_all_or_saved()
+        except Exception:  # offline with nothing saved, or not allowed: the receipt still opens
+            return sale
+        buyer = next((c for c in buyers if str(c.get("id")) == str(sale["customer_id"])), None)
+        return {**sale, "customer_name": buyer.get("name"), "customer_phone": buyer.get("phone")} if buyer else sale
 
     @handle_permissions
     def _payments(self, sale):

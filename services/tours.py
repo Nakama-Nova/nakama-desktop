@@ -12,6 +12,12 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.15.0",
+        [
+            ("New Bill", "Send the bill on WhatsApp", "After making a bill, press Send last bill on WhatsApp. It opens the buyer's chat with the bill typed in; you press send."),
+        ],
+    ),
+    (
         "3.14.0",
         [
             ("New Bill", "Look things up without internet", "If the connection drops, Stock and Buyers show the last saved list, and New Bill still finds a buyer by phone."),
