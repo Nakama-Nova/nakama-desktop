@@ -134,8 +134,8 @@ def test_the_side_panel_is_grouped_under_headings(qapp):
     w = MainWindow()
     w._sync_timer.stop()
     labels = [label for _, label, _ in w._get_allowed_nav_items()]
-    assert labels == ["Home", "New Bill", "Till", "Bill History", "Orders", "Estimates", "Buyers", "Letters", "Journal", "Stock", "Materials", "Timber", "Demolition", "Purchases", "Places", "Production", "3D Lab", "Restoration", "Designs", "Machines and tools", "Tasks", "Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff", "Expenses", "Profit", "Budgets", "Accounts", "Loans", "Reports", "Roles", "Activity", "Backup"]  # fmt: skip
-    assert headings(w) == ["Selling", "Stock and buying", "Workshop", "People and pay", "Money", "Access"]
+    assert labels == ["Home", "New Bill", "Till", "Bill History", "Orders", "Estimates", "Buyers", "Letters", "Stock", "Materials", "Timber", "Demolition", "Purchases", "Places", "Tasks", "Production", "3D Lab", "Restoration", "Designs", "Machines and tools", "Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff", "Expenses", "Profit", "Budgets", "Accounts", "Loans", "Reports", "Journal", "Roles", "Activity", "Backup"]  # fmt: skip
+    assert headings(w) == ["Selling", "Stock and buying", "Workshop", "People and pay", "Money", "Website", "Access"]
     assert sorted(i for _, _, i in w.NAV_ITEMS) == list(range(36))  # every page is still reachable, once
     assert {label for names in w.NAV_SECTIONS.values() for label in names} == set(labels) - {"Home"}
 
@@ -143,10 +143,10 @@ def test_the_side_panel_is_grouped_under_headings(qapp):
 @pytest.mark.parametrize(
     "role,expected",
     [
-        (UserRole.SALES, ["Selling", "Stock and buying", "People and pay"]),  # no Materials/Purchases, still Stock
+        (UserRole.SALES, ["Selling", "Stock and buying", "Workshop", "People and pay"]),  # no Materials/Purchases, still Stock
         (UserRole.WORKER, ["Stock and buying", "Workshop", "People and pay"]),
         (UserRole.ARTISAN, ["Stock and buying", "Workshop", "People and pay"]),
-        (UserRole.MANAGER, ["Selling", "Stock and buying", "Workshop", "People and pay", "Money", "Access"]),
+        (UserRole.MANAGER, ["Selling", "Stock and buying", "Workshop", "People and pay", "Money", "Website", "Access"]),
     ],
 )
 def test_a_heading_shows_only_when_the_role_has_something_under_it(qapp, monkeypatch, role, expected):
