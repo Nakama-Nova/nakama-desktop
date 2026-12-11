@@ -197,10 +197,12 @@ def test_who_has_accounts_in_the_side_panel(qapp, monkeypatch, role, sees):
     assert ("Accounts" in [label for _, label, _ in w._get_allowed_nav_items()]) is sees
 
 
-def test_the_accountant_has_only_accounts_and_starts_there(qapp, monkeypatch):
+def test_the_accountant_looks_at_money_screens_and_starts_on_home(qapp, monkeypatch):
     assert UserRole("accountant") is UserRole.ACCOUNTANT  # signing in as the CA no longer fails
     monkeypatch.setattr(Session, "_role", UserRole.ACCOUNTANT)
     w = MainWindow()
     w._sync_timer.stop()
-    assert [label for _, label, _ in w._get_allowed_nav_items()] == ["Accounts", "Loans"]
-    assert w.content_stack.currentIndex() == 21
+    menu = [label for _, label, _ in w._get_allowed_nav_items()]
+    assert {"Home", "Accounts", "Loans", "Expenses", "Profit", "Reports"} <= set(menu)
+    assert not {"New Bill", "Staff", "Attendance"} & set(menu)  # nothing to do or change
+    assert w.content_stack.currentIndex() == 0
