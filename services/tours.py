@@ -12,6 +12,12 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.13.0",
+        [
+            (None, "Two-step sign-in", "Click your name at the top, then Two-step sign-in. After that a new device also needs the code from your phone."),
+        ],
+    ),
+    (
         "3.12.0",
         [
             ("Orders", "Set up SMS codes", "Owner: press SMS codes to enter your SMS company's key and your DLT numbers, then send yourself a test message."),

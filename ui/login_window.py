@@ -11,6 +11,7 @@ from pathlib import Path
 
 import requests
 from PyQt6.QtWidgets import (
+    QInputDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -253,21 +254,29 @@ class LoginWindow(QWidget):
         QApplication.processEvents()
 
         Session.set_remember(self.remember.isChecked())
-        try:
-            result = self._auth.login(username, password)
-        except requests.RequestException:
-            self._login_failed(
-                "Can't reach the server. Check the internet connection and try again."
-            )
-            return
-        except APIError as e:
-            if e.status_code == 429:  # too many wrong passwords: say so
-                self._login_failed(str(e))
-            else:
+        otp = None
+        while True:
+            try:
+                result = self._auth.login(username, password, *([otp] if otp else []))
+            except requests.RequestException:
                 self._login_failed(
-                    f"The server had a problem ({e.status_code}). Please try again in a moment."
+                    "Can't reach the server. Check the internet connection and try again."
                 )
-            return
+                return
+            except APIError as e:
+                if e.status_code == 401:  # two-step sign-in: the password is right, now the code
+                    otp = self._ask_code(APIError._plain(e.detail))
+                    if otp:
+                        continue
+                    self._login_failed("Enter the code from your authenticator app to sign in.")
+                elif e.status_code == 429:  # too many wrong passwords: say so
+                    self._login_failed(str(e))
+                else:
+                    self._login_failed(
+                        f"The server had a problem ({e.status_code}). Please try again in a moment."
+                    )
+                return
+            break
 
         if result:
             save_login_prefs(self.remember.isChecked(), username)
@@ -279,6 +288,12 @@ class LoginWindow(QWidget):
             self.close()
         else:
             self._login_failed("Invalid username or password. Please try again.")
+
+    def _ask_code(self, message: str) -> str | None:
+        code, ok = QInputDialog.getText(
+            self, "Two-step sign-in", f"{message}\n(Lost your phone? Type a recovery code.)"
+        )
+        return code.strip() if ok and code.strip() else None
 
     def _login_failed(self, msg: str):
         self.button.setText("Sign In")
