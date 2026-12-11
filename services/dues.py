@@ -8,6 +8,8 @@ and the words of a polite reminder.
 from datetime import date, datetime
 from urllib.parse import quote
 
+from services.money import inr
+
 
 def _day(sale: dict) -> date | None:
     text = str(sale.get("invoice_date") or sale.get("created_at") or "")[:10]
@@ -53,6 +55,31 @@ def reminder_text(name: str, owed_text: str, bills: list[str], shop: str = "Vrik
         + (f" for bill {listed}" if bills else "")
         + ". Kindly pay when convenient. Thank you."
     )
+
+
+def bill_message(receipt: dict) -> str:
+    """The bill in a few lines, from the same figures the printed receipt uses."""
+    name = (receipt.get("buyer") or {}).get("name")
+    shop = (receipt.get("shop") or {}).get("name") or "Vriksha Studios"
+    lines = [f"Namaste{' ' + name if name else ''}, thank you for shopping with {shop}.", ""]
+    number = receipt.get("number")
+    lines.append(f"Bill {number}, {receipt.get('date')}" if number else f"Your bill of {receipt.get('date')}")
+    items = receipt.get("lines") or []
+    lines += [f"{i['name']} x {i['qty']:g}: {inr(i['amount'])}" for i in items[:15]]
+    if len(items) > 15:
+        lines.append(f"and {len(items) - 15} more items")
+    if receipt.get("discount"):
+        lines.append(f"Discount: {inr(receipt['discount'])}")
+    lines.append(f"Total: {inr(receipt['total'])}")
+    if (receipt.get("balance") or 0) > 0:
+        lines.append(f"Still to pay: {inr(receipt['balance'])}")
+    return "\n".join(lines)
+
+
+def bill_link(receipt: dict) -> str:
+    """WhatsApp with the bill typed in. With no usable number, WhatsApp asks whom to send it to."""
+    text = bill_message(receipt)
+    return whatsapp_link((receipt.get("buyer") or {}).get("phone") or "", text) or f"https://wa.me/?text={quote(text)}"
 
 
 def whatsapp_link(phone: str, text: str) -> str | None:

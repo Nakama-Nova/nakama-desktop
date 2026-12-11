@@ -6,6 +6,7 @@ save a PDF or print. The choice is remembered. Works from the bill's own figures
 prints a provisional receipt for a bill saved while offline.
 """
 
+import webbrowser
 from datetime import datetime
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from PyQt6.QtGui import QPixmap
 from PyQt6.QtPrintSupport import QPrintDialog, QPrinter
 from PyQt6.QtWidgets import QComboBox, QDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QScrollArea, QVBoxLayout
 
+from services import dues
 from services.letters_service import LettersService
 from services.sales_service import BillPdfError, SalesService
 from ui import receipt_render as rr
@@ -29,6 +31,10 @@ def shop_details() -> dict:
     except Exception:  # offline, or not allowed to read it: print with the name only
         profile = {}
     return {"name": profile.get("name") or "Vriksha Studios", **{k: profile.get(k) for k in ("tagline", "address", "phone", "gstin")}}
+
+
+def send_on_whatsapp(receipt: dict) -> None:
+    webbrowser.open(dues.bill_link(receipt))  # nothing is sent until you press send
 
 
 class ReceiptDialog(QDialog):
@@ -65,8 +71,14 @@ class ReceiptDialog(QDialog):
         self.pdf_btn = QPushButton("📄  Save PDF and open")
         self.pdf_btn.setStyleSheet(Theme.btn_primary())
         self.pdf_btn.clicked.connect(self._pdf)
-        for b in (close, self.print_btn, self.pdf_btn):
+        self.whatsapp_btn = QPushButton("💬  WhatsApp")
+        self.whatsapp_btn.setStyleSheet(Theme.btn_secondary())
+        self.whatsapp_btn.setToolTip("Opens WhatsApp with the bill typed in; you press send")
+        self.whatsapp_btn.clicked.connect(lambda: send_on_whatsapp(self._receipt))
+        for b in (close, self.whatsapp_btn, self.print_btn, self.pdf_btn):
             row.addWidget(b)
+        if receipt.get("payslip"):
+            self.whatsapp_btn.hide()
         root.addLayout(row)
         self.paper.currentIndexChanged.connect(self._changed)
         self._changed()
