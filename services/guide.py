@@ -28,6 +28,10 @@ GUIDE = {
         "Work to be delivered later. New order records the pieces and the promised date; Record payment takes the advance and the balance.",
         "a table is ordered for next month with ₹5,000 advance. Press New order, then Record payment, and move it to Ready when made.",
     ),
+    "Estimates": (
+        "Work out a price for an enquiry from your costs. New estimate takes the costs and your profit; Quotation prints what the customer sees; Accept makes the order.",
+        "a customer asks for a teak table. Add the wood and labour lines, set 25% profit, press Quotation, and Accept when they agree.",
+    ),
     "Buyers": (
         "Your customers. Add Buyer keeps name, phone and place; Dues shows what they still have to pay.",
         "Ramesh owes ₹1,200. Search 'Ramesh', press Dues, then Remind on WhatsApp.",
