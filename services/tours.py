@@ -12,6 +12,12 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.12.0",
+        [
+            ("Orders", "Set up SMS codes", "Owner: press SMS codes to enter your SMS company's key and your DLT numbers, then send yourself a test message."),
+        ],
+    ),
+    (
         "3.11.0",
         [
             ("Estimates", "Timber from your price list", "In an estimate, choose a timber under Add timber from the price list. The rate fills in; you type the quantity."),
