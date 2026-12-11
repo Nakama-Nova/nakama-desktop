@@ -12,6 +12,13 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.15.0",
+        [
+            ("Website editor", "Change your website from here", "Edit the words on your pages, the message at the top, the home banner, customer reviews and product labels."),
+            (None, "Menu tidied", "Journal and the new Website editor sit under Website. Tasks is under Workshop."),
+        ],
+    ),
+    (
         "3.14.0",
         [
             ("New Bill", "Look things up without internet", "If the connection drops, Stock and Buyers show the last saved list, and New Bill still finds a buyer by phone."),
