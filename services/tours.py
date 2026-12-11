@@ -15,6 +15,7 @@ TOURS = [
         "3.13.0",
         [
             ("Home", "Two-step sign-in", "Click your name at the top, then Two-step sign-in. After that a new device also needs the code from your phone."),
+            ("Stock", "Product page for the website", "Edit a product and open the Product page tab: highlights, details, care and warranty show on your website."),
         ],
     ),
     (
