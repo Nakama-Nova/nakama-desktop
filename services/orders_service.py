@@ -37,6 +37,17 @@ def amount_of(order: dict) -> float:
     return final if final > 0 else float(order.get("estimated_amount") or 0)
 
 
+def specs_words(order: dict) -> str:
+    """A custom piece's details in one line. The count of photos has its own button."""
+    specs = order.get("custom_specs") or {}
+    return ", ".join(f"{k}: {v}" for k, v in specs.items() if k != "photos" and v not in (None, ""))
+
+
+def photo_count(order: dict) -> int:
+    """How many pictures the customer sent with a website request."""
+    return int((order.get("custom_specs") or {}).get("photos") or 0)
+
+
 def items_summary(order: dict) -> str:
     items = order.get("items") or []
     if not items:
@@ -67,6 +78,10 @@ class OrdersService:
         if notes:
             body["notes"] = notes
         return self._api._patch(f"/orders/{order_id}/status", self._t(), json=body)
+
+    def photo(self, order_id: str, number: int) -> bytes:
+        """One of the customer's pictures (1, 2 or 3)."""
+        return self._api._get_file(f"/orders/{order_id}/photos/{number}", self._t())
 
     def online_payments(self) -> dict:
         """The Razorpay setup (owner). Secrets are never sent back, only whether they are saved."""
