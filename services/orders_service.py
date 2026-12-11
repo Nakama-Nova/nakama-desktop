@@ -90,6 +90,16 @@ class OrdersService:
     def save_online_payments(self, data: dict) -> dict:
         return self._api._put("/online-payments/settings", self._t(), json=data)
 
+    def sms_settings(self) -> dict:
+        """The SMS setup (owner). The key is never sent back, only whether it is saved."""
+        return self._api._get("/sms/settings", self._t())
+
+    def save_sms_settings(self, data: dict) -> dict:
+        return self._api._put("/sms/settings", self._t(), json=data)
+
+    def send_test_sms(self, phone: str) -> dict:
+        return self._api._post("/sms/test", self._t(), json={"phone": phone}, quiet=True)
+
     def add_payment(self, order_id: str, data: dict) -> dict:
         return self._api._post(f"/orders/{order_id}/payments", self._t(), json=data)
 
