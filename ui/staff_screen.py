@@ -766,6 +766,8 @@ class StaffScreen(QWidget):
         if Session.can("people:user:update"):
             items.append(("Attendance QR", self._scan_card))  # the QR card that marks attendance
         items.append(("Record", self._record))
+        if u.get("two_step") and Session.can("people:user:reset_password"):
+            items.append(("Turn off two-step sign-in", self._two_step_off))  # they lost their phone
         edit, more = IconButton("✏️ Edit"), QPushButton("More")
         menu = QMenu(more)
         for text, slot in items:
@@ -881,6 +883,20 @@ class StaffScreen(QWidget):
             QMessageBox.warning(self, "Not allowed", e.reason or "You don't have permission for this.")
             return
         QMessageBox.information(self, "Roles saved", f"{u['username']} will be signed out and must sign in again.")
+
+    @handle_permissions
+    def _two_step_off(self, u: dict):
+        name = u.get("full_name") or u["username"]
+        ask = QMessageBox.question(
+            self, "Two-step sign-in",
+            f"Turn off two-step sign-in for {name}? Use this if they lost their phone. "
+            "They are signed out everywhere and sign in with just their password.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if ask == QMessageBox.StandardButton.Yes:
+            self._svc.two_step_off_for(u["id"])
+            toast(self, "Two-step sign-in turned off")
+            self.refresh_data()
 
     @handle_permissions
     def _send_code(self, u: dict):

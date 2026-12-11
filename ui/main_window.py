@@ -64,6 +64,7 @@ from ui.tour_dialog import TourDialog
 from services.notice_service import NoticeService
 from ui.roles_screen import RolesScreen
 from ui.staff_screen import StaffScreen, change_my_password
+from ui.two_step_dialog import two_step_sign_in
 from ui.expenses_screen import ExpensesScreen
 from ui.payroll_screen import PayrollScreen
 from ui.profit_screen import ProfitScreen
@@ -418,6 +419,7 @@ class MainWindow(QMainWindow):
         self.role_badge = self.navbar.make_account_button(
             self._role_text(), lambda: change_my_password(self), self._handle_logout, self._open_settings,
             (lambda: SignatureDialog(self).exec()) if Session.can(SIGNATURE) else None,
+            on_two_step=lambda: two_step_sign_in(self),
         )
         self.navbar.add_right(self.role_badge)
         self.navbar.goto_requested.connect(self._open_goto)
