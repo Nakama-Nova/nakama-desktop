@@ -48,3 +48,16 @@ def test_open_estimates_have_buttons(monkeypatch):
     assert screen.table.item(1, 3).text().startswith("We pay")
     assert screen.table.cellWidget(0, 6).layout().count() == 5  # four buttons and the stretch
     assert screen.table.cellWidget(1, 6).layout().count() == 1
+
+
+def test_timber_is_added_from_the_price_list():
+    price = {"species": "Teak", "form": "sawn", "grade": "First", "unit": "cft", "rate": "3200.00", "species_id": "s1", "grade_id": "g1"}
+    dialog = scr.EstimateDialog(None, prices=[price])
+    dialog.price_pick.setCurrentIndex(1)
+    dialog.price_pick.activated.emit(1)
+    assert dialog.lines.rowCount() == 1 and dialog.price_pick.currentIndex() == 0  # the blank line made way
+    assert dialog.data()["lines"] == [
+        {"species_id": "s1", "grade_id": "g1", "form": "sawn", "section": "wood", "description": "Teak, sawn, First", "quantity": "1.000", "unit": "cft", "rate": "3200.00"}
+    ]
+    assert scr.EstimateDialog(None).price_pick.isHidden()  # no price list, no picker
+

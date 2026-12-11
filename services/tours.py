@@ -12,6 +12,13 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.11.0",
+        [
+            ("Estimates", "Timber from your price list", "In an estimate, choose a timber under Add timber from the price list. The rate fills in; you type the quantity."),
+            ("Staff", "A login for your accountant", "Add them with the role Accountant / CA. They can see bills, expenses, reports and pay, and change nothing."),
+        ],
+    ),
+    (
         "3.10.0",
         [
             ("Estimates", "Price an enquiry", "New estimate adds up your costs and profit. Quotation prints it for the customer, and Accept turns it into an order."),

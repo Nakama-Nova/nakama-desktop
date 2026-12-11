@@ -16,7 +16,9 @@ OLD_MENU = {
     "sales": {"Home", "New Bill", "Till", "Bill History", "Orders", "Buyers", "Letters", "Stock", "Places", "Tasks", "Attendance"},
     "achari": {"Home", "Stock", "Timber", "Production", "Tasks", "Attendance", "Wages", "3D Lab", "Machines and tools"},
     "artisan": {"Home", "Stock", "Tasks", "Attendance", "Wages", "3D Lab", "Restoration", "Designs"},
-    "accountant": {"Accounts", "Loans"},
+    # since 3.11 the accountant / CA looks at everything about money
+    "accountant": {"Home", "Bill History", "Orders", "Estimates", "Buyers", "Stock", "Demolition", "Purchases", "Wages",
+                   "Daily labour", "Statutory pay", "Expenses", "Profit", "Budgets", "Accounts", "Loans", "Reports"},
     "worker": {"Home", "Stock", "Tasks", "Attendance", "Wages", "3D Lab"},
 }
 OLD_MENU["manager"] = OLD_MENU["owner"] - {"Staff", "Restoration", "Designs", "Activity", "Backup", "Demolition"}
@@ -25,8 +27,8 @@ OLD_MENU["manager"] = OLD_MENU["owner"] - {"Staff", "Restoration", "Designs", "A
 OLD_BUTTONS = {
     "payroll:payment:create": {"owner", "manager"},
     "items:item:write": {"owner", "manager"},
-    "reports:report:read": {"owner", "manager"},
-    "reports:dashboard:read": {"owner", "manager"},
+    "reports:report:read": {"owner", "manager", "accountant"},
+    "reports:dashboard:read": {"owner", "manager", "accountant"},
     "expenses:expense:void": {"owner"},
     "lab:part:edit": {"owner", "manager"},
     "attendance:record:read_all": {"owner", "manager", "sales"},

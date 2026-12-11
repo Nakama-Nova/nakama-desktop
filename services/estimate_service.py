@@ -5,7 +5,8 @@ Estimates for walk-in enquiries (backend /estimates): timber, furniture, carving
 demolition. The server does the adding up; owner and manager only, as costs show.
 """
 
-from services.api_client import APIClient
+from services.api_client import APIClient, APIError
+from services.money import inr
 from services.session import Session
 
 READ = "sales:estimate:read"
@@ -21,6 +22,22 @@ CLIENTS = [("Private", "private"), ("Government", "government")]
 STATUS_WORDS = {"open": "Open", "accepted": "Accepted", "rejected": "Rejected"}
 
 
+def price_words(p: dict) -> str:
+    return f"{_timber_name(p)}  ·  {inr(p['rate'])} per {p['unit']}"
+
+
+def price_line(p: dict) -> dict:
+    """A wood line filled from one row of the timber price list; only the quantity is left to type."""
+    return {
+        "section": "wood", "description": _timber_name(p), "quantity": 1, "unit": p["unit"], "rate": p["rate"],
+        "species_id": p["species_id"], "grade_id": p.get("grade_id"), "form": p["form"],
+    }
+
+
+def _timber_name(p: dict) -> str:
+    return ", ".join(x for x in (p["species"], p["form"], p.get("grade")) if x)
+
+
 class EstimateService:
     def __init__(self, api: APIClient | None = None):
         self._api = api or APIClient()
@@ -30,6 +47,13 @@ class EstimateService:
 
     def estimates(self) -> list:
         return self._api._get_all("/estimates", self._t(), max_rows=500, quiet=True)
+
+    def prices(self) -> list:
+        """The timber price list. Empty if it cannot be had: the rate can still be typed."""
+        try:
+            return self._api._get("/timber/prices", self._t(), quiet=True) or []
+        except APIError:
+            return []
 
     def save(self, body: dict, estimate_id: str | None = None) -> dict:
         if estimate_id:
