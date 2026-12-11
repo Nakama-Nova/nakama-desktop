@@ -80,6 +80,7 @@ class StaffService:
             json={"current_password": current, "new_password": new},
         )
         if result and result.get("access_token"):
+            Session.set_refresh(result.get("refresh_token"))
             Session.set_token(result["access_token"])
         return result
 

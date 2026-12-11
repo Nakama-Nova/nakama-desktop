@@ -111,6 +111,7 @@ FOR_LABEL = {
     "Roles": "key",
     "Activity": "pulse",
     "Backup": "shield",
+    "Estimates": "ledger",
     "Daily labour": "basket",
     "Demolition": "hammer",
     "Till": "till",

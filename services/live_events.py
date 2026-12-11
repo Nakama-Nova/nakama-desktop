@@ -96,7 +96,10 @@ class LiveEvents:
     def run(self) -> None:
         failures = 0
         while not self._stop.is_set():
-            token = Session.get_token()
+            try:
+                token = api_client.current_token()
+            except requests.RequestException:
+                token = Session.get_token()  # no server: the stream will fail and be retried
             if not token:
                 self._wait(NO_LOGIN_RETRY)
                 continue
@@ -112,9 +115,10 @@ class LiveEvents:
                         for topics in read_topics(self._lines(response)):
                             self._on_topics(topics)
                     elif status == 401:
-                        if not self._stop.is_set():
-                            api_client._session_expired(response)  # signs out, once
-                        return
+                        if not api_client.renew_session(token):
+                            if not self._stop.is_set():
+                                api_client._session_expired(response)  # signs out, once
+                            return
                     elif status == 429:
                         pause = BUSY_RETRY
                     elif status in (403, 404, 405):

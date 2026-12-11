@@ -73,8 +73,63 @@ def _could_not_connect(exc: requests.ConnectionError) -> bool:
     )
 
 
+_renewing = threading.Lock()
+RENEW_EARLY = 120  # seconds before the token runs out
+
+
+def renew_session(used: str) -> bool:
+    """Trade the refresh token for a new sign-in. `used` is the token the caller found
+    wanting: if another thread has replaced it meanwhile, there is nothing to do.
+    False: the server will not renew it (or there is nothing to renew with)."""
+    from services.session import Session
+
+    with _renewing:
+        if Session.get_token() != used:
+            return Session.get_token() is not None
+        refresh = Session.get_refresh()
+        if not refresh:
+            return False
+        response = _send("post", f"{BASE_URL}/auth/refresh", json={"refresh_token": refresh}, timeout=REQUEST_TIMEOUT)
+        if response.status_code == 401:
+            return False
+        if response.status_code != 200:  # busy or starting up: keep what we have and try later
+            raise requests.ConnectionError(f"Could not renew the sign-in ({response.status_code})")
+        got = response.json()
+        Session.set_refresh(got["refresh_token"])
+        Session.set_token(got["access_token"])
+        return True
+
+
+def current_token() -> str | None:
+    """The signed-in token, renewed first if it is about to run out."""
+    from services.session import Session
+
+    token = Session.get_token()
+    if token and Session.get_refresh() and Session.expires_within(RENEW_EARLY):
+        renew_session(token)
+    return Session.get_token()
+
+
 def _send(method: str, url: str, fast_fail: bool = True, **kwargs):
-    """Every request goes through here: shared connection, and fail-fast while offline.
+    """Every request goes through here. A signed-in call carries a fresh token, and one
+    the server calls stale is renewed and sent once more."""
+    from services.session import Session
+
+    headers = kwargs.get("headers") or {}
+    if not (headers.get("Authorization", "").startswith("Bearer ") and Session.get_refresh()):
+        return _transmit(method, url, fast_fail, **kwargs)
+    token = current_token()
+    kwargs["headers"] = {**headers, "Authorization": f"Bearer {token}"}
+    response = _transmit(method, url, fast_fail, **kwargs)
+    # a refused call did nothing, so it is safe to repeat; an uploaded file cannot be re-read
+    if response.status_code == 401 and "files" not in kwargs and renew_session(token):
+        kwargs["headers"]["Authorization"] = f"Bearer {Session.get_token()}"
+        response = _transmit(method, url, fast_fail, **kwargs)
+    return response
+
+
+def _transmit(method: str, url: str, fast_fail: bool = True, **kwargs):
+    """Shared connection, and fail-fast while offline.
 
     fast_fail=False (sign-in, health check) always tries, so a restored connection is
     noticed at once.
@@ -458,6 +513,10 @@ class APIClient:
         if response.status_code == 401:
             return None
         raise APIError(response.status_code, response.text)
+
+    def logout(self, refresh_token: str) -> None:
+        """Tell the server this computer's sign-in is over."""
+        _send("post", f"{self._base_url}/auth/logout", json={"refresh_token": refresh_token}, timeout=LOGIN_TIMEOUT)
 
     def get_my_permissions(self, token: str) -> dict | None:
         """GET /iam/me: {"role", "allowed", "by_plant_unit"}; None from a server too old to have it."""

@@ -9,7 +9,7 @@ manager change stages or edit.
 """
 
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QColor
+from PyQt6.QtGui import QColor, QPixmap
 from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -24,6 +24,7 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
@@ -47,6 +48,8 @@ from services.orders_service import (
     OrdersService,
     amount_of,
     items_summary,
+    photo_count,
+    specs_words,
 )
 from services import pricing
 from services.api_client import APIError
@@ -434,6 +437,31 @@ class NewOrderDialog(QDialog):
         }
 
 
+class PhotosDialog(QDialog):
+    """The pictures the customer sent with a website request, one under the other."""
+
+    def __init__(self, order_number: str, pictures: list, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(f"Customer's photos · {order_number}")
+        self.resize(720, 640)
+        inside = QWidget()
+        column = QVBoxLayout(inside)
+        for data in pictures:
+            label = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+            image = QPixmap()
+            if image.loadFromData(data):
+                if image.width() > 660:
+                    image = image.scaledToWidth(660, Qt.TransformationMode.SmoothTransformation)
+                label.setPixmap(image)
+            else:
+                label.setText("This picture could not be opened.")
+            column.addWidget(label)
+        column.addStretch()
+        scroll = QScrollArea(widgetResizable=True)
+        scroll.setWidget(inside)
+        QVBoxLayout(self).addWidget(scroll)
+
+
 class OrdersScreen(QWidget):
     COL_NO, COL_DATE, COL_CUSTOMER, COL_ITEMS, COL_AMOUNT, COL_PAID, COL_DUE, COL_STATUS, COL_DELIVERY = range(9)
 
@@ -542,12 +570,17 @@ class OrdersScreen(QWidget):
         self.delete_btn.setToolTip("Only for an order with no payments, bill, jobs or letters")
         self.letter_btn = IconButton("✉️  Confirmation letter")
         self.bill_btn = IconButton("🧾  Create bill")
+        self.photos_btn = IconButton("🖼  Customer's photos")
+        self.photos_btn.setStyleSheet(Theme.btn_secondary())
+        self.photos_btn.clicked.connect(lambda _c=False: self._photos())
+        self.photos_btn.setVisible(False)
         for b, slot in ((self.pay_btn, self._pay), (self.bill_btn, self._bill), (self.letter_btn, self._letter), (self.edit_btn, self._edit), (self.cancel_btn, self._cancel), (self.delete_btn, self._delete_order)):
             b.setStyleSheet(Theme.btn_secondary())
             b.clicked.connect(lambda _c=False, s=slot: s())
         for b in (self.next_btn, self.pay_btn, self.bill_btn, self.letter_btn, self.edit_btn, self.cancel_btn, self.delete_btn):
             actions.addWidget(b)
         self.delete_btn.setVisible(False)
+        actions.addWidget(self.photos_btn)
         actions.addStretch()
         d.addLayout(actions)
         both = QHBoxLayout()
@@ -646,12 +679,13 @@ class OrdersScreen(QWidget):
         if o.get("expected_delivery"):
             bits.append(f"Promised {o['expected_delivery']}")
         extra = ["   ·   ".join(bits)]
-        specs = o.get("custom_specs") or {}
-        if specs:
-            extra.append("Specs: " + ", ".join(f"{k}: {v}" for k, v in specs.items()))
+        if specs_words(o):
+            extra.append("Specs: " + specs_words(o))
         if o.get("notes"):
             extra.append("Notes: " + o["notes"])
         self.extra.setText("\n".join(extra))
+        self.photos_btn.setVisible(photo_count(o) > 0)
+        self.photos_btn.setText(f"🖼  Customer's photos ({photo_count(o)})")
 
         step = NEXT_STEP.get(o["status"])
         self.next_btn.setVisible(bool(step) and self.can_manage)
@@ -694,6 +728,18 @@ class OrdersScreen(QWidget):
         self.delete_btn.setVisible(self._can_delete and not pays and o.get("status") in ("draft", "confirmed", "cancelled"))
 
     # ---------------------------------------------------------- actions
+    @handle_permissions
+    def _photos(self):
+        o = self._current
+        if not o:
+            return
+        try:
+            pictures = [self._svc.photo(o["id"], n) for n in range(1, photo_count(o) + 1)]
+        except APIError as exc:
+            QMessageBox.warning(self, "Customer's photos", APIError._plain(exc.detail))
+            return
+        PhotosDialog(o["order_number"], pictures, self).exec()
+
     @handle_permissions
     def _advance(self):
         o = self._current
