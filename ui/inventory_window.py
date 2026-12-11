@@ -29,6 +29,7 @@ from ui.components.bootstrap import Grid12
 from ui.components.metric_card import MetricCard
 from ui.components.pills import STOCK_TONES, PillDelegate
 from services.money import inr
+from services import saved_lists
 from services.inventory_service import InventoryService
 from services.session import Session
 from ui.components.place_picker import fetch_places
@@ -98,6 +99,10 @@ class InventoryWindow(QWidget):
         )
         layout.addLayout(header_row)
 
+        self.saved_note = QLabel(wordWrap=True, styleSheet=f"color: {Colors.ORANGE};")
+        self.saved_note.hide()
+        layout.addWidget(self.saved_note)
+
         # The shop's stock at a glance, before the list
         cards = Grid12(gap=Spacing.MD)
         self.card_products = MetricCard("Products", "0", Colors.BRAND_BROWN, icon="\U0001F4E6")
@@ -154,12 +159,12 @@ class InventoryWindow(QWidget):
     @handle_permissions
     def refresh_data(self):
         """Auto-called on page switch or manual refresh."""
-        items = self._inventory_service.get_items()
+        items = self._inventory_service.get_items_or_saved()
         self._held = self._inventory_service.held() or {}
         self._show_items(items)
 
     def _fetch_stock(self):
-        return self._inventory_service.get_items(), self._inventory_service.held()
+        return self._inventory_service.get_items_or_saved(), self._inventory_service.held()
 
     def _show_stock(self, data):
         items, held = data
@@ -176,6 +181,9 @@ class InventoryWindow(QWidget):
                 self, "Connection Issue", "Could not load stock from server."
             )
             return
+        saved_at = self._inventory_service.saved_at
+        self.saved_note.setText(saved_lists.note(saved_at) if saved_at else "")
+        self.saved_note.setVisible(bool(saved_at))
         self._all_items = items
         self._show_summary(items)
         self._filter_table(self.search_input.text())

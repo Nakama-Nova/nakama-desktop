@@ -12,6 +12,12 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.14.0",
+        [
+            ("New Bill", "Look things up without internet", "If the connection drops, Stock and Buyers show the last saved list, and New Bill still finds a buyer by phone."),
+        ],
+    ),
+    (
         "3.13.0",
         [
             ("Home", "Two-step sign-in", "Click your name at the top, then Two-step sign-in. After that a new device also needs the code from your phone."),

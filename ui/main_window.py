@@ -1013,7 +1013,18 @@ class MainWindow(QMainWindow):
     def welcome(self) -> None:
         """Called once the window is on screen after sign-in: the staff notice first if it has
         not been accepted, then what is new, if anything."""
+        self._save_for_offline()
         QTimer.singleShot(800, lambda: run_async(self._notices.pending, self._after_notice, lambda _e: self.show_tour()))
+
+    def _save_for_offline(self):
+        """Fetch stock and buyers once, so they can be looked up if the connection drops
+        before anyone has opened those screens."""
+        from services.customer_service import CustomerService
+        from services.inventory_service import InventoryService
+
+        for allowed, fetch in (("items:item:read", InventoryService().get_items), ("sales:customer:read", CustomerService().get_all)):
+            if Session.can(allowed):
+                run_async(fetch, on_error=lambda _e: None)
 
     def _after_notice(self, notice: dict | None):
         if notice is None:
@@ -1158,6 +1169,9 @@ class MainWindow(QMainWindow):
         from services.inventory_service import InventoryService
 
         InventoryService.clear_cache()  # the next person to sign in must not start from this one's stock list
+        from services.customer_service import CustomerService
+
+        CustomerService.clear_cache()
         self._close_open_dialogs()
         from ui.login_window import LoginWindow
 
