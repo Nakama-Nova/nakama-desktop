@@ -46,7 +46,7 @@ class EstimateDialog(_Form):
     TITLE = "Estimate"
     COLUMNS = ["What kind of cost", "Description", "Quantity", "Unit", "Rate", ""]
 
-    def __init__(self, parent, estimate: dict | None = None):
+    def __init__(self, parent, estimate: dict | None = None, prices: list = ()):
         super().__init__(parent)
         self.setMinimumSize(880, 720)
         e = estimate or {}
@@ -74,7 +74,16 @@ class EstimateDialog(_Form):
         self.form.addRow(self.lines)
         add = _button("➕  Add line")
         add.clicked.connect(lambda _=False: self.add_line())
-        self.form.addRow(add)
+        self.prices = list(prices)
+        self.price_pick = _choice(
+            [("➕  Add timber from the price list…", None)] + [(es.price_words(p), n) for n, p in enumerate(self.prices)]
+        )
+        self.price_pick.setVisible(bool(self.prices))
+        self.price_pick.activated.connect(self._from_price_list)
+        row = QHBoxLayout()
+        row.addWidget(add)
+        row.addWidget(self.price_pick, 1)
+        self.form.addRow(row)
         self.profit = _number(2, 1000)
         self.profit.setSuffix(" %")
         self.profit.setValue(float(e.get("profit_percent") or 0))
@@ -122,6 +131,17 @@ class EstimateDialog(_Form):
             if widget is not remove:
                 widget.setStyleSheet(widget.styleSheet() + CELL)
             self.lines.setCellWidget(row, column, widget)
+
+    def _from_price_list(self, _index=0):
+        n = self.price_pick.currentData()
+        self.price_pick.setCurrentIndex(0)
+        if n is None:
+            return
+        # the empty line a new estimate starts with is not wanted next to a filled one
+        for row in reversed(range(self.lines.rowCount())):
+            if not self.lines.cellWidget(row, 1).text().strip() and not self.lines.cellWidget(row, 4).value():
+                self.lines.removeRow(row)
+        self.add_line(es.price_line(self.prices[n]))
 
     def _remove(self, button):
         for row in range(self.lines.rowCount()):
@@ -306,10 +326,13 @@ class EstimatesScreen(QWidget):
         run_async(work, done, lambda err: (QMessageBox.warning(self, "Estimates", reason(err)), self.refresh_async()))
 
     def _edit(self, e: dict | None):
-        dialog = EstimateDialog(self, e)
-        if dialog.exec():
-            body = dialog.data()
-            self._run(lambda: self._svc.save(body, e["id"] if e else None))
+        def ask(prices):
+            dialog = EstimateDialog(self, e, prices)
+            if dialog.exec():
+                body = dialog.data()
+                self._run(lambda: self._svc.save(body, e["id"] if e else None))
+
+        run_async(self._svc.prices, ask, lambda err: ask([]))
 
     def _quotation(self, e: dict):
         def make():
