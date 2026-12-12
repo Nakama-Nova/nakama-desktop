@@ -101,6 +101,7 @@ class JournalDialog(QDialog):
         self.day = QDateEdit(QDate.currentDate())
         self.day.setCalendarPopup(True)
         self.day.setDisplayFormat("dd MMM yyyy")
+        self.day.setStyleSheet(Theme.input_style())
         self.day.setMaximumDate(QDate.currentDate())
         self.memo = QLineEdit()
         self.memo.setPlaceholderText("What this is, e.g. Opening balances on 1 April")
@@ -120,7 +121,7 @@ class JournalDialog(QDialog):
         self.lines_box.setSpacing(6)
         v.addLayout(self.lines_box)
         self._rows: list[_Line] = []
-        add = _button("＋  Add a line")
+        add = _button("➕  Add a line")
         add.clicked.connect(lambda _=False: self._add_line())
         v.addWidget(add, 0)
 

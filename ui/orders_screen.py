@@ -60,6 +60,7 @@ from services.sales_service import BillPdfError, SalesService
 from services.session import Session
 from ui.components.interactive import action_buttons
 from ui.errors import handle_permissions
+from ui.estimates_screen import CELL
 from ui.expenses_screen import METHODS, date_edit, dialog_buttons, iso, money_spin
 from ui.forms import run_form
 from ui.letters_screen import issue_letter, show_letter
@@ -316,6 +317,7 @@ class NewOrderDialog(QDialog):
 
         root.addWidget(QLabel("What they want", styleSheet=Theme.subheading()))
         self.lines = _table(["Piece", "Description (for a custom piece)", "Qty", "Price each (with GST)"], 1)
+        self.lines.setMinimumHeight(120)  # the header and a whole line
         self.lines.setMaximumHeight(190)
         root.addWidget(self.lines)
         row = QHBoxLayout()
@@ -367,6 +369,7 @@ class NewOrderDialog(QDialog):
         qty.setStyleSheet(Theme.input_style())
         price = money_spin(10_000_000)
         for widget, col in ((pick, 0), (text, 1), (qty, 2), (price, 3)):
+            widget.setStyleSheet(widget.styleSheet() + CELL)
             self.lines.setCellWidget(r, col, widget)
         self.lines.setRowHeight(r, 44)
         pick.currentIndexChanged.connect(lambda _i, p=pick, t=text, pr=price: self._picked(p, t, pr))

@@ -33,7 +33,7 @@ from ui.workers import load_async, run_async
 
 
 # the usual inputs are taller than a table row: less padding inside the lines table
-CELL = "QLineEdit, QComboBox, QDoubleSpinBox { padding: 2px 6px; min-height: 28px; }"
+CELL = "QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox { padding: 2px 6px; min-height: 28px; }"
 
 
 def _pair(first: QWidget, label: str, second: QWidget) -> QHBoxLayout:
@@ -51,7 +51,8 @@ class EstimateDialog(_Form):
 
     def __init__(self, parent, estimate: dict | None = None, prices: list = ()):
         super().__init__(parent)
-        self.setMinimumSize(880, 720)
+        self.setMinimumWidth(880)
+        self.resize(880, 720)  # may shrink: a 768 px laptop screen has less
         e = estimate or {}
         self._estimate = e
         self.kind = _choice(es.KINDS, e.get("kind"))
@@ -73,7 +74,7 @@ class EstimateDialog(_Form):
             self.lines.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
             self.lines.setColumnWidth(column, width)
         self.lines.verticalHeader().setDefaultSectionSize(52)
-        self.lines.setMinimumHeight(210)
+        self.lines.setMinimumHeight(140)
         self.form.addRow(self.lines)
         add = _button("➕  Add line")
         add.clicked.connect(lambda _=False: self.add_line())
