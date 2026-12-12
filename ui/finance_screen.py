@@ -9,7 +9,7 @@ New entry (opening balances, money put in or taken out), and Correct or Reverse 
 was typed in. Anything else is corrected at its own record.
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from PyQt6.QtCore import QDate, Qt
 from PyQt6.QtWidgets import (
@@ -83,6 +83,11 @@ def when(d) -> str:
 def source_words(entry: dict) -> str:
     s = entry.get("source_type")
     return SOURCE_WORDS.get(s, (s or "").replace("_", " ").capitalize()) if s else KIND_WORDS.get(entry.get("kind"), "")
+
+
+def when_exactly(stamp: str) -> str:
+    """The server's UTC time, as this computer's date and time."""
+    return datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone().strftime("%d %b %Y, %I:%M %p")
 
 
 def _named(name: str) -> QTableWidgetItem:
@@ -286,6 +291,7 @@ class FinanceScreen(QWidget):
         self._build_trial()
         self._build_entries()
         self._build_accounts()
+        self._build_history()
 
     def _strip_counts(self) -> None:
         """The period chips have no counts: show just their names."""
@@ -445,6 +451,31 @@ class FinanceScreen(QWidget):
         v.addWidget(self.accounts_table, 1)
         self.tabs.addTab(page, "Accounts")
 
+    def _build_history(self):
+        page = QWidget()
+        v = QVBoxLayout(page)
+        v.setContentsMargins(12, 12, 12, 12)
+        v.setSpacing(10)
+        v.addWidget(QLabel("Who changed what, newest first. All dates, whatever period is picked above.", wordWrap=True))
+        self.history_table = _table(["When", "Who", "What", "Details"])
+        hh = self.history_table.horizontalHeader()
+        hh.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        for col, width in ((0, 180), (1, 140), (2, 170)):
+            hh.setSectionResizeMode(col, QHeaderView.ResizeMode.Fixed)
+            self.history_table.setColumnWidth(col, width)
+        v.addWidget(self.history_table, 1)
+        self.tabs.addTab(page, "History")
+
+    def _show_history(self, rows: list) -> None:
+        table = self.history_table
+        table.setRowCount(len(rows))
+        for i, r in enumerate(rows):
+            for col, text in enumerate((when_exactly(r["at"]), r["who"], r["what"], r["details"])):
+                item = QTableWidgetItem(text)
+                item.setToolTip(text)  # a long line is cut to fit; the whole of it is here
+                table.setItem(i, col, item)
+            table.setRowHeight(i, 40)
+
     # ------------------------------------------------------------------ period
     def _period_chosen(self, key: str) -> None:
         if key != "custom":
@@ -482,6 +513,7 @@ class FinanceScreen(QWidget):
             "accounts": svc.accounts(),
             "recon": safe(svc.reconciliation, frm, to),
             "closing": safe(svc.closing),
+            "history": safe(svc.history),
         }
 
     @handle_permissions
@@ -503,6 +535,7 @@ class FinanceScreen(QWidget):
         self._accounts = data.get("accounts") or []
         self._balances = {r["code"]: r for r in (data.get("trial") or {}).get("rows", [])}
         self._show_accounts()
+        self._show_history(data.get("history") or [])
 
     def _show_status(self, recon, closing) -> None:
         parts, role = [], "success"
