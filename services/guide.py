@@ -40,6 +40,10 @@ GUIDE = {
         "Official letters on the shop's letterhead: quotation, order confirmation, receipts and certificates. Press New letter.",
         "a temple asks the price of a carved door. New letter, choose Quotation, add the line, then Open PDF to print.",
     ),
+    "Website editor": (
+        "Change what your website says: page words, the message at the top, the home banner, customer reviews and product labels.",
+        "a festival offer. Open Top bar message, write it, give an until date, tick Show it, then Save.",
+    ),
     "Journal": (
         "Posts for the website. New post takes a title, words and photos; Save draft keeps it until it is ready.",
         "write about a finished carving, Add photo, then Publish (owner) or Send for approval.",
