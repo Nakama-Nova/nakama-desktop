@@ -12,6 +12,12 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.17.0",
+        [
+            ("Shop settings", "Change these without us", "Delivery pincodes, refund days, the shop's UPI ID, letter wording and alerts are filled in here. Only what your login may change shows."),
+        ],
+    ),
+    (
         "3.16.1",
         [("Accounts", "See who changed what", "The History tab lists entries typed in, corrected or reversed, account changes and closing the books, with who did each and when.")],
     ),

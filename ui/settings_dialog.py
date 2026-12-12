@@ -129,17 +129,6 @@ class SettingsDialog(QDialog):
         self.open_pdf = QCheckBox("Open the bill's PDF as soon as it is created")
         self.open_pdf.setChecked(values["open_bill_pdf"])
         root.addWidget(self.open_pdf)
-        upi = QFormLayout()
-        upi.setHorizontalSpacing(Spacing.LG)
-        self.upi_id = QLineEdit(values["shop_upi_id"])
-        self.upi_id.setPlaceholderText("shopname@bank (the counter shows a QR for it)")
-        self.upi_name = QLineEdit(values["shop_upi_name"])
-        self.upi_name.setPlaceholderText("Name the buyer sees when paying")
-        for box in (self.upi_id, self.upi_name):
-            box.setStyleSheet(Theme.input_style())
-        upi.addRow(QLabel("Shop UPI ID", styleSheet=Theme.label()), self.upi_id)
-        upi.addRow(QLabel("Shown as", styleSheet=Theme.label()), self.upi_name)
-        root.addLayout(upi)
         root.addWidget(_hint("Either way, the PDF is kept and can be opened again from Bill History."))
 
         root.addWidget(_rule())
@@ -261,8 +250,6 @@ class SettingsDialog(QDialog):
             "open_bill_pdf": self.open_pdf.isChecked(),
             "auto_updates": self.auto_updates.isChecked(),
             "theme": self.theme.currentData(),
-            "shop_upi_id": self.upi_id.text().strip(),
-            "shop_upi_name": self.upi_name.text().strip(),
         }
 
     def _save(self) -> None:

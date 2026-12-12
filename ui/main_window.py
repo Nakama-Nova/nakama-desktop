@@ -55,6 +55,7 @@ from ui.purchases_screen import PurchasesScreen
 from services import activity_service, guide, tours
 from ui.activity_screen import ActivityScreen
 from ui.backup_screen import BackupScreen
+from ui.shop_settings_screen import ShopSettingsScreen
 from services.agreement_service import SIGNATURE
 from ui.demolition_agreement import SignatureDialog
 from ui.demolition_screen import DemolitionScreen
@@ -179,6 +180,7 @@ class MainWindow(QMainWindow):
         ("🔑", "Roles", 22),
         ("🕘", "Activity", 27),
         ("☁", "Backup", 34),
+        ("⚙️", "Shop settings", 37),
     ]
     NAV_SECTIONS = {
         "Selling": ["New Bill", "Till", "Bill History", "Orders", "Estimates", "Buyers", "Letters"],
@@ -187,7 +189,7 @@ class MainWindow(QMainWindow):
         "People and pay": ["Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff"],
         "Money": ["Expenses", "Profit", "Budgets", "Accounts", "Loans", "Reports"],
         "Website": ["Website editor", "Journal"],
-        "Access": ["Roles", "Activity", "Backup"],
+        "Access": ["Shop settings", "Roles", "Activity", "Backup"],
     }
     # A menu entry shows when the user may use its main action (any one of these).
     NAV_ACTIONS = {
@@ -226,6 +228,7 @@ class MainWindow(QMainWindow):
         "Roles": ("iam:role:read",),
         "Activity": ("activity:log:read",),
         "Backup": ("system:backup:read",),
+        "Shop settings": ("system:settings:manage", "site:content:manage", "letters:terms:write"),
         "Demolition": ("demolition:building:read",),
         "Daily labour": ("labour:casual:read",),
     }
@@ -470,6 +473,7 @@ class MainWindow(QMainWindow):
         self.statutory_view = StatutoryScreen()
         self.activity_view = ActivityScreen()
         self.backup_view = BackupScreen()
+        self.shop_settings_view = ShopSettingsScreen()
         self.labour_view = LabourScreen()
         self.demolition_view = DemolitionScreen()
         self.journal_view = JournalScreen()
@@ -515,6 +519,7 @@ class MainWindow(QMainWindow):
         self.content_stack.addWidget(self.backup_view)  # 34
         self.content_stack.addWidget(self.estimates_view)  # 35
         self.content_stack.addWidget(self.website_view)  # 36
+        self.content_stack.addWidget(self.shop_settings_view)  # 37
 
         Theme.stripe_tables(self)
         self._decorate_empty_states()
@@ -547,6 +552,7 @@ class MainWindow(QMainWindow):
 
         # Desktop notifications (website orders, money received, low stock, finished scans)
         QTimer.singleShot(2500, self._load_person)  # who is signed in, for the top bar, once the window is up
+        QTimer.singleShot(1500, self._load_shop_settings)
         # and whether the chat box is on (its own timer, so closing the window cancels it)
         self._assistant_timer = QTimer(self)
         self._assistant_timer.setSingleShot(True)
@@ -571,6 +577,13 @@ class MainWindow(QMainWindow):
         # Run one cycle shortly after startup too, rather than waiting a
         # full interval for the first sync.
         QTimer.singleShot(2000, self._sync_async)
+
+    def _load_shop_settings(self):
+        """Keep this computer's copy of the shop's UPI ID and letter defaults up to date."""
+        from services.shop_settings import ShopSettingsService
+        from ui.workers import run_async
+
+        run_async(ShopSettingsService().load, lambda _groups: None, lambda _exc: None)
 
     def _load_person(self):
         """Ask the server for this person's name in the background: it only decorates the top bar."""

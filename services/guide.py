@@ -152,6 +152,10 @@ GUIDE = {
         "Who did what, when and from which computer. Pick a day, a person or a word.",
         "a bill is missing. Type 'delete' in Find and press Enter to see who removed it.",
     ),
+    "Shop settings": (
+        "Delivery pincodes, policy promises, payment details, letter wording, alerts and the website's usual words.",
+        "you start delivering to a new area: add its pincode (or the first digits, for a whole area) under Delivery and website, then Save.",
+    ),
     "Backup": (
         "The copy of everything kept in Google Drive: when it last ran, when it runs next, and Back up now.",
         "before changing many prices, press Back up now, then Refresh after a few minutes.",

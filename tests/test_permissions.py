@@ -12,7 +12,7 @@ from services.session import Session
 OLD_MENU = {
     "owner": {"Home", "New Bill", "Bill History", "Orders", "Estimates", "Buyers", "Letters", "Website editor", "Journal", "Stock", "Materials", "Timber", "Demolition", "Purchases",
               "Places", "Production", "3D Lab", "Restoration", "Designs", "Machines and tools", "Tasks", "Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff",
-              "Expenses", "Profit", "Budgets", "Accounts", "Loans", "Reports", "Till", "Activity", "Backup"},
+              "Expenses", "Profit", "Budgets", "Accounts", "Loans", "Reports", "Till", "Activity", "Backup", "Shop settings"},
     "sales": {"Home", "New Bill", "Till", "Bill History", "Orders", "Buyers", "Letters", "Stock", "Places", "Tasks", "Attendance"},
     "achari": {"Home", "Stock", "Timber", "Production", "Tasks", "Attendance", "Wages", "3D Lab", "Machines and tools"},
     "artisan": {"Home", "Stock", "Tasks", "Attendance", "Wages", "3D Lab", "Restoration", "Designs"},
