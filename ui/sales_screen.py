@@ -43,7 +43,7 @@ from ui.theme import Theme, Colors, Fonts
 from ui.components.place_picker import PlacePicker, fetch_places, selling_places
 from ui.errors import handle_permissions
 from ui.sales_history_screen import METHODS, is_cancelled
-from ui.receipt_dialog import ReceiptDialog, shop_details
+from ui.receipt_dialog import ReceiptDialog, send_on_whatsapp, shop_details
 from ui.eway_dialog import may_need_eway
 from ui.receipt_render import receipt_from_sale
 from ui.workers import load_async, run_async
@@ -444,6 +444,13 @@ class SalesScreen(QWidget):
         self.receipt_btn.setEnabled(False)
         self.receipt_btn.clicked.connect(self._print_last_receipt)
         foot.addWidget(self.receipt_btn)
+
+        self.whatsapp_btn = IconButton("💬  Send last bill on WhatsApp")
+        self.whatsapp_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.whatsapp_btn.setStyleSheet(self.receipt_btn.styleSheet())
+        self.whatsapp_btn.setEnabled(False)
+        self.whatsapp_btn.clicked.connect(self._send_last_bill)
+        foot.addWidget(self.whatsapp_btn)
 
         self._bill_shortcut = QShortcut(QKeySequence("Ctrl+Return"), self)
         self._bill_shortcut.activated.connect(self._generate_invoice)
@@ -1072,12 +1079,19 @@ class SalesScreen(QWidget):
         }
         self._last_bill = (sale, items, provisional)
         self.receipt_btn.setEnabled(True)
+        self.whatsapp_btn.setEnabled(True)
+
+    def _last_receipt(self) -> dict:
+        sale, items, provisional = self._last_bill
+        return receipt_from_sale(sale, items, shop_details(), provisional)
 
     def _print_last_receipt(self):
-        if not self._last_bill:
-            return
-        sale, items, provisional = self._last_bill
-        ReceiptDialog(self, receipt_from_sale(sale, items, shop_details(), provisional)).exec()
+        if self._last_bill:
+            ReceiptDialog(self, self._last_receipt()).exec()
+
+    def _send_last_bill(self):
+        if self._last_bill:
+            send_on_whatsapp(self._last_receipt())
 
     def _gstin_changed(self, text: str):
         """Tell the cashier at once if a GSTIN is mistyped, or which state it belongs to."""
