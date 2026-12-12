@@ -75,6 +75,7 @@ from ui.designs_screen import DesignsScreen
 from ui.letters_screen import LettersScreen
 from ui.estimates_screen import EstimatesScreen
 from ui.journal_screen import JournalScreen
+from ui.website_screen import WebsiteScreen
 from ui.tasks_screen import TasksScreen
 from ui.places_screen import PlacesScreen
 from ui.till_screen import TillScreen
@@ -150,19 +151,18 @@ class MainWindow(QMainWindow):
         ("📐", "Estimates", 35),
         ("👤", "Buyers", 3),
         ("✉️", "Letters", 17),
-        ("📰", "Journal", 30),
         ("📦", "Stock", 2),
         ("🌳", "Materials", 8),
         ("🪵", "Timber", 25),
         ("🏚️", "Demolition", 29),
         ("🛒", "Purchases", 9),
         ("📍", "Places", 18),
+        ("✅", "Tasks", 32),
         ("🔨", "Production", 33),
         ("🧊", "3D Lab", 7),
         ("🏛️", "Restoration", 14),
         ("🎨", "Designs", 16),
         ("🛠️", "Machines and tools", 19),
-        ("✅", "Tasks", 32),
         ("👷", "Attendance", 6),
         ("📅", "Leave", 23),
         ("💰", "Wages", 11),
@@ -175,17 +175,20 @@ class MainWindow(QMainWindow):
         ("📒", "Accounts", 21),
         ("🤝", "Loans", 31),
         ("📊", "Reports", 5),
+        ("🌐", "Website editor", 36),
+        ("📰", "Journal", 30),
         ("🔑", "Roles", 22),
         ("🕘", "Activity", 27),
         ("☁", "Backup", 34),
-        ("⚙️", "Shop settings", 36),
+        ("⚙️", "Shop settings", 37),
     ]
     NAV_SECTIONS = {
-        "Selling": ["New Bill", "Till", "Bill History", "Orders", "Estimates", "Buyers", "Letters", "Journal"],
+        "Selling": ["New Bill", "Till", "Bill History", "Orders", "Estimates", "Buyers", "Letters"],
         "Stock and buying": ["Stock", "Materials", "Timber", "Demolition", "Purchases", "Places"],
-        "Workshop": ["Production", "3D Lab", "Restoration", "Designs", "Machines and tools"],
-        "People and pay": ["Tasks", "Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff"],
+        "Workshop": ["Tasks", "Production", "3D Lab", "Restoration", "Designs", "Machines and tools"],
+        "People and pay": ["Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff"],
         "Money": ["Expenses", "Profit", "Budgets", "Accounts", "Loans", "Reports"],
+        "Website": ["Website editor", "Journal"],
         "Access": ["Shop settings", "Roles", "Activity", "Backup"],
     }
     # A menu entry shows when the user may use its main action (any one of these).
@@ -199,6 +202,7 @@ class MainWindow(QMainWindow):
         "Buyers": ("sales:customer:read",),
         "Letters": ("letters:quotation:issue", "letters:order_confirmation:issue", "letters:purchase_receipt:issue", "letters:completion_certificate:issue"),
         "Journal": ("site:journal:write",),
+        "Website editor": ("site:content:manage",),
         "Tasks": ("tasks:task:work",),
         "Stock": ("items:item:read",),
         "Materials": ("inventory:raw_material:read",),
@@ -473,6 +477,7 @@ class MainWindow(QMainWindow):
         self.labour_view = LabourScreen()
         self.demolition_view = DemolitionScreen()
         self.journal_view = JournalScreen()
+        self.website_view = WebsiteScreen()
         self.loans_view = LoansScreen()
         self.tasks_view = TasksScreen()
         self.production_view = ProductionScreen()
@@ -513,7 +518,8 @@ class MainWindow(QMainWindow):
         self.content_stack.addWidget(self.production_view)  # 33
         self.content_stack.addWidget(self.backup_view)  # 34
         self.content_stack.addWidget(self.estimates_view)  # 35
-        self.content_stack.addWidget(self.shop_settings_view)  # 36
+        self.content_stack.addWidget(self.website_view)  # 36
+        self.content_stack.addWidget(self.shop_settings_view)  # 37
 
         Theme.stripe_tables(self)
         self._decorate_empty_states()

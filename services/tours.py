@@ -18,6 +18,19 @@ TOURS = [
         ],
     ),
     (
+        "3.16.0",
+        [
+            ("Website editor", "Change your website from here", "Edit the words on your pages, the message at the top, the home banner, customer reviews and product labels."),
+            (None, "Menu tidied", "Journal and the new Website editor sit under Website. Tasks is under Workshop."),
+        ],
+    ),
+    (
+        "3.15.3",
+        [
+            ("Orders", "See what is late and due this week", "On Orders, choose Late and due this week. The soonest date comes first, with how late or how soon."),
+        ],
+    ),
+    (
         "3.15.2",
         [
             ("New Bill", "See who owes you money", "On Buyers, tick Only those who owe money. The longest unpaid come first, with a Remind button on each."),
