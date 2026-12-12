@@ -4,6 +4,8 @@ ui/customers_screen.py
 Buyers screen — hides UUIDs, user-friendly labels, styled buttons.
 """
 
+import webbrowser
+
 from PyQt6.QtWidgets import (
     QWidget,
     QVBoxLayout,
@@ -13,6 +15,7 @@ from PyQt6.QtWidgets import (
     QTableWidgetItem,
     QHeaderView,
     QMessageBox,
+    QCheckBox,
     QDialog,
     QFormLayout,
     QLineEdit,
@@ -140,19 +143,17 @@ class DuesDialog(QDialog):
         v.addLayout(row)
 
     def link(self) -> str | None:
-        text = dues.reminder_text(
-            self._customer.get("name", ""), inr(self._owed["owed"]), [b.get("invoice_number") for b in self._owed["bills"] if b.get("invoice_number")]
-        )
-        return dues.whatsapp_link(self._customer.get("phone") or "", text)
+        return dues.reminder_for(self._customer, self._owed)
 
     def _remind(self):
-        import webbrowser
+        send_reminder(self, self.link())
 
-        link = self.link()
-        if not link:
-            QMessageBox.information(self, "Reminder", "This buyer has no usable phone number.")
-            return
-        webbrowser.open(link)  # opens the chat with the words typed in; nothing is sent until you press send
+
+def send_reminder(parent, link: str | None):
+    if not link:
+        QMessageBox.information(parent, "Reminder", "This buyer has no usable phone number.")
+        return
+    webbrowser.open(link)  # opens the chat with the words typed in; nothing is sent until you press send
 
 
 class CustomersScreen(QWidget):
@@ -162,6 +163,8 @@ class CustomersScreen(QWidget):
         self._customer_service = CustomerService()
         self._all_customers: list[dict] = []
         self._dues: dict = {}
+        self._bills_known = True
+        self._unnamed = 0.0
         self.setStyleSheet(Theme.content_bg())
         self._build_ui()
 
@@ -196,6 +199,14 @@ class CustomersScreen(QWidget):
         self.search_input.textChanged.connect(self._filter_table)
         layout.addWidget(self.search_input)
 
+        self.owing_box = QCheckBox("Only those who owe money, longest unpaid first")
+        self.owing_box.toggled.connect(lambda _: self._filter_table(self.search_input.text()))
+        self.owing_box.setVisible(Session.can("sales:sale:read"))
+        layout.addWidget(self.owing_box)
+        self.owing_note = QLabel(wordWrap=True, styleSheet=f"color: {Colors.TEXT_SECONDARY};")
+        self.owing_note.hide()
+        layout.addWidget(self.owing_note)
+
         self.saved_note = QLabel(wordWrap=True, styleSheet=f"color: {Colors.ORANGE};")
         self.saved_note.hide()
         layout.addWidget(self.saved_note)
@@ -203,18 +214,14 @@ class CustomersScreen(QWidget):
         # Table — NO UUID ID column, NO "Created At"
         self.table = QTableWidget()
 
-        self.table.setColumnCount(6 if self._can_edit else 5)
-        headers = ["Name", "Phone", "Address", "Owes", "Open since"]
-        if self._can_edit:
-            headers.append("Actions")
-        self.table.setHorizontalHeaderLabels(headers)
+        self.table.setColumnCount(6)
+        self.table.setHorizontalHeaderLabels(["Name", "Phone", "Address", "Owes", "Open since", "Actions"])
 
         hdr = self.table.horizontalHeader()
         hdr.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
 
-        if self._can_edit:
-            hdr.setSectionResizeMode(5, QHeaderView.ResizeMode.Fixed)
-            self.table.setColumnWidth(5, 250)
+        hdr.setSectionResizeMode(5, QHeaderView.ResizeMode.Fixed)
+        self.table.setColumnWidth(5, 250)
 
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -229,7 +236,7 @@ class CustomersScreen(QWidget):
         try:
             sales = SalesService().get_sales() if Session.can("sales:sale:read") else []
         except Exception:  # offline or refused: the list still shows, without the dues
-            sales = []
+            sales = None
         return customers, sales
 
     @handle_permissions
@@ -245,9 +252,12 @@ class CustomersScreen(QWidget):
         saved_at = self._customer_service.saved_at
         self.saved_note.setText(f"{saved_lists.note(saved_at)} Money owed is not shown." if saved_at else "")
         self.saved_note.setVisible(bool(saved_at))
+        self._bills_known = sales is not None and not saved_at
+        # ponytail: get_sales stops at the newest 1000 bills; ask the server for dues when a shop passes that
         self._dues = dues.dues_by_customer(sales or [])
+        self._unnamed = sum(dues.due_of(s) for s in sales or [] if not s.get("customer_id"))
         self._all_customers = customers or []
-        self._populate_table(self._all_customers)
+        self._filter_table(self.search_input.text())
 
     def _populate_table(self, customers: list[dict]):
         self.table.setRowCount(0)
@@ -294,6 +304,13 @@ class CustomersScreen(QWidget):
             """)
             del_btn.clicked.connect(lambda _, cust=c: self.delete_customer(cust))
 
+            if owed and self.owing_box.isChecked():
+                remind_btn = IconButton("💬 Remind")
+                remind_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                remind_btn.setFixedHeight(28)
+                remind_btn.setStyleSheet(Theme.btn_table_action())
+                remind_btn.clicked.connect(lambda _, cust=c, o=owed: send_reminder(self, dues.reminder_for(cust, o)))
+                actions_layout.addWidget(remind_btn)
             if owed:
                 due_btn = IconButton("💬 Dues")
                 due_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -302,12 +319,12 @@ class CustomersScreen(QWidget):
                 due_btn.setToolTip("Unpaid bills and a WhatsApp reminder")
                 due_btn.clicked.connect(lambda _, cust=c, o=owed: self.show_dues(cust, o))
                 actions_layout.addWidget(due_btn)
-            actions_layout.addWidget(edit_btn)
-            if Session.can("sales:customer:delete"):
-                actions_layout.addWidget(del_btn)
+            if self._can_edit and not self.owing_box.isChecked():
+                actions_layout.addWidget(edit_btn)
+                if Session.can("sales:customer:delete"):
+                    actions_layout.addWidget(del_btn)
 
-            if self._can_edit:
-                self.table.setCellWidget(row, 5, actions)
+            self.table.setCellWidget(row, 5, actions)
 
     def show_dues(self, customer: dict, owed: dict):
         """The buyer's unpaid bills, and a WhatsApp reminder to send them."""
@@ -315,15 +332,24 @@ class CustomersScreen(QWidget):
 
     def _filter_table(self, text: str):
         query = text.strip().lower()
-        if not query:
-            self._populate_table(self._all_customers)
-            return
-        filtered = [
-            c
-            for c in self._all_customers
-            if query in c["name"].lower() or query in (c.get("phone", "") or "")
-        ]
-        self._populate_table(filtered)
+        rows = self._all_customers
+        owing_only = self.owing_box.isChecked()
+        if owing_only:
+            rows = dues.owing(rows, self._dues)
+            self.owing_note.setText(self._owing_words(rows))
+        self.owing_note.setVisible(owing_only)
+        if query:
+            rows = [c for c in rows if query in c["name"].lower() or query in (c.get("phone", "") or "")]
+        self._populate_table(rows)
+
+    def _owing_words(self, rows: list[dict]) -> str:
+        if not self._bills_known:
+            return "The bills could not be loaded, so who owes is not known. Try again with internet."
+        total = sum(self._dues[str(c.get("id"))]["owed"] for c in rows)
+        words = f"{len(rows)} buyer{'' if len(rows) == 1 else 's'} owe{'s' if len(rows) == 1 else ''} {inr(total)}."
+        if self._unnamed > 0:
+            words += f" Another {inr(self._unnamed)} is on bills with no buyer."
+        return words
 
     @handle_permissions
     def add_customer(self):

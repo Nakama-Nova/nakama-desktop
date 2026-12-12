@@ -49,6 +49,18 @@ def dues_by_customer(sales: list[dict], today: date | None = None) -> dict:
     return out
 
 
+def owing(customers: list[dict], dues: dict) -> list[dict]:
+    """The buyers who owe money, the longest unpaid first."""
+    rows = [c for c in customers if str(c.get("id")) in dues]
+    return sorted(rows, key=lambda c: (-dues[str(c.get("id"))]["days"], -dues[str(c.get("id"))]["owed"]))
+
+
+def reminder_for(customer: dict, owed: dict) -> str | None:
+    """WhatsApp with this buyer's reminder typed in, or None without a usable number."""
+    bills = [b.get("invoice_number") for b in owed["bills"] if b.get("invoice_number")]
+    return whatsapp_link(customer.get("phone") or "", reminder_text(customer.get("name", ""), inr(owed["owed"]), bills))
+
+
 def reminder_text(name: str, owed_text: str, bills: list[str], shop: str = "Vriksha Studios") -> str:
     listed = ", ".join(bills[:5]) + (" and more" if len(bills) > 5 else "")
     return (
