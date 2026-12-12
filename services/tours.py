@@ -12,9 +12,21 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
-        "3.16.0",
+        "3.17.0",
         [
-            ("Shop settings", "Change these without us", "Delivery pincodes, refund days, the shop's UPI ID, letter wording and website notices are filled in here. Only what your login may change shows."),
+            ("Shop settings", "Change these without us", "Delivery pincodes, refund days, the shop's UPI ID, letter wording and alerts are filled in here. Only what your login may change shows."),
+        ],
+    ),
+    (
+        "3.15.2",
+        [
+            ("New Bill", "See who owes you money", "On Buyers, tick Only those who owe money. The longest unpaid come first, with a Remind button on each."),
+        ],
+    ),
+    (
+        "3.15.1",
+        [
+            ("Orders", "Send estimates and orders on WhatsApp", "Press WhatsApp on an estimate or an order. It opens the customer's chat with the message typed in; you press send."),
         ],
     ),
     (

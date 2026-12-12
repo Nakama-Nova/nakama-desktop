@@ -46,7 +46,7 @@ def test_open_estimates_have_buttons(monkeypatch):
     screen = scr.EstimatesScreen(svc=object(), letters=object())
     screen._show([ROW, {**ROW, "status": "accepted", "direction": "we_pay"}])
     assert screen.table.item(1, 3).text().startswith("We pay")
-    assert screen.table.cellWidget(0, 6).layout().count() == 5  # four buttons and the stretch
+    assert screen.table.cellWidget(0, 6).layout().count() == 6  # five buttons and the stretch
     assert screen.table.cellWidget(1, 6).layout().count() == 1
 
 

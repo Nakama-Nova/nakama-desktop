@@ -5,6 +5,8 @@ Estimates: work out a price for an enquiry from its costs, hand the customer a q
 and turn a yes into an order (furniture, carving) or a demolition job.
 """
 
+import webbrowser
+
 from PyQt6.QtCore import QDate, QUrl
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import (
@@ -19,6 +21,7 @@ from PyQt6.QtWidgets import (
 )
 
 from services import app_settings
+from services import dues
 from services import estimate_service as es
 from services.letters_service import LettersService
 from services.money import inr
@@ -282,7 +285,7 @@ class EstimatesScreen(QWidget):
         self.table = _table(self.HEADERS)
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(6, QHeaderView.ResizeMode.Fixed)
-        self.table.setColumnWidth(6, 340)
+        self.table.setColumnWidth(6, 440)
         root.addWidget(self.table, 1)
 
     def refresh_data(self):
@@ -312,6 +315,7 @@ class EstimatesScreen(QWidget):
         if e["status"] == "open" and Session.can(es.WRITE):
             row.addWidget(_row_button("Edit", lambda: self._edit(e)))
             row.addWidget(_row_button("Quotation", lambda: self._quotation(e)))
+            row.addWidget(_row_button("WhatsApp", lambda: webbrowser.open(dues.chat_link(e.get("party_phone"), dues.estimate_message(e)))))
             row.addWidget(_row_button("Accept", lambda: self._accept_estimate(e)))
             row.addWidget(_row_button("Reject", lambda: self._reject(e)))
         row.addStretch()

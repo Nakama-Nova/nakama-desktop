@@ -149,7 +149,7 @@ GUIDE = {
         "a bill is missing. Type 'delete' in Find and press Enter to see who removed it.",
     ),
     "Shop settings": (
-        "Delivery pincodes, policy promises, payment details, letter wording, alerts and what the website shows.",
+        "Delivery pincodes, policy promises, payment details, letter wording, alerts and the website's usual words.",
         "you start delivering to a new area: add its pincode (or the first digits, for a whole area) under Delivery and website, then Save.",
     ),
     "Backup": (

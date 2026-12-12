@@ -9,6 +9,7 @@ from datetime import date, datetime
 from urllib.parse import quote
 
 from services.money import inr
+from services.orders_service import amount_of, items_summary
 
 
 def _day(sale: dict) -> date | None:
@@ -48,6 +49,18 @@ def dues_by_customer(sales: list[dict], today: date | None = None) -> dict:
     return out
 
 
+def owing(customers: list[dict], dues: dict) -> list[dict]:
+    """The buyers who owe money, the longest unpaid first."""
+    rows = [c for c in customers if str(c.get("id")) in dues]
+    return sorted(rows, key=lambda c: (-dues[str(c.get("id"))]["days"], -dues[str(c.get("id"))]["owed"]))
+
+
+def reminder_for(customer: dict, owed: dict) -> str | None:
+    """WhatsApp with this buyer's reminder typed in, or None without a usable number."""
+    bills = [b.get("invoice_number") for b in owed["bills"] if b.get("invoice_number")]
+    return whatsapp_link(customer.get("phone") or "", reminder_text(customer.get("name", ""), inr(owed["owed"]), bills))
+
+
 def reminder_text(name: str, owed_text: str, bills: list[str], shop: str = "Vriksha Studios") -> str:
     listed = ", ".join(bills[:5]) + (" and more" if len(bills) > 5 else "")
     return (
@@ -76,10 +89,55 @@ def bill_message(receipt: dict) -> str:
     return "\n".join(lines)
 
 
+_ORDER_OPENINGS = {
+    "draft": "here are the details of your order {n} with Vriksha Studios.",
+    "confirmed": "your order {n} with Vriksha Studios is confirmed.",
+    "in_production": "we have started work on your order {n} at Vriksha Studios.",
+    "ready": "your order {n} is ready at Vriksha Studios.",
+    "delivered": "thank you for your order {n} from Vriksha Studios.",
+}
+
+
+def order_message(order: dict) -> str:
+    """Where the order stands and what is left to pay."""
+    name = order.get("customer_name")
+    opening = _ORDER_OPENINGS.get(order.get("status"), _ORDER_OPENINGS["draft"]).format(n=order.get("order_number"))
+    lines = [f"Namaste{' ' + name if name else ''}, {opening}", ""]
+    if items_summary(order):
+        lines.append(items_summary(order))
+    for label, value in (("Amount", amount_of(order)), ("Paid", order.get("advance_paid")), ("Still to pay", order.get("balance_due"))):
+        if float(value or 0) > 0:
+            lines.append(f"{label}: {inr(value)}")
+    if order.get("expected_delivery") and order.get("status") not in ("ready", "delivered"):
+        lines.append(f"Expected by: {order['expected_delivery']}")
+    return "\n".join(lines)
+
+
+def estimate_message(estimate: dict) -> str:
+    """The price only: what it costs us and the profit are never sent."""
+    name = estimate.get("party_name")
+    total = inr(estimate.get("total"))
+    price = f"We can pay you {total}" if estimate.get("direction") == "we_pay" else f"Price: {total}"
+    if float(estimate.get("gst_amount") or 0) > 0:
+        price += " (including GST)"
+    lines = [
+        f"Namaste{' ' + name if name else ''}, here is our estimate from Vriksha Studios.",
+        "",
+        f"{estimate.get('title')} ({estimate.get('number')})",
+        price,
+    ]
+    if estimate.get("valid_days"):
+        lines.append(f"Valid for {estimate['valid_days']} days.")
+    return "\n".join(lines)
+
+
+def chat_link(phone: str | None, text: str) -> str:
+    """WhatsApp with the message typed in. With no usable number, WhatsApp asks whom to send it to."""
+    return whatsapp_link(phone or "", text) or f"https://wa.me/?text={quote(text)}"
+
+
 def bill_link(receipt: dict) -> str:
-    """WhatsApp with the bill typed in. With no usable number, WhatsApp asks whom to send it to."""
-    text = bill_message(receipt)
-    return whatsapp_link((receipt.get("buyer") or {}).get("phone") or "", text) or f"https://wa.me/?text={quote(text)}"
+    return chat_link((receipt.get("buyer") or {}).get("phone"), bill_message(receipt))
 
 
 def whatsapp_link(phone: str, text: str) -> str | None:

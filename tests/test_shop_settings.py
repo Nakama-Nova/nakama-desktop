@@ -27,9 +27,6 @@ class Svc:
             raise self.error
         return self.groups
 
-    def notices(self):
-        return {"announcement": None, "banner": None, "ribbons": [{"item_id": "i1", "name": "Stool", "ribbon": "new"}]}
-
     def save(self, group, changes):
         self.sent.append((group, changes))
         return self.groups[group]
@@ -48,7 +45,7 @@ def _tabs(screen):
 def test_only_groups_the_person_may_save_get_a_tab(qapp):
     tabs = _tabs(_screen(qapp, Svc()))
     assert "Policy promises" in tabs and "Payments" in tabs and "Alerts and limits" not in tabs
-    assert "Ribbons" in tabs
+    assert "Delivery and website" in tabs
 
 
 def test_save_sends_only_what_was_changed_and_blank_goes_back(qapp):

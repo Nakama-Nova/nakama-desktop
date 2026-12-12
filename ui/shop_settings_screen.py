@@ -2,32 +2,25 @@
 ui/shop_settings_screen.py
 
 The shop's own choices, filled in here instead of written into the programs: delivery,
-website lines, policy promises, payment details, letter defaults, alerts and limits, and
-the website's announcement, banner and ribbons. Each tab shows only to someone who may
-save it, and Save sends only what was changed.
+website lines, policy promises, payment details, letter defaults, alerts and limits. Each tab shows only to someone who may
+save it, and Save sends only what was changed. (The announcement, banner and ribbons are
+in the Website editor.)
 """
 
-from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QCheckBox,
-    QComboBox,
-    QFileDialog,
     QFormLayout,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QLineEdit,
     QPlainTextEdit,
     QScrollArea,
-    QTableWidget,
-    QTableWidgetItem,
     QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from services.api_client import APIError
-from services.session import Session
 from services.shop_settings import ShopSettingsService
 from services.upi import valid_vpa
 from ui.icons import IconButton
@@ -256,13 +249,11 @@ class ShopSettingsScreen(QWidget):
     # ------------------------------------------------------------------ loading
     def _fetch(self):
         try:
-            groups = self._svc.load()
+            return self._svc.load()
         except APIError as exc:
             if exc.status_code == 404:
                 return None  # a server from before these settings
             raise
-        notices = self._svc.notices() if Session.can("site:content:manage") else None
-        return groups, notices
 
     def refresh_data(self):
         self._show(self._fetch())
@@ -279,16 +270,11 @@ class ShopSettingsScreen(QWidget):
         if data is None:
             self.note.setText(OLD_SERVER)
             return
-        groups, notices = data
         self.note.setText("")
         for group, tab, note, fields in TABS:
-            view = groups.get(group)
+            view = data.get(group)
             if view and view.get("can_edit"):
                 self._add_group(group, tab, note, fields, view["values"])
-        if notices is not None:
-            self._add_announcement(notices.get("announcement") or {})
-            self._add_banner(notices.get("banner") or {})
-            self._add_ribbons(notices.get("ribbons") or [])
         for i in range(self.tabs.count()):
             if self.tabs.tabText(i) == current:
                 self.tabs.setCurrentIndex(i)
@@ -342,105 +328,3 @@ class ShopSettingsScreen(QWidget):
     def _shown_after_save(self, data):
         self._show(data)
         self.note.setText(SAVED)
-
-    # ------------------------------------------------------------ website notices
-    def _add_announcement(self, a: dict):
-        page, form = _page()
-        form.addRow(_muted("The line at the top of every page, for an offer or festival hours."))
-        self.a_message = _line(a.get("message"), "At least 3 letters")
-        self.a_link = _line(a.get("link_url"), "/shop or https://...")
-        self.a_label = _line(a.get("link_label"), "Learn more")
-        self.a_from = _line(a.get("starts_on"), "YYYY-MM-DD, or empty")
-        self.a_to = _line(a.get("ends_on"), "YYYY-MM-DD, or empty")
-        self.a_on = QCheckBox("Show it")
-        self.a_on.setChecked(a.get("enabled", True))
-        for label, widget in (("Message", self.a_message), ("Link", self.a_link), ("Link words", self.a_label), ("From", self.a_from), ("Until", self.a_to), ("", self.a_on)):
-            form.addRow(QLabel(label, styleSheet=Theme.label()), widget)
-        form.addRow(_button("Save announcement", self.save_announcement, primary=True))
-        self.tabs.addTab(page, "Announcement")
-
-    def save_announcement(self):
-        data = {
-            "message": self.a_message.text().strip(),
-            "link_url": self.a_link.text().strip() or None,
-            "link_label": self.a_label.text().strip() or None,
-            "starts_on": self.a_from.text().strip() or None,
-            "ends_on": self.a_to.text().strip() or None,
-            "enabled": self.a_on.isChecked(),
-        }
-        self._send(lambda: self._svc.save_announcement(data))
-
-    def _add_banner(self, b: dict):
-        page, form = _page()
-        form.addRow(_muted("The big notice on the home page. For a video, paste its YouTube or Instagram link."))
-        self.b_headline = _line(b.get("headline"), "At least 3 letters")
-        self.b_body = _line(b.get("body"))
-        self.b_kind = QComboBox()
-        for words, value in (("Words only", "none"), ("Picture", "image"), ("YouTube video", "youtube"), ("Instagram reel", "instagram")):
-            self.b_kind.addItem(words, value)
-        self.b_kind.setCurrentIndex(max(0, self.b_kind.findData(b.get("media_kind") or "none")))
-        self.b_kind.setStyleSheet(Theme.input_style())
-        self.b_link = _line(b.get("media_link"), "The video's link")
-        self.b_url = _line(b.get("button_url"), "/shop or https://...")
-        self.b_label = _line(b.get("button_label"), "Learn more")
-        self.b_from = _line(b.get("starts_on"), "YYYY-MM-DD, or empty")
-        self.b_to = _line(b.get("ends_on"), "YYYY-MM-DD, or empty")
-        self.b_on = QCheckBox("Show it")
-        self.b_on.setChecked(b.get("enabled", True))
-        for label, widget in (("Headline", self.b_headline), ("More words", self.b_body), ("With", self.b_kind), ("Video link", self.b_link), ("Button link", self.b_url), ("Button words", self.b_label), ("From", self.b_from), ("Until", self.b_to), ("", self.b_on)):
-            form.addRow(QLabel(label, styleSheet=Theme.label()), widget)
-        form.addRow(_muted("A picture is saved." if b.get("image_url") else "No picture saved yet."))
-        row = QHBoxLayout()
-        row.addWidget(_button("Save banner", self.save_banner, primary=True))
-        upload = _button("Choose picture...", self.pick_picture)
-        upload.setEnabled(bool(b))  # the server keeps the picture with a saved banner
-        row.addWidget(upload)
-        row.addStretch()
-        form.addRow(row)
-        self.tabs.addTab(page, "Banner")
-
-    def save_banner(self):
-        data = {
-            "headline": self.b_headline.text().strip(),
-            "body": self.b_body.text().strip() or None,
-            "media_kind": self.b_kind.currentData(),
-            "media_link": self.b_link.text().strip() or None,
-            "button_url": self.b_url.text().strip() or None,
-            "button_label": self.b_label.text().strip() or None,
-            "starts_on": self.b_from.text().strip() or None,
-            "ends_on": self.b_to.text().strip() or None,
-            "enabled": self.b_on.isChecked(),
-        }
-        self._send(lambda: self._svc.save_banner(data))
-
-    def pick_picture(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Banner picture", "", "Pictures (*.jpg *.jpeg *.png *.webp)")
-        if path:
-            self._send(lambda: self._svc.upload_banner_picture(path))
-
-    def _add_ribbons(self, rows: list):
-        table = QTableWidget(len(rows), 2)
-        table.setHorizontalHeaderLabels(["Product on the website", "Ribbon"])
-        table.verticalHeader().setVisible(False)
-        table.verticalHeader().setDefaultSectionSize(40)
-        table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        table.setColumnWidth(1, 180)
-        for r, row in enumerate(rows):
-            name = QTableWidgetItem(row["name"])
-            name.setFlags(Qt.ItemFlag.ItemIsEnabled)
-            table.setItem(r, 0, name)
-            pick = QComboBox()
-            for words, value in (("None", None), ("New", "new"), ("Bestseller", "bestseller"), ("Few left", "few_left"), ("Offer", "offer")):
-                pick.addItem(words, value)
-            pick.setCurrentIndex(max(0, pick.findData(row.get("ribbon"))))
-            pick.activated.connect(lambda _i, p=pick, item=row["item_id"]: self.set_ribbon(item, p.currentData()))
-            table.setCellWidget(r, 1, pick)
-        self.tabs.addTab(table, "Ribbons")
-
-    def set_ribbon(self, item_id: str, ribbon: str | None):
-        self.note.setText("Saving...")
-        run_async(
-            lambda: self._svc.set_ribbon(item_id, ribbon),
-            lambda _row: self.note.setText(SAVED),
-            lambda exc: self.note.setText(f"Not saved: {reason(exc)}"),
-        )
