@@ -8,6 +8,8 @@ Everyone who sells can look at orders, create them and take money; only the owne
 manager change stages or edit.
 """
 
+import webbrowser
+
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QColor, QPixmap
 from PyQt6.QtWidgets import (
@@ -34,6 +36,7 @@ from PyQt6.QtWidgets import (
 
 from ui.icons import IconButton
 from ui.components.pills import ORDER_TONES, PillDelegate
+from services import dues
 from services.customer_service import CustomerService
 from services.inventory_service import InventoryService
 from services.money_service import rupees
@@ -576,14 +579,16 @@ class OrdersScreen(QWidget):
         self.delete_btn.setToolTip("Only for an order with no payments, bill, jobs or letters")
         self.letter_btn = IconButton("✉️  Confirmation letter")
         self.bill_btn = IconButton("🧾  Create bill")
+        self.whatsapp_btn = IconButton("💬  WhatsApp")
+        self.whatsapp_btn.setToolTip("Opens WhatsApp with where the order stands typed in; you press send")
         self.photos_btn = IconButton("🖼  Customer's photos")
         self.photos_btn.setStyleSheet(Theme.btn_secondary())
         self.photos_btn.clicked.connect(lambda _c=False: self._photos())
         self.photos_btn.setVisible(False)
-        for b, slot in ((self.pay_btn, self._pay), (self.bill_btn, self._bill), (self.letter_btn, self._letter), (self.edit_btn, self._edit), (self.cancel_btn, self._cancel), (self.delete_btn, self._delete_order)):
+        for b, slot in ((self.pay_btn, self._pay), (self.bill_btn, self._bill), (self.letter_btn, self._letter), (self.whatsapp_btn, self._whatsapp), (self.edit_btn, self._edit), (self.cancel_btn, self._cancel), (self.delete_btn, self._delete_order)):
             b.setStyleSheet(Theme.btn_secondary())
             b.clicked.connect(lambda _c=False, s=slot: s())
-        for b in (self.next_btn, self.pay_btn, self.bill_btn, self.letter_btn, self.edit_btn, self.cancel_btn, self.delete_btn):
+        for b in (self.next_btn, self.pay_btn, self.bill_btn, self.letter_btn, self.whatsapp_btn, self.edit_btn, self.cancel_btn, self.delete_btn):
             actions.addWidget(b)
         self.delete_btn.setVisible(False)
         actions.addWidget(self.photos_btn)
@@ -702,6 +707,7 @@ class OrdersScreen(QWidget):
         self.bill_btn.setText("🧾  Open bill" if billed else "🧾  Create bill")
         self.pay_btn.setVisible(o["status"] != "cancelled")
         self.letter_btn.setVisible(o["status"] != "cancelled")
+        self.whatsapp_btn.setVisible(o["status"] != "cancelled")
         self.pay_btn.setEnabled(not (float(o["balance_due"]) <= 0 < amount_of(o)))  # nothing left to collect
 
         self.lines.setRowCount(len(o.get("items") or []))
@@ -747,6 +753,11 @@ class OrdersScreen(QWidget):
         PhotosDialog(o["order_number"], pictures, self).exec()
 
     @handle_permissions
+    def _whatsapp(self):
+        o = self._current
+        if o:
+            webbrowser.open(dues.chat_link(o.get("customer_phone"), dues.order_message(o)))
+
     def _advance(self):
         o = self._current
         step = NEXT_STEP.get(o["status"]) if o else None
