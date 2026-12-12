@@ -377,8 +377,6 @@ class CustomersScreen(QWidget):
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if confirm == QMessageBox.StandardButton.Yes:
-            if self._customer_service.delete(str(customer["id"])):
-                QMessageBox.information(self, "Buyer deleted", "Buyer deleted.")
-                self.refresh_data()
-            else:
-                QMessageBox.critical(self, "Error", "Failed to delete buyer.")
+            self._customer_service.delete(str(customer["id"]))  # a refusal raises with the reason
+            QMessageBox.information(self, "Buyer deleted", "Buyer deleted.")
+            self.refresh_data()

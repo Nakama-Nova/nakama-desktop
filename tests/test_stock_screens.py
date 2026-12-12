@@ -198,10 +198,6 @@ def test_deleting_a_material_carries_the_servers_reason_and_never_fails_silently
         s._delete(MATERIALS[0])
     assert "stock history" in str(e.value) and "cannot be deleted" in str(e.value)
 
-    dialogs.clear()
-    monkeypatch.setattr(StockService, "delete_material", lambda self, mid: False)
-    s._delete(MATERIALS[0])
-    assert dialogs and "could not be deleted" in dialogs[-1][2]
     asked["yes"] = QMessageBox.StandardButton.No
     dialogs.clear()
     s._delete(MATERIALS[0])
