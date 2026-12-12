@@ -5,6 +5,8 @@ Customer orders: list, details, move through the stages, take payments, edit. Th
 (allowed stage changes, no overpaying, no edits after delivery) live on the server.
 """
 
+from datetime import date, timedelta
+
 from services.api_client import APIClient
 from services.session import Session
 
@@ -55,6 +57,24 @@ def items_summary(order: dict) -> str:
     first = items[0].get("item_name") or "Catalogue item"
     first = f"{items[0]['quantity']} × {first}" if items[0].get("quantity", 1) > 1 else first
     return first + (f"  +{len(items) - 1} more" if len(items) > 1 else "")
+
+
+def due_soon(orders: list[dict], today: date | None = None, days: int = 7) -> list[dict]:
+    """Orders not yet delivered that are late or promised within `days`, soonest first."""
+    until = str((today or date.today()) + timedelta(days=days))
+    rows = [o for o in orders if o["status"] in OPEN and o.get("expected_delivery") and str(o["expected_delivery"]) <= until]
+    return sorted(rows, key=lambda o: str(o["expected_delivery"]))
+
+
+def days_left(order: dict, today: date | None = None) -> int:
+    """Days until the promised date; below zero is late."""
+    return (date.fromisoformat(str(order["expected_delivery"])[:10]) - (today or date.today())).days
+
+
+def due_words(left: int) -> str:
+    if left < 0:
+        return f"{-left} day{'s' if left < -1 else ''} late"
+    return "today" if left == 0 else "tomorrow" if left == 1 else f"in {left} days"
 
 
 class OrdersService:
