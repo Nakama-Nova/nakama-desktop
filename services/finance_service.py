@@ -44,6 +44,9 @@ class FinanceService:
     def ledger(self, code: str, date_from=None, date_to=None) -> dict:
         return self._get(f"/finance/ledger/{code}", **{"from": _iso(date_from), "to": _iso(date_to)}) or {}
 
+    def history(self) -> list:
+        return self._get("/finance/history", limit=200) or []
+
     def entries(self, date_from=None, date_to=None, kind=None, limit: int = 50, offset: int = 0) -> list:
         return (
             self._get(

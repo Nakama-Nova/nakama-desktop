@@ -49,6 +49,9 @@ ACCOUNTS = [
 ]
 
 
+HISTORY = [{"at": "2026-11-02T10:30:00Z", "who": "Owner", "what": "Account 1000 changed", "details": "name: Cash to Cash box"}]
+
+
 @pytest.fixture
 def books(monkeypatch):
     calls = []
@@ -64,6 +67,7 @@ def books(monkeypatch):
         return ENTRIES
 
     monkeypatch.setattr(FinanceService, "entries", entries)
+    monkeypatch.setattr(FinanceService, "history", lambda self: HISTORY)
     return calls
 
 
@@ -84,6 +88,13 @@ def test_profit_and_loss_shows_the_totals_and_both_sides(qapp, books):
     assert [s.income_table.item(r, 1).text() for r in range(s.income_table.rowCount())] == ["Sales", "Order income"]
     assert s.expense_table.item(1, 2).text() == "₹61,000.00"
     assert "65%" in s.spend_words.text()  # expenses as a share of income
+
+
+def test_history_shows_who_changed_what(qapp, books):
+    s = FinanceScreen()
+    s.refresh_data()
+    assert [s.history_table.item(0, c).text() for c in (1, 2, 3)] == ["Owner", "Account 1000 changed", "name: Cash to Cash box"]
+    assert "Nov 2026" in s.history_table.item(0, 0).text()
 
 
 def test_a_loss_is_called_a_loss(qapp, books, monkeypatch):

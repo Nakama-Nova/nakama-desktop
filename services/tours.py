@@ -18,6 +18,10 @@ TOURS = [
         ],
     ),
     (
+        "3.16.1",
+        [("Accounts", "See who changed what", "The History tab lists entries typed in, corrected or reversed, account changes and closing the books, with who did each and when.")],
+    ),
+    (
         "3.16.0",
         [
             ("Website editor", "Change your website from here", "Edit the words on your pages, the message at the top, the home banner, customer reviews and product labels."),
