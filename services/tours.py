@@ -19,6 +19,18 @@ TOURS = [
         ],
     ),
     (
+        "3.15.2",
+        [
+            ("New Bill", "See who owes you money", "On Buyers, tick Only those who owe money. The longest unpaid come first, with a Remind button on each."),
+        ],
+    ),
+    (
+        "3.15.1",
+        [
+            ("Orders", "Send estimates and orders on WhatsApp", "Press WhatsApp on an estimate or an order. It opens the customer's chat with the message typed in; you press send."),
+        ],
+    ),
+    (
         "3.15.0",
         [
             ("New Bill", "Send the bill on WhatsApp", "After making a bill, press Send last bill on WhatsApp. It opens the buyer's chat with the bill typed in; you press send."),
