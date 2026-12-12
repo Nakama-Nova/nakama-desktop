@@ -50,6 +50,9 @@ from services.orders_service import (
     TYPE_WORDS,
     OrdersService,
     amount_of,
+    days_left,
+    due_soon,
+    due_words,
     items_summary,
     photo_count,
     specs_words,
@@ -502,6 +505,7 @@ class OrdersScreen(QWidget):
         head.addWidget(self.search)
         self.status = QComboBox()
         self.status.addItem("Open orders", "open")
+        self.status.addItem("Late and due this week", "due")
         self.status.addItem("All orders", "all")
         for label, value in STATUSES:
             self.status.addItem(label, value)
@@ -624,13 +628,16 @@ class OrdersScreen(QWidget):
     def _load_orders(self, query):
         """The server call (no widgets), so it can run on a background thread."""
         status, source, search = query
-        asked = None if status in ("open", "all") else status
+        asked = None if status in ("open", "due", "all") else status
         rows = self._svc.orders(asked, source, search)
         if status == "open":
             rows = [o for o in rows if o["status"] in OPEN]
+        elif status == "due":
+            rows = due_soon(rows)
         return rows
 
     def _show_orders(self, rows):
+        due_view = self.status.currentData() == "due"
         keep = self._current["id"] if self._current else None
         self._rows = rows
         self.table.blockSignals(True)
@@ -648,7 +655,7 @@ class OrdersScreen(QWidget):
                 rupees(o["advance_paid"]),
                 rupees(o["balance_due"]),
                 STATUS_WORDS.get(o["status"], o["status"]),
-                o.get("expected_delivery") or "",
+                (o.get("expected_delivery") or "") + (f"  ·  {due_words(days_left(o))}" if due_view else ""),
             ]
             for c, text in enumerate(values):
                 cell = _cell(text, right=c in (self.COL_AMOUNT, self.COL_PAID, self.COL_DUE))
@@ -661,6 +668,9 @@ class OrdersScreen(QWidget):
         self.stat_advance.set_value(rupees(sum(float(o.get("advance_paid") or 0) for o in rows)))
         self.stat_due.set_value(rupees(sum(float(o.get("balance_due") or 0) for o in rows)))
         self.count.setText(f"{len(rows)} order{'s' if len(rows) != 1 else ''}" + ("  (the newest 100)" if len(rows) >= 100 else ""))
+        if due_view:
+            late = sum(days_left(o) < 0 for o in rows)
+            self.count.setText(f"{late} late, {len(rows) - late} due in the next 7 days, soonest first" if rows else "Nothing is late or due this week.")
         match = next((o for o in rows if o["id"] == keep), None)
         if match:
             self._show(match)
