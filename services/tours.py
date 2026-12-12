@@ -12,6 +12,10 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.15.4",
+        [("Accounts", "See who changed what", "The History tab lists entries typed in, corrected or reversed, account changes and closing the books, with who did each and when.")],
+    ),
+    (
         "3.15.3",
         [
             ("Orders", "See what is late and due this week", "On Orders, choose Late and due this week. The soonest date comes first, with how late or how soon."),
