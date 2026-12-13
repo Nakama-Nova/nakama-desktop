@@ -15,6 +15,7 @@ TOURS = [
         "3.18.0",
         [
             ("Website editor", "Every page of your website", "Pick a page at the top left. About, custom orders and policy pages can be edited, and Change picture swaps a photo."),
+            ("Purchases", "Money we owe suppliers", "Payments on a received purchase records what you paid. Money we owe lists every unpaid bill."),
             ("Statutory pay", "ESI and PF files", "ESI and PF files makes the month's two upload files and lists anyone missing a number."),
             ("Letters", "More staff letters", "New letter now has appointment, salary certificate, salary revision, warning, and the ESI and PF joining sheet."),
         ],

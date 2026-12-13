@@ -329,3 +329,36 @@ def test_held_never_shows_more_than_is_on_the_shelf(qapp, fake, monkeypatch):
     w = InventoryWindow()
     w.refresh_data()
     assert w.table.item(0, w.COL_STOCK).text() == "2  ·  2 held"
+
+
+def test_paying_a_supplier_bill_and_the_list_of_what_is_owed(qapp, monkeypatch):
+    from ui.supplier_pay_dialogs import DuesDialog, PaymentsDialog
+
+    paid = []
+
+    class Svc:
+        def supplier_payments(self, purchase_id):
+            return [{"id": "x1", "paid_on": "2026-12-01", **p, "voided_at": None, "void_reason": None, "note": None} for p in paid]
+
+        def pay_supplier(self, purchase_id, data):
+            paid.append(data)
+
+        def supplier_dues(self):
+            return [{"supplier_name": "Coorg Timber", "phone": "98765", "owed": "600", "bills": [{"purchase_id": "p1", "invoice_number": "B-7", "purchase_date": "2026-11-30", "total": "1000", "paid": "400", "balance": "600", "part_paid_unrecorded": False}]}]
+
+    monkeypatch.setattr(Session, "_allowed", ["purchases:purchase:confirm"])
+    d = PaymentsDialog(None, Svc(), {"id": "p1", "total_amount": "1000", "payment_status": "pending"})
+    assert d.amount.value() == 1000 and d.pay_btn.isEnabled()
+    d.amount.setValue(400)
+    d.pay()
+    assert paid[0]["amount"] == "400.00" and paid[0]["method"] == "cash"
+    assert d.owed() == 600 and d.amount.value() == 600
+    dues = DuesDialog(None, Svc())
+    assert "600" in dues.total.text() and dues.table.item(0, 0).text() == "Coorg Timber"
+    # marked paid when saved, nothing entered: nothing left to pay
+    class NothingEntered(Svc):
+        def supplier_payments(self, purchase_id):
+            return []
+
+    settled = {"id": "p2", "total_amount": "50", "payment_status": "paid"}
+    assert PaymentsDialog(None, NothingEntered(), settled).owed() == 0

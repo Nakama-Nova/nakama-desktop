@@ -65,7 +65,7 @@ GUIDE = {
         "you agree to buy a house for ₹1 lakh. Add building, Add payment for what you paid, Add what came out for each door and beam.",
     ),
     "Purchases": (
-        "Buying from suppliers. New purchase records what you ordered; Confirm when the goods arrive, which adds them to stock.",
+        "Buying from suppliers. New purchase records what you ordered; Confirm when the goods arrive, which adds them to stock. Payments records what you paid, and Money we owe lists unpaid bills.",
         "you order 10 kg of nails. Save it with New purchase; when the box arrives, press Confirm.",
     ),
     "Places": (
