@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from services import app_settings
 from services import dues
 from services import estimate_service as es
 from services.letters_service import LettersService
@@ -100,7 +101,7 @@ class EstimateDialog(_Form):
         self.days.setRange(1, 365)
         self.days.setSuffix(" days")
         self.days.setStyleSheet(Theme.input_style())
-        self.days.setValue(e.get("valid_days") or 15)
+        self.days.setValue(e.get("valid_days") or app_settings.get("quotation_valid_days"))
         self.notes = _line("Shown on the quotation (optional)")
         self.notes.setText(e.get("notes") or "")
         self.form.addRow("Profit", _pair(self.profit, "GST", self.gst))

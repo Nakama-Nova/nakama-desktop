@@ -55,7 +55,7 @@ _LAB_BOSS = (
 _ARTISAN = ("lab:part:read", "restoration:project:access", "scans:job:work", "assets:file:read")
 _DOCS_DESK = ("letters:quotation:issue", "letters:order_confirmation:issue")
 _DOCS_BOSS = _DOCS_DESK + (
-    "letters:purchase_receipt:issue", "letters:payslip:issue", "budgets:budget:read", "reports:report:read",
+    "letters:terms:write", "letters:purchase_receipt:issue", "letters:payslip:issue", "budgets:budget:read", "reports:report:read",
     "reports:dashboard:read",
 )
 _TASKS = ("tasks:task:work",)  # everyone but the accountant

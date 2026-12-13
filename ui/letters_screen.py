@@ -33,6 +33,7 @@ from PyQt6.QtWidgets import (
 )
 
 from ui.icons import IconButton
+from services import app_settings
 from services.customer_service import CustomerService
 from services.inventory_service import InventoryService
 from services.letters_service import (
@@ -143,7 +144,7 @@ class QuotationDialog(QDialog):
         buttons.addStretch()
         self.days = QSpinBox()
         self.days.setRange(1, 365)
-        self.days.setValue(15)
+        self.days.setValue(app_settings.get("quotation_valid_days"))
         self.days.setSuffix(" days")
         self.days.setStyleSheet(Theme.input_style())
         self.notes = _text("wood, finish, delivery, anything the customer should know")
@@ -471,7 +472,7 @@ class OfferLetterDialog(_StaffLetterDialog):
         super().__init__(parent, "Offer letter", staff)
         self.probation = QSpinBox()
         self.probation.setRange(0, 24)
-        self.probation.setValue(3)
+        self.probation.setValue(app_settings.get("probation_months"))
         self.probation.setSuffix(" months")
         self.notice = QSpinBox()
         self.notice.setRange(0, 180)
