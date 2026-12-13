@@ -81,3 +81,16 @@ def test_a_photo_is_changed_not_typed(screen, monkeypatch):
     w.change_photo()
     assert "Photo added" in w.count.text() and "not published" in w.which.item(0).text()
     assert not w.words_dirty() and saved == []
+
+
+def test_the_list_shows_one_page_at_a_time(screen):
+    w, saved = screen
+    fields = FIELDS + [{**FIELDS[0], "key": "custom.title", "group": "Custom order page", "original": "Tell us"}]
+    w._show_words([dict(f) for f in fields])
+    assert [w.page_pick.itemText(i) for i in range(w.page_pick.count())] == ["Home page", "Custom order page"]
+    assert [w.which.item(i).isHidden() for i in range(3)] == [False, False, True]
+    w.page_pick.setCurrentIndex(1)
+    assert w.words.toPlainText() == "Tell us"
+    assert [w.which.item(i).isHidden() for i in range(3)] == [True, True, False]
+    assert saved == []
+

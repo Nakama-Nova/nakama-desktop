@@ -69,6 +69,10 @@ class _Fields(QWidget):
         self._filled = self.values()
 
 
+def _page_of(text: dict) -> str:
+    return text["group"].split(":")[0]
+
+
 def _showing(saved: dict | None) -> str:
     if not saved:
         return "Nothing saved yet."
@@ -102,7 +106,12 @@ class WebsiteScreen(QWidget):
         self.which.setWordWrap(True)
         self.which.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.which.currentRowChanged.connect(self._switch)
-        row.addWidget(self.which, 2)
+        left = QVBoxLayout()
+        self.page_pick = _combo()  # which page of the website the list shows
+        self.page_pick.currentIndexChanged.connect(self._show_page)
+        left.addWidget(self.page_pick)
+        left.addWidget(self.which)
+        row.addLayout(left, 2)
         right = QVBoxLayout()
         self.what = _plain_label()
         self.words = QPlainTextEdit()
@@ -259,8 +268,34 @@ class WebsiteScreen(QWidget):
         self.which.setCurrentRow(row)
         self.which.blockSignals(False)
         self._pick(row)
+        self._list_pages()
         if typing is not None:
             self.words.setPlainText(typing)
+
+    def _list_pages(self) -> None:
+        """"Home page: top" belongs to the page "Home page"."""
+        pages = list(dict.fromkeys(_page_of(t) for t in self._texts))
+        field = self._field()
+        self.page_pick.blockSignals(True)
+        self.page_pick.clear()
+        for name in pages:
+            self.page_pick.addItem(name, name)
+        if field:
+            self.page_pick.setCurrentIndex(pages.index(_page_of(field)))
+        self.page_pick.blockSignals(False)
+        self._hide_other_pages()
+
+    def _hide_other_pages(self) -> None:
+        for i, t in enumerate(self._texts):
+            self.which.item(i).setHidden(_page_of(t) != self.page_pick.currentData())
+
+    def _show_page(self, _index: int) -> None:
+        name = self.page_pick.currentData()
+        first = next((i for i, t in enumerate(self._texts) if _page_of(t) == name), None)
+        self._hide_other_pages()
+        if first is not None:
+            self.which.setCurrentRow(first)  # keeps what was typed, as a draft
+            self.page_pick.setCurrentIndex(self.page_pick.findData(name))
 
     def _switch(self, row: int) -> None:
         """Moving to another text keeps what was typed, as a draft."""

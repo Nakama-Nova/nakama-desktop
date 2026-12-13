@@ -14,7 +14,7 @@ TOURS = [
     (
         "3.18.0",
         [
-            ("Website editor", "Your About page and photos", "Edit the About page words, and use Change picture for the photos on your home page."),
+            ("Website editor", "Every page of your website", "Pick a page at the top left. About, custom orders and policy pages can be edited, and Change picture swaps a photo."),
         ],
     ),
     (
