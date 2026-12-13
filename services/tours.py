@@ -12,6 +12,12 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.18.0",
+        [
+            ("Website editor", "Your About page and photos", "Edit the About page words, and use Change picture for the photos on your home page."),
+        ],
+    ),
+    (
         "3.16.1",
         [("Accounts", "See who changed what", "The History tab lists entries typed in, corrected or reversed, account changes and closing the books, with who did each and when.")],
     ),
