@@ -37,7 +37,7 @@ GUIDE = {
         "Ramesh owes ₹1,200. Search 'Ramesh', press Dues, then Remind on WhatsApp.",
     ),
     "Letters": (
-        "Official letters on the shop's letterhead: quotation, order confirmation, receipts and certificates. Press New letter.",
+        "Official letters on the shop's letterhead: quotation, order confirmation, receipts, certificates and staff letters. Press New letter.",
         "a temple asks the price of a carved door. New letter, choose Quotation, add the line, then Open PDF to print.",
     ),
     "Website editor": (
@@ -113,7 +113,7 @@ GUIDE = {
         "two men unload timber today. Tick both, Save the day, and pay them under To pay in the evening.",
     ),
     "Statutory pay": (
-        "Monthly salary with PF, ESI and professional tax. Pick a person, save what they earn, then Work out the month.",
+        "Monthly salary with PF, ESI and professional tax. Pick a person, save what they earn, then Work out the month. ESI and PF files makes the two monthly upload files.",
         "choose Anita, enter basic and HRA, press Save structure, then Work out the month to see the net pay.",
     ),
     "Staff": (
