@@ -253,7 +253,7 @@ def test_the_owner_edits_the_letterhead(screen, fake, dialogs, monkeypatch):
 @pytest.mark.parametrize(
     "role,sees,kinds,void,letterhead",
     [
-        (UserRole.OWNER, True, {"quotation", "order_confirmation", "purchase_receipt", "completion_certificate", "offer_letter", "payslip", "experience_letter", "appointment_letter", "salary_certificate", "salary_revision", "warning_letter", "registration_details"}, True, True),
+        (UserRole.OWNER, True, {"quotation", "order_confirmation", "purchase_receipt", "completion_certificate", "offer_letter", "payslip", "experience_letter", "appointment_letter", "salary_certificate", "salary_revision", "warning_letter", "registration_details", "resignation_acceptance", "exit_checklist", "final_settlement"}, True, True),
         (UserRole.MANAGER, True, {"quotation", "order_confirmation", "purchase_receipt", "payslip"}, False, False),
         (UserRole.SALES, True, {"quotation", "order_confirmation"}, False, False),
         (UserRole.ARTISAN, False, set(), False, False),
@@ -339,3 +339,40 @@ def test_the_new_staff_letters_send_what_the_server_needs(qapp):
     assert data["warning_letter"]["incident"] == "Came late three days"
     assert made["salary_revision"].problem() is None
     assert OfferLetterDialog(None, staff, "Appointment letter").windowTitle() == "Appointment letter"
+
+
+def test_the_exit_papers_send_what_the_server_needs(qapp):
+    from ui.letters_screen import STAFF_PAPERS
+
+    staff = [
+        {"id": "u1", "username": "ravi", "full_name": "Ravi", "last_working_date": "2026-03-31"},
+        {"id": "u2", "username": "anu", "full_name": "Anu"},
+    ]
+    resign = STAFF_PAPERS["resignation_acceptance"](None, staff)
+    assert resign.get_data()["last_working_date"] == "2026-03-31"  # from the staff record
+    resign.person.setCurrentIndex(1)
+    assert resign.get_data()["last_working_date"] > resign.get_data()["resigned_on"]
+    resign.last_day.setDate(resign.resigned_on.date().addDays(-1))
+    assert resign.problem()
+
+    checklist = STAFF_PAPERS["exit_checklist"](None, staff)
+    assert checklist.get_data()["items"] is None  # the server's usual list
+    checklist.items.setPlainText("Chisels\n\n Shop key ")
+    assert checklist.get_data()["items"] == ["Chisels", "Shop key"] and checklist.problem() is None
+    checklist.items.setPlainText("\n".join(["x"] * 21))
+    assert checklist.problem()
+
+    settlement = STAFF_PAPERS["final_settlement"](None, staff)
+    assert settlement.get_data() == {"user_id": "u1", "designation": None, "notes": None}
+
+
+@pytest.mark.parametrize("kind", ["resignation_acceptance", "exit_checklist", "final_settlement"])
+def test_exit_papers_can_be_written_for_someone_who_has_left(qapp, fake, monkeypatch, kind):
+    from services.staff_service import StaffService
+    from ui.letters_screen import STAFF_PAPERS
+
+    gone = {"id": "u9", "username": "old", "full_name": "Old Hand", "is_active": False, "last_working_date": "2026-03-31"}
+    monkeypatch.setattr(StaffService, "users", lambda self: [gone])
+    monkeypatch.setattr(STAFF_PAPERS[kind], "exec", accept(STAFF_PAPERS[kind]))
+    issue_letter(None, kind)
+    assert next(c for c in fake if c[0] == "issue")[2]["user_id"] == "u9"
