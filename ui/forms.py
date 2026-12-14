@@ -41,6 +41,7 @@ from PyQt6.QtWidgets import (
 
 from services import api_client
 from ui.theme import Colors, Fonts, soft
+from ui.language import source_text
 
 _CHANGED = ("textChanged", "valueChanged", "currentIndexChanged", "dateChanged", "toggled")
 
@@ -206,7 +207,7 @@ def run_form(dialog: QDialog, submit, required=(), failed: str = "Could not save
             QMessageBox.warning(dialog, failed, text)
 
     buttons = [b for b in dialog.findChildren(QPushButton) if b.text().strip()]
-    save = next((b for b in buttons if b.text().lower().lstrip(" 💾✓+").startswith(("save", "add", "create", "ok"))), None)
+    save = next((b for b in buttons if source_text(b).lower().lstrip(" 💾✓+").startswith(("save", "add", "create", "ok"))), None)
 
     def busy(on: bool) -> None:
         state["busy"] = on
