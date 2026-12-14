@@ -12,6 +12,18 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.21.0",
+        [
+            ("Loans", "Loans in your language", "The Loans screen now follows the language you chose, and the buttons on each loan are shown in full."),
+        ],
+    ),
+    (
+        "3.20.0",
+        [
+            ("Home", "Your language and text size", "Telugu, Tamil, Kannada, English or Hindi, and larger text: choose them in Settings or on the sign-in window."),
+        ],
+    ),
+    (
         "3.19.0",
         [
             ("Loans", "See where each loan went", "Press Where used on a loan and add what went to demolition, timber, wood carving and the rest. The screen totals each across all loans and shows what is not yet marked."),

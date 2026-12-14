@@ -27,6 +27,7 @@ from PyQt6.QtWidgets import (
 )
 
 from services import loan_service as ls
+from services.i18n import tr
 from services.money import inr
 from services.session import Session
 from ui.forms import toast
@@ -59,6 +60,21 @@ def _table(headers: list[str]) -> QTableWidget:
     t.verticalHeader().setDefaultSectionSize(46)
     Theme.style_table(t)
     return t
+
+
+def _fit_buttons(table: QTableWidget, column: int):
+    """Make the column as wide as its buttons. The header does not measure them itself, and
+    their words are longer in some languages."""
+    widest = 0
+    for r in range(table.rowCount()):
+        cell = table.cellWidget(r, column)
+        if cell:
+            for child in (cell, *cell.findChildren(QWidget)):
+                child.ensurePolished()
+            widest = max(widest, cell.sizeHint().width())
+    if widest:
+        table.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
+        table.setColumnWidth(column, widest + 32)  # the cell keeps padding around the widget
 
 
 def _number(decimals: int, maximum: float, prefix: str = "") -> QDoubleSpinBox:
@@ -109,22 +125,22 @@ def day_text(iso: str | None) -> str:
 
 def interest_text(value) -> str:
     amount = ls.d(value)
-    return f"{inr(-amount)} paid ahead" if amount < 0 else inr(amount)
+    return tr("{0} paid ahead").format(inr(-amount)) if amount < 0 else inr(amount)
 
 
 def _method_words(value: str) -> str:
-    return next((label for label, v in ls.METHODS if v == value), value)
+    return tr(next((label for label, v in ls.METHODS if v == value), value))
 
 
 def used_text(loans: list, unused) -> str:
     """Where the money of these loans went, one figure per area."""
-    parts = [f"{label} {inr(amount)}" for label, amount in ls.by_area(loans)]
-    return "  ·  ".join([*parts, f"not yet marked {inr(unused)}"])
+    parts = [f"{tr(label)} {inr(amount)}" for label, amount in ls.by_area(loans)]
+    return "  ·  ".join([*parts, tr("not yet marked {0}").format(inr(unused))])
 
 
 def ask_why(parent, title: str, question: str) -> str:
     """Why an entry is undone; empty when the person changes their mind."""
-    why, ok = QInputDialog.getText(parent, title, f"{question} (kept on record)")
+    why, ok = QInputDialog.getText(parent, title, f"{question} {tr('(kept on record)')}")
     if not ok:
         return ""
     if len(why.strip()) < 3:
@@ -187,8 +203,8 @@ class LoanDialog(_Form):
         self.compound = _choice(ls.COMPOUND, 12)
         self.months = QSpinBox()
         self.months.setRange(0, 600)
-        self.months.setSpecialValueText("Not decided")
-        self.months.setSuffix(" months")
+        self.months.setSpecialValueText(tr("Not decided"))
+        self.months.setSuffix(" " + tr("months"))
         self.months.setStyleSheet(Theme.input_style())
         self.gold_grams = _number(3, 100_000)
         self.gold_grams.setSuffix(" g")
@@ -271,8 +287,9 @@ class LoanDialog(_Form):
         def done(q):
             if q and body == {**self._terms(), "taken_on": _iso(self.day)}:
                 self.cost.setText(
-                    f"By {day_text(q['due_on'])}: interest {inr(q['interest'])}, {inr(q['total'])} to pay back"
-                    f" ({inr(q['interest_a_month'])} in the first month)."
+                    tr("By {0}: interest {1}, {2} to pay back ({3} in the first month).").format(
+                        day_text(q["due_on"]), inr(q["interest"]), inr(q["total"]), inr(q["interest_a_month"])
+                    )
                 )
 
         run_async(lambda: self._svc.quote(body), done, lambda e: self.cost.setText(reason(e)))
@@ -297,7 +314,7 @@ class RepayDialog(_Form):
     def __init__(self, parent, svc, loan: dict):
         super().__init__(parent)
         self._svc, self._loan = svc, loan
-        about = QLabel(f"{loan['lender_name']}: {inr(loan['owed'])} of the principal still owed. {ls.rate_words(loan)}.")
+        about = QLabel(tr("{0}: {1} of the principal still owed. {2}.").format(loan["lender_name"], inr(loan["owed"]), ls.rate_words(loan)))
         about.setWordWrap(True)
         self.day = _date(QDate.currentDate())
         self.day.setDateRange(QDate.fromString(loan["taken_on"], "yyyy-MM-dd"), QDate.currentDate())
@@ -337,7 +354,7 @@ class RepayDialog(_Form):
         if self.principal.value() <= 0 and self.interest.value() <= 0:
             return "Enter what was paid back."
         if round(self.principal.value(), 2) > float(ls.d(self._loan["owed"])):
-            return f"Only {inr(self._loan['owed'])} of the principal is still owed."
+            return tr("Only {0} of the principal is still owed.").format(inr(self._loan["owed"]))
         return ""
 
     def data(self) -> dict:
@@ -356,7 +373,7 @@ class UseDialog(_Form):
     def __init__(self, parent, loan: dict):
         super().__init__(parent)
         self._unused = ls.d(loan.get("unused"))
-        about = QLabel(f"{loan['lender_name']}: {inr(self._unused)} of {inr(loan['amount'])} is not yet marked.")
+        about = QLabel(tr("{0}: {1} of {2} is not yet marked.").format(loan["lender_name"], inr(self._unused), inr(loan["amount"])))
         about.setWordWrap(True)
         self.area = _choice(ls.AREAS)
         self.amount = _money()
@@ -372,7 +389,7 @@ class UseDialog(_Form):
         if self.amount.value() <= 0:
             return "Enter the amount."
         if round(self.amount.value(), 2) > float(self._unused):
-            return f"Only {inr(self._unused)} of this loan is not yet marked."
+            return tr("Only {0} of this loan is not yet marked.").format(inr(self._unused))
         return ""
 
     def data(self) -> dict:
@@ -391,23 +408,23 @@ class LoanDetailDialog(QDialog):
     def __init__(self, parent, svc, loan: dict, changed):
         super().__init__(parent)
         self._svc, self._loan, self._changed = svc, loan, changed
-        self.setWindowTitle(f"Loan from {loan['lender_name']}")
+        self.setWindowTitle(tr("Loan from {0}").format(loan["lender_name"]))
         self.setMinimumSize(640, 560)
         self.setStyleSheet(f"background-color: {Colors.BG};")
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 20, 24, 20)
         parts = [
-            f"{inr(loan['amount'])} taken on {day_text(loan['taken_on'])}, {ls.rate_words(loan)}.",
-            f"Owed today: {inr(loan['owed'])} principal, interest {interest_text(loan['interest_due'])}.",
+            tr("{0} taken on {1}, {2}.").format(inr(loan["amount"]), day_text(loan["taken_on"]), ls.rate_words(loan)),
+            tr("Owed today: {0} principal, interest {1}.").format(inr(loan["owed"]), interest_text(loan["interest_due"])),
         ]
         if loan.get("due_on"):
             parts.append(
-                f"Due {day_text(loan['due_on'])}; held to then without paying: interest {inr(loan['interest_for_term'])}."
+                tr("Due {0}; held to then without paying: interest {1}.").format(day_text(loan["due_on"]), inr(loan["interest_for_term"]))
             )
         if loan.get("gold_grams"):
-            parts.append(f"Gold pledged: {ls.d(loan['gold_grams']).normalize():f} g.")
+            parts.append(tr("Gold pledged: {0} g.").format(f"{ls.d(loan['gold_grams']).normalize():f}"))
         if loan.get("reference"):
-            parts.append(f"Receipt {loan['reference']}.")
+            parts.append(tr("Receipt {0}.").format(loan["reference"]))
         if loan.get("note"):
             parts.append(loan["note"])
         self.about = QLabel("\n".join(parts))
@@ -424,8 +441,6 @@ class LoanDetailDialog(QDialog):
         root.addLayout(head)
         self.uses = _table(["Used on", "Used for", "Amount", "Note", ""])
         self.uses.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
-        self.uses.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Fixed)
-        self.uses.setColumnWidth(4, 100)
         root.addWidget(self.uses, 1)
         self._show_uses(loan)
         root.addWidget(QLabel("Paid back"))
@@ -438,9 +453,8 @@ class LoanDetailDialog(QDialog):
                 self.table.setItem(r, c, QTableWidgetItem(text))
             if Session.can(ls.WRITE):
                 self.table.setCellWidget(r, 5, _row_button("Undo", lambda row=p: self._undo_repayment(row)))
+        _fit_buttons(self.table, 5)
         self.table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
-        self.table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeMode.Fixed)
-        self.table.setColumnWidth(5, 100)
         root.addWidget(self.table, 1)
         bar = QHBoxLayout()
         self.edit_btn = _button("Edit this loan")
@@ -461,18 +475,19 @@ class LoanDetailDialog(QDialog):
 
     def _show_uses(self, loan: dict):
         self._loan = loan
-        self.used.setText(f"Where it was used: {used_text([loan], loan.get('unused'))}")
+        self.used.setText(tr("Where it was used: {0}").format(used_text([loan], loan.get("unused"))))
         self.use_btn.setVisible(Session.can(ls.WRITE) and ls.d(loan.get("unused")) > 0)
         areas = {value: label for label, value in ls.AREAS}
         rows = loan.get("uses") or []
         self.uses.setRowCount(0)
         self.uses.setRowCount(len(rows))
         for r, u in enumerate(rows):
-            values = [day_text(u["used_on"]), areas.get(u["area"], u["area"]), inr(u["amount"]), u.get("note") or ""]
+            values = [day_text(u["used_on"]), tr(areas.get(u["area"], u["area"])), inr(u["amount"]), u.get("note") or ""]
             for c, text in enumerate(values):
                 self.uses.setItem(r, c, QTableWidgetItem(text))
             if Session.can(ls.WRITE):
                 self.uses.setCellWidget(r, 4, _row_button("Undo", lambda row=u: self._undo_use(row)))
+        _fit_buttons(self.uses, 4)
 
     def _use_change(self, work):
         """Add or undo a use and stay open, as one loan is often split several ways."""
@@ -490,7 +505,8 @@ class LoanDetailDialog(QDialog):
             self._use_change(lambda: self._svc.add_use(self._loan["id"], body))
 
     def _undo_use(self, row: dict):
-        why = ask_why(self, "Undo use", f"Why undo {inr(row['amount'])} used on {day_text(row['used_on'])}?")
+        question = tr("Why undo {0} used on {1}?").format(inr(row["amount"]), day_text(row["used_on"]))
+        why = ask_why(self, "Undo use", question)
         if why:
             self._use_change(lambda: self._svc.undo_use(row["id"], why))
 
@@ -502,7 +518,7 @@ class LoanDetailDialog(QDialog):
         run_async(work, done, lambda e: QMessageBox.warning(self, "Loans", reason(e)))
 
     def _undo_repayment(self, row: dict):
-        why = ask_why(self, "Undo payment", f"Why undo the payment of {day_text(row['paid_on'])}?")
+        why = ask_why(self, "Undo payment", tr("Why undo the payment of {0}?").format(day_text(row["paid_on"])))
         if why:
             self._run(lambda: self._svc.undo_repayment(row["id"], why))
 
@@ -513,7 +529,7 @@ class LoanDetailDialog(QDialog):
             self._run(lambda: self._svc.update(self._loan["id"], body))
 
     def _undo_loan(self):
-        why = ask_why(self, "Delete loan", f"Why delete the loan from {self._loan['lender_name']}?")
+        why = ask_why(self, "Delete loan", tr("Why delete the loan from {0}?").format(self._loan["lender_name"]))
         if why:
             self._run(lambda: self._svc.undo_loan(self._loan["id"], why))
 
@@ -555,9 +571,6 @@ class LoansScreen(QWidget):
         self.used_totals.setWordWrap(True)
         root.addWidget(self.used_totals)
         self.table = _table(self.HEADERS)
-        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.table.horizontalHeader().setSectionResizeMode(8, QHeaderView.ResizeMode.Fixed)
-        self.table.setColumnWidth(8, 300)
         self.table.cellDoubleClicked.connect(lambda r, _c: self._details(self._loans[r]))
         root.addWidget(self.table, 1)
 
@@ -575,21 +588,22 @@ class LoansScreen(QWidget):
         kinds = {value: label for label, value in ls.SOURCES}
         for r, x in enumerate(loans):
             values = [
-                x["lender_name"], kinds.get(x["source"], x["source"]), day_text(x["taken_on"]),
+                x["lender_name"], tr(kinds.get(x["source"], x["source"])), day_text(x["taken_on"]),
                 ls.rate_words(x), inr(x["owed"]), interest_text(x["interest_due"]), inr(x["total_due"]), day_text(x.get("due_on")),
             ]
             for c, text in enumerate(values):
                 self.table.setItem(r, c, QTableWidgetItem(text))
             self.table.setCellWidget(r, 8, self._actions(x))
+        _fit_buttons(self.table, 8)
         unused = sum((ls.d(x.get("unused")) for x in loans), ls.d(0))
-        self.used_totals.setText(f"Money used for: {used_text(loans, unused)}" if loans else "")
+        self.used_totals.setText(tr("Money used for: {0}").format(used_text(loans, unused)) if loans else "")
         if not loans:
             self.totals.setText("No loans recorded.")
             return
         owed = sum((ls.d(x["owed"]) for x in loans), ls.d(0))
         total = sum((ls.d(x["total_due"]) for x in loans), ls.d(0))
         month = sum((ls.d(x.get("interest_a_month")) for x in loans), ls.d(0))
-        self.totals.setText(f"Principal owed {inr(owed)}  ·  with interest {inr(total)}  ·  interest a month now {inr(month)}")
+        self.totals.setText(tr("Principal owed {0}  ·  with interest {1}  ·  interest a month now {2}").format(inr(owed), inr(total), inr(month)))
 
     def _actions(self, loan: dict) -> QWidget:
         cell = QWidget()
@@ -617,7 +631,7 @@ class LoansScreen(QWidget):
         if loan.get("repayments"):
             QMessageBox.information(self, "Delete loan", "This loan has payments. Double-click it and undo them first.")
             return
-        why = ask_why(self, "Delete loan", f"Why delete the loan of {inr(loan['amount'])} from {loan['lender_name']}?")
+        why = ask_why(self, "Delete loan", tr("Why delete the loan of {0} from {1}?").format(inr(loan["amount"]), loan["lender_name"]))
         if why:
             self._save(lambda: self._svc.undo_loan(loan["id"], why))
 

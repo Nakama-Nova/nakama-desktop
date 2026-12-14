@@ -194,7 +194,7 @@ class Theme:
     def global_stylesheet() -> str:
         return f"""
             * {{
-                font-family: '{Fonts.FAMILY}', 'Segoe UI';
+                font-family: '{Fonts.FAMILY}', 'Nirmala UI', 'Segoe UI';
             }}
             QWidget {{
                 font-size: {Fonts.BODY}px;
