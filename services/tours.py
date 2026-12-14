@@ -12,6 +12,12 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.19.0",
+        [
+            ("Loans", "See where each loan went", "Press Where used on a loan and add what went to demolition, timber, wood carving and the rest. The screen totals each across all loans and shows what is not yet marked."),
+        ],
+    ),
+    (
         "3.18.0",
         [
             ("Website editor", "Every page of your website", "Pick a page at the top left. About, custom orders and policy pages can be edited, and Change picture swaps a photo."),
