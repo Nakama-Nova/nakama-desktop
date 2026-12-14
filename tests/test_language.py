@@ -31,3 +31,21 @@ def test_odd_endings_are_read_at_once():
             assert i18n.tr(odd) == odd
     finally:
         i18n.set_language("en")
+
+
+def test_the_loans_screen_reads_in_the_chosen_language():
+    """Its lines are put together with figures, so each whole line has to be listed."""
+    import re
+    from pathlib import Path
+
+    from services import loan_service as ls
+
+    root = Path(__file__).parents[1]
+    source = "".join((root / name).read_text(encoding="utf-8") for name in ("ui/loans_screen.py", "services/loan_service.py"))
+    wanted = re.findall(r'\btr\(\s*"([^"]+)"', source) + [label for label, _ in ls.AREAS + ls.SOURCES]
+    i18n.set_language("te")
+    try:
+        assert [w for w in wanted if i18n.tr(w) == w] == []
+        assert "₹2" in ls.rate_words({"interest_type": "compound", "rate": "2", "rate_basis": "per_100_month"})
+    finally:
+        i18n.set_language("en")
