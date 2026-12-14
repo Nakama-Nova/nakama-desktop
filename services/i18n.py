@@ -20,7 +20,7 @@ _ORDER = ("te", "ta", "kn", "hi")  # the order of the columns in words.py
 
 # what may stand around the words: icons and bullets before; "*", ":", "…", a count or a version after
 _AROUND = re.compile(
-    r"""^([^\w("'“₹&]*)(.*?)((?:\s*(?:[*:…›→▾]|\.\.\.|\(\d+\)|·\s*v?[\d.]+|\s\d+))*\s*)$""", re.DOTALL
+    r"""^([^\w("'“₹&]*)(.*?)((?:\s*(?:[*:…›→▾]|\.\.\.|\(\d+\)|·\s*v?\d+(?:\.\d+)*|(?<=\s)\d+))*\s*)$""", re.DOTALL
 )
 
 _language = "en"
