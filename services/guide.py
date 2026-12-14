@@ -137,7 +137,7 @@ GUIDE = {
         "the accountant asks for last year. Pick the dates and open Profit and loss.",
     ),
     "Loans": (
-        "Money borrowed and its interest. Add loan records it; Pay back records what you return.",
+        "Money borrowed and its interest. Add loan records it; Pay back records what you return; Where used notes what the money was spent on.",
         "you borrow ₹50,000 at ₹2 per 100 a month. Add loan, and each month press Pay back for the interest.",
     ),
     "Reports": (
