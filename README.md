@@ -1,5 +1,8 @@
 # Vriksha Studios Desktop (NakamaDesk)
 
+> 🔎 **Find anything** across Vriksha Studios: [master search page](https://github.com/Nakama-Nova/nakamadesk-backend/blob/main/docs/SEARCH.md)  
+> Search words for this project: desktop, staff desk, billing, invoice, stock, orders, offline, installer, PyQt
+
 The PyQt6 staff desk for **Vriksha Studios** (FurniBiz ERP): billing, stock, orders, workshop and money screens on one Windows PC. It talks to [nakamadesk-backend](https://github.com/Nakama-Nova/nakamadesk-backend) over HTTP and keeps working when the connection drops.
 
 ---
