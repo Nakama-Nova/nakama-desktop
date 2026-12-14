@@ -27,10 +27,12 @@ from PyQt6.QtWidgets import (
 )
 
 from services import app_settings
+from services.i18n import LANGUAGES
 from services.api_client import APIClient, BASE_URL
 from services.sales_service import SalesService
 from services.version import APP_VERSION, is_release_build
 from ui.icons import IconButton
+from ui.language import TEXT_SIZES
 from ui.theme import Colors, Fonts, Spacing, Theme
 
 PAYMENT_CHOICES = (("Cash", "cash"), ("Not paid yet", "none"))
@@ -64,7 +66,7 @@ class SettingsDialog(QDialog):
         self.setMinimumWidth(660)
         self.setStyleSheet(
             f"QDialog {{ background: {Colors.BG}; }}"
-            f" * {{ font-family: '{Fonts.FAMILY}', 'Segoe UI'; }}"
+            f" * {{ font-family: '{Fonts.FAMILY}', 'Nirmala UI', 'Segoe UI'; }}"
             f" QLabel, QCheckBox {{ background: transparent; font-size: {Fonts.BODY}px; }}"
         )
         self.restart_needed = False
@@ -110,8 +112,18 @@ class SettingsDialog(QDialog):
         self.theme.setCurrentIndex(max(0, self.theme.findData(values["theme"])))
         self.theme.setStyleSheet(Theme.input_style())
         look.addRow(QLabel("Colours", styleSheet=Theme.label()), self.theme)
+        self.language = QComboBox()
+        for code, name in LANGUAGES:
+            self.language.addItem(name, code)
+        self.text_size = QComboBox()
+        for name, value in TEXT_SIZES:
+            self.text_size.addItem(name, value)
+        for box, key, words in ((self.language, "language", "Language"), (self.text_size, "text_size", "Text size")):
+            box.setCurrentIndex(max(0, box.findData(values[key])))
+            box.setStyleSheet(Theme.input_style())
+            look.addRow(QLabel(words, styleSheet=Theme.label()), box)
         root.addLayout(look)
-        root.addWidget(_hint("The new look is used the next time the program starts."))
+        root.addWidget(_hint("A new look, language or text size is used the next time the program starts."))
 
         root.addWidget(_rule())
 
@@ -250,6 +262,8 @@ class SettingsDialog(QDialog):
             "open_bill_pdf": self.open_pdf.isChecked(),
             "auto_updates": self.auto_updates.isChecked(),
             "theme": self.theme.currentData(),
+            "language": self.language.currentData(),
+            "text_size": self.text_size.currentData(),
         }
 
     def _save(self) -> None:
@@ -261,7 +275,9 @@ class SettingsDialog(QDialog):
                 QMessageBox.warning(self, "Settings", "The server address must start with http:// or https://")
                 return
             changed_server = clean != app_settings.read_server_address(BASE_URL).rstrip("/")
-        theme_changed = self.theme.currentData() != app_settings.get("theme")
+        looks = (("theme", "look"), ("language", "language"), ("text_size", "text size"))
+        now = self.collect()
+        changed = [words for key, words in looks if now[key] != app_settings.get(key)]
         try:
             app_settings.save(self.collect())
             if changed_server:
@@ -275,15 +291,14 @@ class SettingsDialog(QDialog):
             self._notifier.set_popups(self.popups.isChecked())
         if self._updater is not None:
             self._updater.set_automatic(self.auto_updates.isChecked())
-        self.restart_needed = changed_server or theme_changed
+        if changed_server:
+            changed.insert(0, "server address")
+        self.restart_needed = bool(changed)
         if self.restart_needed:
-            what = " and ".join(
-                [w for w, on in (("server address", changed_server), ("look", theme_changed)) if on]
-            )
             QMessageBox.information(
                 self,
                 "Restart to apply",
-                f"The new {what} {'is' if not (changed_server and theme_changed) else 'are'} used the next time the program starts. "
+                f"The new {' and '.join(changed)} {'is' if len(changed) == 1 else 'are'} used the next time the program starts. "
                 "Close it and open it again.",
             )
         self.accept()

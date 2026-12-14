@@ -136,7 +136,9 @@ class EmptyState(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.carvings.setVisible(self._show_carvings and event.size().height() >= self.COMPACT_BELOW)
+        # in a narrow list the picture would push the title out of sight
+        fits = event.size().width() >= self.CARVING_WIDTH + 3 * Spacing.LG + self.title_lbl.sizeHint().width()
+        self.carvings.setVisible(self._show_carvings and fits and event.size().height() >= self.COMPACT_BELOW)
 
 
 class _TableWatcher(QObject):
