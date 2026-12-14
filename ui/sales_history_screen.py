@@ -25,6 +25,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from ui.challan_dialogs import ChallansDialog
 from ui.icons import IconButton
 from ui.components.pills import PAYMENT_TONES, PillDelegate
 from services.money import inr
@@ -209,6 +210,12 @@ class SalesHistoryScreen(QWidget):
         header.setStyleSheet(Theme.heading(Fonts.HEADING_LG))
         header_row.addWidget(header)
         header_row.addStretch()
+        challan_btn = IconButton("🚚  Delivery challans")
+        challan_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        challan_btn.setStyleSheet(Theme.btn_secondary())
+        challan_btn.setToolTip("The paper that goes with goods when no bill does")
+        challan_btn.clicked.connect(lambda _c=False: self._challans())
+        header_row.addWidget(challan_btn)
         refresh_btn = IconButton("🔄  Refresh")
         refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         refresh_btn.setStyleSheet(Theme.btn_secondary())
@@ -388,6 +395,9 @@ class SalesHistoryScreen(QWidget):
             b.clicked.connect(lambda _=False, s=sale, f=slot: f(s))
             h.addWidget(b)
         return box
+
+    def _challans(self):
+        ChallansDialog(self, self._sales_service, getattr(self, "_sales", [])).exec()
 
     def _apply_filter(self):
         self._load_sales(date=self.date_filter.date().toString("yyyy-MM-dd"))

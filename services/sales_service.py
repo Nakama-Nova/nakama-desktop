@@ -193,6 +193,19 @@ class SalesService:
         """The same for a credit note (its number has slashes: CN/26-27/0001)."""
         return self._download_pdf(f"/returns/{number}/pdf", number.replace("/", "-"))
 
+    # ----- delivery challans (goods going out without a bill)
+    def challans(self, search: str = "") -> list:
+        return self._api._get("/challans", self._token(), params={"search": search or None}) or []
+
+    def issue_challan(self, data: dict) -> dict:
+        return self._api._post("/challans", self._token(), json=data)
+
+    def cancel_challan(self, challan_id: str, why: str) -> dict:
+        return self._api._post(f"/challans/{challan_id}/cancel", self._token(), json={"reason": why})
+
+    def fetch_and_save_challan(self, challan: dict) -> Path:
+        return self._download_pdf(f"/challans/{challan['id']}/pdf", challan["number"])
+
     def _download_pdf(self, path: str, name: str) -> Path:
         try:
             pdf = self._api._get_file(path, self._token())
