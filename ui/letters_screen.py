@@ -468,8 +468,10 @@ class _StaffLetterDialog(QDialog):
 
 
 class OfferLetterDialog(_StaffLetterDialog):
-    def __init__(self, parent, staff: list[dict]):
-        super().__init__(parent, "Offer letter", staff)
+    """Also the appointment letter: the same terms, worded for someone who has joined."""
+
+    def __init__(self, parent, staff: list[dict], title: str = "Offer letter"):
+        super().__init__(parent, title, staff)
         self.probation = QSpinBox()
         self.probation.setRange(0, 24)
         self.probation.setValue(app_settings.get("probation_months"))
@@ -515,6 +517,100 @@ class ExperienceLetterDialog(_StaffLetterDialog):
         return {"user_id": self.person.currentData(), "designation": _none(self.designation.text()), "remarks": _none(self.remarks.toPlainText())}
 
 
+class _StaffPaperDialog(_StaffLetterDialog):
+    """A staff letter: the person, its own fields, and an optional note."""
+
+    title = ""
+    hint = ""
+
+    def __init__(self, parent, staff: list[dict]):
+        super().__init__(parent, self.title, staff)
+        self.notes = _text("optional, printed on the letter")
+        if self.hint:
+            note = QLabel(self.hint)
+            note.setWordWrap(True)
+            note.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
+            self.form.addRow(note)
+        _rows(self.form, [("Person *", self.person), ("Designation", self.designation), *self.fields(), ("Notes", self.notes)])
+        self.form.addRow(dialog_buttons(self, "Issue letter"))
+
+    def fields(self) -> list:
+        return []
+
+    def extra(self) -> dict:
+        return {}
+
+    def problem(self) -> str | None:
+        return None
+
+    def _check(self):
+        problem = "There is no one to write to." if not self.person.currentData() else self.problem()
+        self.accept() if not problem else QMessageBox.warning(self, "Check the form", problem)
+
+    def get_data(self) -> dict:
+        return {"user_id": self.person.currentData(), "designation": _none(self.designation.text()), "notes": _none(self.notes.toPlainText()), **self.extra()}
+
+
+class SalaryCertificateDialog(_StaffPaperDialog):
+    title = "Salary certificate"
+    hint = "Shows their pay from Statutory pay, or from the staff form if there is no structure there."
+
+    def fields(self) -> list:
+        self.purpose = _line(placeholder="optional, e.g. a bank loan")
+        return [("Needed for", self.purpose)]
+
+    def extra(self) -> dict:
+        return {"purpose": _none(self.purpose.text())}
+
+
+class SalaryRevisionDialog(_StaffPaperDialog):
+    title = "Salary revision letter"
+    hint = "This only writes the letter. Change the pay itself in Staff or Statutory pay."
+
+    def fields(self) -> list:
+        self.amount = money_spin()
+        self.unit = _combo()
+        for label, value in (("per month", "monthly"), ("per week", "weekly"), ("per day", "daily"), ("per hour", "hourly")):
+            self.unit.addItem(label, value)
+        self.from_date = date_edit()
+        return [("New pay *", self.amount), ("Paid", self.unit), ("From *", self.from_date)]
+
+    def problem(self) -> str | None:
+        return None if self.amount.value() > 0 else "Enter the new pay."
+
+    def extra(self) -> dict:
+        return {"new_amount": f"{self.amount.value():.2f}", "pay_type": self.unit.currentData(), "effective_from": iso(self.from_date)}
+
+
+class WarningLetterDialog(_StaffPaperDialog):
+    title = "Warning letter"
+
+    def fields(self) -> list:
+        self.incident_date = date_edit()
+        self.incident = _text("what happened, in plain words", 110)
+        self.expected = _text("optional, what should change")
+        return [("When", self.incident_date), ("What happened *", self.incident), ("Expected", self.expected)]
+
+    def problem(self) -> str | None:
+        return None if len(self.incident.toPlainText().strip()) >= 5 else "Say what happened."
+
+    def extra(self) -> dict:
+        return {"incident": self.incident.toPlainText().strip(), "incident_date": iso(self.incident_date), "expected": _none(self.expected.toPlainText())}
+
+
+class RegistrationDetailsDialog(_StaffPaperDialog):
+    title = "ESI and PF joining details"
+    hint = "One sheet of what the ESI and PF websites ask for. Fill it first under Statutory pay, Joining details."
+
+
+STAFF_PAPERS = {
+    "salary_certificate": SalaryCertificateDialog,
+    "salary_revision": SalaryRevisionDialog,
+    "warning_letter": WarningLetterDialog,
+    "registration_details": RegistrationDetailsDialog,
+}
+
+
 class PayslipDialog(QDialog):
     """Pick a salary payment; asking again for the same payment returns the same slip."""
 
@@ -546,9 +642,17 @@ def issue_letter(parent, kind: str, order: dict | None = None, restoration: dict
         dialog = OrderConfirmationDialog(parent, orders)
     elif kind == "purchase_receipt":
         dialog = PurchaseReceiptDialog(parent, StockService().rows("suppliers"), InventoryService().get_items(allow_cached=True) or [])
-    elif kind in ("offer_letter", "experience_letter"):
-        staff = [u for u in StaffService().users() if u.get("is_active", True)]
-        dialog = (OfferLetterDialog if kind == "offer_letter" else ExperienceLetterDialog)(parent, staff)
+    elif kind in ("offer_letter", "appointment_letter", "experience_letter") or kind in STAFF_PAPERS:
+        users = StaffService().users()
+        # someone who has left still needs a salary certificate or an experience letter
+        keep_left = kind in ("salary_certificate", "experience_letter")
+        staff = [u for u in users if keep_left or u.get("is_active", True)]
+        if kind == "experience_letter":
+            dialog = ExperienceLetterDialog(parent, staff)
+        elif kind in STAFF_PAPERS:
+            dialog = STAFF_PAPERS[kind](parent, staff)
+        else:
+            dialog = OfferLetterDialog(parent, staff, "Appointment letter" if kind == "appointment_letter" else "Offer letter")
     elif kind == "payslip":
         names = {u["id"]: u.get("full_name") or u["username"] for u in StaffService().users()}
         dialog = PayslipDialog(parent, MoneyService().payments()[:60], names)

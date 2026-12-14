@@ -21,6 +21,11 @@ KINDS = [
     ("Offer letter (staff)", "offer_letter"),
     ("Payslip (staff)", "payslip"),
     ("Experience and relieving letter (staff)", "experience_letter"),
+    ("Appointment letter (staff)", "appointment_letter"),
+    ("Salary certificate (staff)", "salary_certificate"),
+    ("Salary revision letter (staff)", "salary_revision"),
+    ("Warning letter (staff)", "warning_letter"),
+    ("ESI and PF joining details (staff)", "registration_details"),
 ]
 KIND_WORDS = {value: label for label, value in KINDS}
 KIND_SHORT = {
@@ -31,6 +36,11 @@ KIND_SHORT = {
     "offer_letter": "Offer letter",
     "payslip": "Payslip",
     "experience_letter": "Experience letter",
+    "appointment_letter": "Appointment",
+    "salary_certificate": "Salary certificate",
+    "salary_revision": "Salary revision",
+    "warning_letter": "Warning",
+    "registration_details": "ESI and PF details",
 }
 LETTERHEAD_FIELDS = [
     ("name", "Name"),
