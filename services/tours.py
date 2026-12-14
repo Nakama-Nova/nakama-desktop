@@ -12,6 +12,12 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.20.0",
+        [
+            ("Home", "Your language and text size", "Telugu, Tamil, Kannada, English or Hindi, and larger text: choose them in Settings or on the sign-in window."),
+        ],
+    ),
+    (
         "3.19.0",
         [
             ("Loans", "See where each loan went", "Press Where used on a loan and add what went to demolition, timber, wood carving and the rest. The screen totals each across all loans and shows what is not yet marked."),
@@ -24,7 +30,6 @@ TOURS = [
             ("Purchases", "Money we owe suppliers", "Payments on a received purchase records what you paid. Money we owe lists every unpaid bill."),
             ("Statutory pay", "ESI and PF files", "ESI and PF files makes the month's two upload files and lists anyone missing a number."),
             ("Letters", "More staff letters", "New letter now has appointment, salary certificate, salary revision, warning, and the ESI and PF joining sheet."),
-            (None, "Your language and text size", "Telugu, Tamil, Kannada, English or Hindi, and larger text: choose them in Settings or on the sign-in window."),
         ],
     ),
     (
