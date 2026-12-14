@@ -9,6 +9,7 @@ the owner records or undoes them. The server counts the interest.
 from decimal import Decimal
 
 from services.api_client import APIClient
+from services.i18n import tr
 from services.session import Session
 
 READ = "finance:ledger:read"
@@ -32,10 +33,10 @@ def d(v) -> Decimal:
 def rate_words(loan: dict) -> str:
     """The rate the way people say it."""
     if loan.get("interest_type", "none") == "none":
-        return "No interest"
+        return tr("No interest")
     rate = f"{d(loan['rate']).normalize():f}"
-    words = f"₹{rate} per 100 a month" if loan["rate_basis"] == "per_100_month" else f"{rate}% a year"
-    return words + (", compound" if loan["interest_type"] == "compound" else "")
+    words = tr("₹{0} per 100 a month" if loan["rate_basis"] == "per_100_month" else "{0}% a year").format(rate)
+    return tr("{0}, compound").format(words) if loan["interest_type"] == "compound" else words
 
 
 def by_area(loans: list) -> list:
