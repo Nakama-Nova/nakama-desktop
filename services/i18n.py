@@ -19,9 +19,32 @@ LANGUAGES = (("te", "తెలుగు"), ("ta", "தமிழ்"), ("kn", "�
 _ORDER = ("te", "ta", "kn", "hi")  # the order of the columns in words.py
 
 # what may stand around the words: icons and bullets before; "*", ":", "…", a count or a version after
-_AROUND = re.compile(
-    r"""^([^\w("'“₹&]*)(.*?)((?:\s*(?:[*:…›→▾]|\.\.\.|\(\d+\)|·\s*v?\d+(?:\.\d+)*|(?<=\s)\d+))*\s*)$""", re.DOTALL
-)
+_BEFORE = re.compile(r"""[^\w("'“₹&]*""")
+_MARKS = ("...", "*", ":", "…", "›", "→", "▾")
+
+
+def _words(text: str) -> str:
+    """`text` without what trails the words. Plain string work: no pattern to backtrack in."""
+    while True:
+        text = text.rstrip()
+        mark = next((m for m in _MARKS if text.endswith(m)), None)
+        if mark:
+            text = text[: -len(mark)]
+            continue
+        opened = text.rfind("(")
+        if text.endswith(")") and opened >= 0 and text[opened + 1 : -1].isdigit():  # "(3)"
+            text = text[:opened]
+            continue
+        head = text.rstrip("0123456789.")
+        number = text[len(head) :]
+        dot = head.removesuffix("v").rstrip()
+        if number[:1].isdigit() and dot.endswith("·"):  # "· v3.18.0"
+            text = dot[:-1]
+        elif number.isdigit() and head[-1:].isspace():  # " 12"
+            text = head
+        else:
+            return text
+
 
 _language = "en"
 _table: dict[str, str] = {}
@@ -51,7 +74,9 @@ def tr(text: str) -> str:
         return text
     if text in _table:
         return _table[text]
-    before, core, after = _AROUND.match(text).groups()
+    before = _BEFORE.match(text).group()
+    core = _words(text[len(before) :])
+    after = text[len(before) + len(core) :]
     plain = re.sub(r"&(?=\w)", "", core)  # "&Yes": the underlined-letter mark
     found = _table.get(core) or _table.get(plain)
     if found is None and core.isupper():  # the side panel's headings are shown in capitals
