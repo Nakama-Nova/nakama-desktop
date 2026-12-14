@@ -19,6 +19,10 @@ INTEREST = [("No interest", "none"), ("Simple interest", "simple"), ("Compound i
 BASIS = [("Rupees per 100 a month", "per_100_month"), ("Percent a year", "percent_year")]
 COMPOUND = [("Every month", 1), ("Every 3 months", 3), ("Every 6 months", 6), ("Every year", 12)]
 METHODS = [("Cash", "cash"), ("UPI", "upi"), ("Bank", "bank"), ("Cheque", "cheque")]
+AREAS = [
+    ("Demolition", "demolition"), ("Timber", "timber"), ("Wood carving, arts and crafts", "carving"),
+    ("Furniture and shop", "furniture"), ("Other", "other"),
+]
 
 
 def d(v) -> Decimal:
@@ -32,6 +36,12 @@ def rate_words(loan: dict) -> str:
     rate = f"{d(loan['rate']).normalize():f}"
     words = f"₹{rate} per 100 a month" if loan["rate_basis"] == "per_100_month" else f"{rate}% a year"
     return words + (", compound" if loan["interest_type"] == "compound" else "")
+
+
+def by_area(loans: list) -> list:
+    """(area label, amount) used from these loans, in the order of AREAS; unused areas left out."""
+    totals = {v: sum((d(x.get("used_by_area", {}).get(v)) for x in loans), Decimal(0)) for _l, v in AREAS}
+    return [(label, totals[v]) for label, v in AREAS if totals[v]]
 
 
 class LoanService:
@@ -66,3 +76,9 @@ class LoanService:
 
     def undo_repayment(self, repayment_id: str, why: str) -> dict:
         return self._api._post(f"/finance/loans/repayments/{repayment_id}/void", self._t(), json={"reason": why})
+
+    def add_use(self, loan_id: str, body: dict) -> dict:
+        return self._api._post(f"/finance/loans/{loan_id}/uses", self._t(), json=body)
+
+    def undo_use(self, use_id: str, why: str) -> dict:
+        return self._api._post(f"/finance/loans/uses/{use_id}/void", self._t(), json={"reason": why})
