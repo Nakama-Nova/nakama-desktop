@@ -16,12 +16,15 @@ LOAN = {
     "gold_grams": None, "reference": None, "note": "for the building", "repaid": "20000.00", "interest_paid": "6000.00",
     "owed": "80000.00", "interest_due": "1600.00", "total_due": "81600.00", "due_on": "2027-06-01",
     "interest_for_term": "20000.00", "total_for_term": "120000.00", "repayments": [REPAID],
+    "used": "70000.00", "unused": "30000.00", "used_by_area": {"timber": "25000.00", "demolition": "45000.00"},
+    "uses": [{"id": "u1", "used_on": "2026-08-05", "area": "demolition", "amount": "45000.00", "note": "old house"}],
 }
 GOLD = {
     **LOAN, "id": "l2", "lender_name": "Town bank", "source": "gold", "interest_type": "compound", "rate": "9.000",
     "rate_basis": "percent_year", "gold_grams": "48.250", "reference": "P-1182", "repaid": "0.00", "interest_paid": "0.00",
     "owed": "50000.00", "amount": "50000.00", "interest_due": "-100.00", "total_due": "49900.00", "due_on": None,
     "months": None, "repayments": [],
+    "used": "10000.00", "unused": "40000.00", "used_by_area": {"carving": "10000.00"}, "uses": [],
 }
 
 
@@ -90,7 +93,10 @@ def test_the_list_shows_what_is_owed_and_the_totals(screen):
 
 def test_a_reader_sees_loans_but_cannot_change_them(screen):
     s = screen(allowed=("finance:ledger:read",))
-    assert s.add_btn.isHidden() and s.table.cellWidget(0, 8) is None
+    from ui.icons import IconButton
+
+    assert s.add_btn.isHidden()
+    assert [b.text() for b in s.table.cellWidget(0, 8).findChildren(IconButton)] == ["Where used"]
 
 
 def test_a_new_loan_is_sent_with_its_terms(qapp):
@@ -167,11 +173,11 @@ def test_each_loan_has_edit_even_when_nothing_is_due(screen, monkeypatch):
 
     s = screen()
     cell = s.table.cellWidget(0, 8)
-    assert [b.text() for b in cell.findChildren(IconButton)] == ["Edit", "Pay back", "Delete"]
+    assert [b.text() for b in cell.findChildren(IconButton)] == ["Where used", "Edit", "Pay back", "Delete"]
     done = {**LOAN, "owed": "0.00", "total_due": "0.00"}
     s._show([done])
     cell = s.table.cellWidget(0, 8)
-    assert [b.text() for b in cell.findChildren(IconButton)] == ["Edit", "Delete"]
+    assert [b.text() for b in cell.findChildren(IconButton)] == ["Where used", "Edit", "Delete"]
 
 
 def test_saving_an_edit_calls_the_server(screen, qapp, monkeypatch):
@@ -198,3 +204,45 @@ def test_delete_asks_why_and_refuses_a_loan_with_payments(screen, qapp, monkeypa
     s._delete(GOLD)
     settle(qapp)
     assert not any(c[0] == "undo" for c in s._svc.calls)
+
+
+def test_the_list_totals_where_all_the_money_went(screen):
+    text = screen().used_totals.text()
+    parts = ["Demolition ₹45,000", "Timber ₹25,000", "Wood carving, arts and crafts ₹10,000", "not yet marked ₹70,000"]
+    assert all(p in text for p in parts), text
+    assert "Furniture" not in text
+
+
+def test_a_use_is_added_and_undone_with_the_details_kept_open(qapp, monkeypatch):
+    monkeypatch.setattr(Session, "_allowed", ["*"])
+    svc, changed = Svc(), []
+    after = {**LOAN, "unused": "0.00", "uses": [*LOAN["uses"], {**LOAN["uses"][0], "id": "u2", "area": "timber"}]}
+    svc.add_use = lambda loan_id, body: svc.calls.append(("use", loan_id, body)) or after
+    svc.undo_use = lambda use_id, why: svc.calls.append(("undo_use", use_id, why)) or LOAN
+    d = LoanDetailDialog(None, svc, LOAN, lambda: changed.append(1))
+    assert row(d.uses, 0)[:2] == ["05 Aug 2026", "Demolition"] and "not yet marked ₹30,000" in d.used.text()
+
+    def fill(self):
+        self.amount.setValue(30000)
+        self.area.setCurrentIndex(self.area.findData("timber"))
+        return True
+
+    monkeypatch.setattr(loans_screen.UseDialog, "exec", fill)
+    d._add_use()
+    settle(qapp)
+    _call, loan_id, body = svc.calls[-1]
+    assert (loan_id, body["area"], body["amount"]) == ("l1", "timber", "30000.00")
+    assert d.uses.rowCount() == 2 and d.use_btn.isHidden()  # nothing left to mark
+    monkeypatch.setattr(loans_screen, "ask_why", lambda *_a: "wrong area")
+    d._undo_use(LOAN["uses"][0])
+    settle(qapp)
+    assert ("undo_use", "u1", "wrong area") in svc.calls and d.uses.rowCount() == 1 and changed == [1, 1]
+
+
+def test_more_than_is_left_cannot_be_marked_as_used(qapp):
+    d = loans_screen.UseDialog(None, LOAN)
+    assert d.problem() == "Enter the amount."
+    d.amount.setValue(30001)
+    assert d.problem() == "Only ₹30,000.00 of this loan is not yet marked."
+    d.amount.setValue(30000)
+    assert d.problem() == "" and d.day.minimumDate() == QDate(2026, 8, 1)
