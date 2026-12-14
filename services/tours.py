@@ -18,6 +18,7 @@ TOURS = [
             ("Purchases", "Money we owe suppliers", "Payments on a received purchase records what you paid. Money we owe lists every unpaid bill."),
             ("Statutory pay", "ESI and PF files", "ESI and PF files makes the month's two upload files and lists anyone missing a number."),
             ("Letters", "More staff letters", "New letter now has appointment, salary certificate, salary revision, warning, and the ESI and PF joining sheet."),
+            (None, "Your language and text size", "Telugu, Tamil, Kannada, English or Hindi, and larger text: choose them in Settings or on the sign-in window."),
         ],
     ),
     (
