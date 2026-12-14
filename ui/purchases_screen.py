@@ -38,6 +38,7 @@ from services.stock_service import StockService
 from ui.errors import handle_permissions
 from ui.item_form import GST_CHOICES
 from ui.stock_dialogs import SUPPLIER_FIELDS, ManageRowsDialog
+from ui.supplier_pay_dialogs import DuesDialog, PaymentsDialog
 from ui.theme import Colors, Fonts, Theme
 from ui.workers import (
     load_async,
@@ -50,6 +51,7 @@ from services.session import Session
 STATUS_WORDS = {"pending": "Waiting for goods", "confirmed": "Received", "cancelled": "Cancelled"}
 TYPE_CHOICES = [("Bill from the supplier", "tax_invoice"), ("Voucher (no bill)", "purchase_voucher")]
 PAY_CHOICES = [("Not paid yet", "pending"), ("Paid", "paid")]
+PAY_WORDS = {"paid": "Paid", "partial": "Part paid"}
 
 
 def _combo(choices) -> QComboBox:
@@ -289,6 +291,7 @@ class PurchasesScreen(QWidget):
         head.addStretch()
         for text, style, slot in [
             ("🏭  Suppliers", Theme.btn_secondary(), self._suppliers_dialog),
+            ("Money we owe", Theme.btn_secondary(), self._dues),
             ("🔄  Refresh", Theme.btn_secondary(), self.refresh_data),
             ("➕  New purchase", Theme.btn_primary(), self._new),
         ]:
@@ -342,7 +345,7 @@ class PurchasesScreen(QWidget):
                 self._suppliers.get(p.get("supplier_id"), ""),
                 f"{float(p.get('total_amount') or 0):,.2f}",
                 status,
-                "Paid" if p.get("payment_status") == "paid" else "Not paid yet",
+                PAY_WORDS.get(p.get("payment_status"), "Not paid yet"),
             ]
             for c, text in enumerate(values):
                 cell = QTableWidgetItem(text)
@@ -363,6 +366,12 @@ class PurchasesScreen(QWidget):
         view.clicked.connect(lambda _=False, pp=p: self._view(pp))
         h.addWidget(view)
         pending = p.get("status") == "pending"
+        if p.get("status") == "confirmed":
+            pay = IconButton("Payments")
+            pay.setStyleSheet(Theme.btn_table_action())
+            pay.setFixedHeight(30)
+            pay.clicked.connect(lambda _=False, pp=p: self._payments(pp))
+            h.addWidget(pay)
         for text, action, slot in (("✅ Confirm", "purchases:purchase:confirm", self._confirm),
                                    ("✖ Cancel", "purchases:purchase:cancel", self._cancel)):
             if pending and Session.can(action):
@@ -372,6 +381,16 @@ class PurchasesScreen(QWidget):
                 b.clicked.connect(lambda _=False, pp=p, s=slot: s(pp))
                 h.addWidget(b)
         return box
+
+    @handle_permissions
+    def _payments(self, p: dict):
+        PaymentsDialog(self, self._svc, p, self._suppliers.get(p.get("supplier_id"), "")).exec()
+        self.refresh_data()
+
+    @handle_permissions
+    def _dues(self, _checked=False):
+        DuesDialog(self, self._svc).exec()
+        self.refresh_data()
 
     @handle_permissions
     def _cancel(self, p: dict):

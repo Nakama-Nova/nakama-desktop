@@ -3,6 +3,8 @@ breakdown, the rates dialog, and who may see or change any of it."""
 
 from decimal import Decimal
 
+from datetime import date
+
 import pytest
 from PyQt6.QtCore import QDate
 
@@ -294,3 +296,32 @@ def test_a_part_timer_starts_with_pf_and_esi_off_and_a_caution(screen, qapp, mon
     pick(s, qapp)
     assert not s.pf.isChecked() and not s.esi.isChecked() and "accountant" in s.history.text()
     assert s.details_note.isHidden()
+
+
+def test_the_month_files_window_says_what_is_in_them_and_saves(qapp, monkeypatch, tmp_path):
+    from PyQt6.QtWidgets import QFileDialog, QMessageBox
+
+    from ui.statutory_screen import FilesDialog
+
+    saved = []
+
+    class Svc:
+        def today(self):
+            return date(2026, 12, 13)
+
+        def month_files(self, month):
+            return {"month": month, "esi_people": 2, "esi_wages": "30000", "esi_employee": "225", "esi_employer": "975", "pf_people": 1, "pf_employee": "1800", "pf_employer": "1800", "missing_esi_number": ["Sita"], "missing_uan": [], "no_days_marked": []}
+
+        def save_file(self, kind, month, path):
+            saved.append((kind, month, path))
+            return path
+
+    d = FilesDialog(None, Svc())
+    assert d.month_value() == "2026-11"  # last month is the one being filed
+    assert "no ESI number: Sita" in d.summary.text() and "PF: 1 people" in d.summary.text()
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: (str(tmp_path / a[2]), ""))
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: None)
+    d.save("esi")
+    d.save("pf")
+    assert [(k, m) for k, m, _ in saved] == [("esi", "2026-11"), ("pf", "2026-11")]
+    assert saved[0][2].endswith("ESI-2026-11.csv") and saved[1][2].endswith("PF-ECR-2026-11.txt")

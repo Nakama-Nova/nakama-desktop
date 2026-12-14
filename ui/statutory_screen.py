@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import (
     QComboBox,
     QDateEdit,
     QDialog,
+    QFileDialog,
     QDoubleSpinBox,
     QFormLayout,
     QHBoxLayout,
@@ -191,6 +192,89 @@ class RatesDialog(QDialog):
         )
 
 
+def files_summary(d: dict) -> str:
+    """The month's two files in plain words."""
+    lines = [
+        f"ESI: {d['esi_people']} people, wages {inr(d['esi_wages'])}. From staff {inr(d['esi_employee'])}, from the shop {inr(d['esi_employer'])}.",
+        f"PF: {d['pf_people']} people. From staff {inr(d['pf_employee'])}, from the shop {inr(d['pf_employer'])}.",
+    ]
+    for key, words in (
+        ("missing_esi_number", "Left out of ESI, no ESI number"),
+        ("missing_uan", "Left out of PF, no PF number (UAN)"),
+        ("no_days_marked", "No days marked in Attendance"),
+    ):
+        if d.get(key):
+            lines.append(f"{words}: {', '.join(d[key])}")
+    return "\n\n".join(lines)
+
+
+class FilesDialog(QDialog):
+    """The month's ESI sheet and PF file, to upload on the government websites."""
+
+    FILES = {"esi": ("ESI-{}.csv", "Spreadsheet (*.csv)"), "pf": ("PF-ECR-{}.txt", "Text file (*.txt)")}
+
+    def __init__(self, parent, svc):
+        super().__init__(parent)
+        self._svc = svc
+        self.setWindowTitle("ESI and PF files")
+        self.setMinimumWidth(560)
+        self.setStyleSheet(Theme.content_bg())
+        root = QVBoxLayout(self)
+        today = svc.today()
+        self.month = QDateEdit(QDate(today.year, today.month, 1).addMonths(-1))
+        self.month.setDisplayFormat("MMMM yyyy")
+        self.month.setStyleSheet(Theme.input_style())
+        self.month.dateChanged.connect(lambda _d: self.load())
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Month"))
+        row.addWidget(self.month)
+        row.addStretch()
+        root.addLayout(row)
+        self.summary = QLabel("")
+        self.summary.setWordWrap(True)
+        root.addWidget(self.summary)
+        note = QLabel("Check the files with your accountant before the first upload. Nothing is sent from here. For ESI, copy the rows into the template the ESIC website gives.")
+        note.setWordWrap(True)
+        note.setStyleSheet(f"color: {Colors.WARNING};")
+        root.addWidget(note)
+        buttons = QHBoxLayout()
+        self.esi_btn = IconButton("Save ESI sheet")
+        self.pf_btn = IconButton("Save PF file")
+        close = IconButton("Close")
+        for b, kind in ((self.esi_btn, "esi"), (self.pf_btn, "pf")):
+            b.setStyleSheet(Theme.btn_primary())
+            b.clicked.connect(lambda _c=False, k=kind: self.save(k))
+            buttons.addWidget(b)
+        buttons.addStretch()
+        close.setStyleSheet(Theme.btn_secondary())
+        close.clicked.connect(self.reject)
+        buttons.addWidget(close)
+        root.addLayout(buttons)
+        self.load()
+
+    def month_value(self) -> str:
+        return ss.month_text(self.month.date().year(), self.month.date().month())
+
+    def load(self):
+        try:
+            self.summary.setText(files_summary(self._svc.month_files(self.month_value())))
+        except Exception as exc:  # say why in the window, not a pop-up
+            self.summary.setText(reason(exc))
+
+    def save(self, kind: str):
+        month = self.month_value()
+        name, filters = self.FILES[kind]
+        path, _ = QFileDialog.getSaveFileName(self, "Save the file", name.format(month), filters)
+        if not path:
+            return
+        try:
+            out = self._svc.save_file(kind, month, path)
+        except Exception as exc:
+            QMessageBox.warning(self, "ESI and PF files", reason(exc))
+            return
+        QMessageBox.information(self, "ESI and PF files", f"Saved to {out}")
+
+
 class StatutoryScreen(QWidget):
     def __init__(self, svc: StatutoryService | None = None, staff: StaffService | None = None):
         super().__init__()
@@ -218,6 +302,10 @@ class StatutoryScreen(QWidget):
         refresh = IconButton("🔄  Refresh")
         refresh.setStyleSheet(Theme.btn_secondary())
         refresh.clicked.connect(self.refresh_async)
+        self.files_btn = IconButton("ESI and PF files")
+        self.files_btn.setStyleSheet(Theme.btn_secondary())
+        self.files_btn.clicked.connect(lambda _c=False: FilesDialog(self, self._svc).exec())
+        head.addWidget(self.files_btn)
         head.addWidget(rates)
         head.addWidget(refresh)
         root.addLayout(head)

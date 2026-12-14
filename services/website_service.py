@@ -22,6 +22,9 @@ class WebsiteService:
     def save_text(self, key: str, value: str | None) -> list:
         return self._api._put(f"/site/texts/{key}", self._t(), json={"value": value})
 
+    def text_picture(self, key: str, path: str) -> list:
+        return self._api._upload(f"/site/texts/{key}/picture", self._t(), path)
+
     def publish_texts(self) -> list:
         return self._api._post("/site/texts/publish", self._t(), json={})
 
