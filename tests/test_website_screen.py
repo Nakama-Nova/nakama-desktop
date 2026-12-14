@@ -68,3 +68,29 @@ def test_a_reload_keeps_what_is_being_typed(screen):
     assert w.words.toPlainText() == "Half writt"
     assert w.top.boxes["message"].text() == "Pongal off"
     assert w.reviews.rowCount() == 1 and w.ribbons.cellWidget(0, 1).currentText() == "New"
+
+
+def test_a_photo_is_changed_not_typed(screen, monkeypatch):
+    w, saved = screen
+    photo = {"key": "photo.hero_left", "group": "Home page: photos", "label": "Left photo", "max_length": 200, "lines": 0,
+             "original": "", "value": None}  # fmt: skip
+    monkeypatch.setattr("ui.website_screen.QFileDialog.getOpenFileName", lambda *a: ("a.png", ""))
+    monkeypatch.setattr(WebsiteService, "text_picture", lambda self, key, path: [{**photo, "draft": "/media/new.png"}])
+    w._show_words([photo])
+    assert w.words.isHidden() and not w.picture_button.isHidden()
+    w.change_photo()
+    assert "Photo added" in w.count.text() and "not published" in w.which.item(0).text()
+    assert not w.words_dirty() and saved == []
+
+
+def test_the_list_shows_one_page_at_a_time(screen):
+    w, saved = screen
+    fields = FIELDS + [{**FIELDS[0], "key": "custom.title", "group": "Custom order page", "original": "Tell us"}]
+    w._show_words([dict(f) for f in fields])
+    assert [w.page_pick.itemText(i) for i in range(w.page_pick.count())] == ["Home page", "Custom order page"]
+    assert [w.which.item(i).isHidden() for i in range(3)] == [False, False, True]
+    w.page_pick.setCurrentIndex(1)
+    assert w.words.toPlainText() == "Tell us"
+    assert [w.which.item(i).isHidden() for i in range(3)] == [True, True, False]
+    assert saved == []
+

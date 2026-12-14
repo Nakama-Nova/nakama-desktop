@@ -37,6 +37,9 @@ RIBBONS = [("No label", None), ("New", "new"), ("Bestseller", "bestseller"), ("F
 REVIEW_WORDS = {"pending": "Waiting for you", "approved": "On the website", "hidden": "Hidden"}
 
 
+PICTURE = 0  # a field's `lines` when it holds a photo, not words
+
+
 class _Fields(QWidget):
     """A small form that remembers what it was filled with, so a reload never wipes typing."""
 
@@ -64,6 +67,10 @@ class _Fields(QWidget):
             box.setText(str((saved or {}).get(key) or ""))
         self.show_it.setChecked(bool((saved or {}).get("enabled")))
         self._filled = self.values()
+
+
+def _page_of(text: dict) -> str:
+    return text["group"].split(":")[0]
 
 
 def _showing(saved: dict | None) -> str:
@@ -99,7 +106,12 @@ class WebsiteScreen(QWidget):
         self.which.setWordWrap(True)
         self.which.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.which.currentRowChanged.connect(self._switch)
-        row.addWidget(self.which, 2)
+        left = QVBoxLayout()
+        self.page_pick = _combo()  # which page of the website the list shows
+        self.page_pick.currentIndexChanged.connect(self._show_page)
+        left.addWidget(self.page_pick)
+        left.addWidget(self.which)
+        row.addLayout(left, 2)
         right = QVBoxLayout()
         self.what = _plain_label()
         self.words = QPlainTextEdit()
@@ -110,8 +122,11 @@ class WebsiteScreen(QWidget):
         right.addWidget(self.words)
         right.addWidget(self.count)
         buttons = QHBoxLayout()
-        buttons.addWidget(_button("Save draft", self.save_words))
-        buttons.addWidget(_button("Put the original words back", self.restore_words))
+        self.save_button = _button("Save draft", self.save_words)
+        self.picture_button = _button("Change picture…", self.change_photo)
+        buttons.addWidget(self.save_button)
+        buttons.addWidget(self.picture_button)
+        buttons.addWidget(_button("Put the original back", self.restore_words))
         buttons.addStretch()
         right.addLayout(buttons)
         self.waiting = _plain_label()
@@ -236,7 +251,7 @@ class WebsiteScreen(QWidget):
 
     def words_dirty(self) -> bool:
         field = self._field()
-        return field is not None and self.words.toPlainText() != self._shown(field)
+        return field is not None and field["lines"] != PICTURE and self.words.toPlainText() != self._shown(field)
 
     def _show_words(self, texts: list) -> None:
         typing = self.words.toPlainText() if self.words_dirty() else None
@@ -253,8 +268,34 @@ class WebsiteScreen(QWidget):
         self.which.setCurrentRow(row)
         self.which.blockSignals(False)
         self._pick(row)
+        self._list_pages()
         if typing is not None:
             self.words.setPlainText(typing)
+
+    def _list_pages(self) -> None:
+        """"Home page: top" belongs to the page "Home page"."""
+        pages = list(dict.fromkeys(_page_of(t) for t in self._texts))
+        field = self._field()
+        self.page_pick.blockSignals(True)
+        self.page_pick.clear()
+        for name in pages:
+            self.page_pick.addItem(name, name)
+        if field:
+            self.page_pick.setCurrentIndex(pages.index(_page_of(field)))
+        self.page_pick.blockSignals(False)
+        self._hide_other_pages()
+
+    def _hide_other_pages(self) -> None:
+        for i, t in enumerate(self._texts):
+            self.which.item(i).setHidden(_page_of(t) != self.page_pick.currentData())
+
+    def _show_page(self, _index: int) -> None:
+        name = self.page_pick.currentData()
+        first = next((i for i, t in enumerate(self._texts) if _page_of(t) == name), None)
+        self._hide_other_pages()
+        if first is not None:
+            self.which.setCurrentRow(first)  # keeps what was typed, as a draft
+            self.page_pick.setCurrentIndex(self.page_pick.findData(name))
 
     def _switch(self, row: int) -> None:
         """Moving to another text keeps what was typed, as a draft."""
@@ -271,6 +312,10 @@ class WebsiteScreen(QWidget):
         field = self._texts[row]
         self._key = field["key"]
         self.what.setText(f"{field['group']}\n{field['label']}")
+        photo = field["lines"] == PICTURE
+        self.words.setVisible(not photo)
+        self.save_button.setVisible(not photo)
+        self.picture_button.setVisible(photo)
         empty = "Empty: the website shows its own words here. What you type replaces them."
         self.words.setPlaceholderText(empty if not field["original"] else "")
         self.words.setPlainText(self._shown(field))
@@ -278,7 +323,11 @@ class WebsiteScreen(QWidget):
 
     def _count(self) -> None:
         field = self._field()
-        if field:
+        if field and field["lines"] == PICTURE:
+            own = field["draft"] if field.get("draft") is not None else field["value"]
+            waiting = " (not published yet)" if field.get("draft") is not None else ""
+            self.count.setText(("Your own photo" if own else "The photo that came with the website") + waiting + ".")
+        elif field:
             self.count.setText(f"{len(self.words.toPlainText())} of {field['max_length']} letters")
 
     def _save_text(self, value: str | None) -> bool:
@@ -303,6 +352,22 @@ class WebsiteScreen(QWidget):
     def save_words(self):
         if self._field():
             self._save_text(self.words.toPlainText().strip())
+
+    @handle_permissions
+    def change_photo(self):
+        field = self._field()
+        if not field:
+            return
+        path, _ = QFileDialog.getOpenFileName(self, "Photo for the website", "", "Pictures (*.jpg *.jpeg *.png *.webp)")
+        if not path:
+            return
+        try:
+            texts = self._svc.text_picture(field["key"], path)
+        except APIError:
+            return  # the reason has been shown
+        self._texts = []
+        self._show_words(texts)
+        self.count.setText("Photo added. Press Preview on website to see it.")
 
     @handle_permissions
     def restore_words(self):

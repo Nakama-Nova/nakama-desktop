@@ -7,6 +7,7 @@ professional tax. It only works the figures out; nothing is paid or posted from 
 
 import calendar
 from datetime import date
+from pathlib import Path
 
 from services.api_client import APIClient
 from services.session import Session
@@ -115,6 +116,17 @@ class StatutoryService:
         if paid_days is not None:
             params["paid_days"] = str(paid_days)
         return self._api._get("/statutory/preview", self._t(), params=params, quiet=True)
+
+    def month_files(self, month: str) -> dict:
+        """What the month's ESI and PF upload files will hold, and who is left out."""
+        return self._api._get("/statutory/files", self._t(), params={"month": month}, quiet=True)
+
+    def save_file(self, kind: str, month: str, path: str) -> Path:
+        """kind: "esi" (a CSV sheet) or "pf" (the ECR text file)."""
+        body = self._api._get_file(f"/statutory/files/{kind}?month={month}", self._t())
+        out = Path(path)
+        out.write_bytes(body)
+        return out
 
     def today(self) -> date:
         return date.today()

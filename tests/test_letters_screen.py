@@ -253,7 +253,7 @@ def test_the_owner_edits_the_letterhead(screen, fake, dialogs, monkeypatch):
 @pytest.mark.parametrize(
     "role,sees,kinds,void,letterhead",
     [
-        (UserRole.OWNER, True, {"quotation", "order_confirmation", "purchase_receipt", "completion_certificate", "offer_letter", "payslip", "experience_letter"}, True, True),
+        (UserRole.OWNER, True, {"quotation", "order_confirmation", "purchase_receipt", "completion_certificate", "offer_letter", "payslip", "experience_letter", "appointment_letter", "salary_certificate", "salary_revision", "warning_letter", "registration_details"}, True, True),
         (UserRole.MANAGER, True, {"quotation", "order_confirmation", "purchase_receipt", "payslip"}, False, False),
         (UserRole.SALES, True, {"quotation", "order_confirmation"}, False, False),
         (UserRole.ARTISAN, False, set(), False, False),
@@ -323,3 +323,19 @@ def test_only_a_void_letter_can_be_deleted_and_it_asks_first(screen, fake, monke
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
     screen.delete_btn.click()
     assert ("delete", "l3") in fake
+
+
+def test_the_new_staff_letters_send_what_the_server_needs(qapp):
+    from ui.letters_screen import STAFF_PAPERS, OfferLetterDialog
+
+    staff = [{"id": "u1", "username": "ravi", "full_name": "Ravi"}]
+    made = {kind: dialog(None, staff) for kind, dialog in STAFF_PAPERS.items()}
+    assert made["salary_revision"].problem() and made["warning_letter"].problem()
+    made["salary_revision"].amount.setValue(20000)
+    made["warning_letter"].incident.setPlainText("Came late three days")
+    data = {kind: d.get_data() for kind, d in made.items()}
+    assert all(d["user_id"] == "u1" for d in data.values())
+    assert data["salary_revision"]["new_amount"] == "20000.00" and data["salary_revision"]["effective_from"]
+    assert data["warning_letter"]["incident"] == "Came late three days"
+    assert made["salary_revision"].problem() is None
+    assert OfferLetterDialog(None, staff, "Appointment letter").windowTitle() == "Appointment letter"
