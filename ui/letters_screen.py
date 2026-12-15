@@ -10,7 +10,7 @@ opens as a PDF; a wrong one is voided, never deleted. The owner edits the letter
 import shutil
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import QDate, Qt, QTimer
 from PyQt6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -603,7 +603,61 @@ class RegistrationDetailsDialog(_StaffPaperDialog):
     hint = "One sheet of what the ESI and PF websites ask for. Fill it first under Statutory pay, Joining details."
 
 
+class ResignationAcceptanceDialog(_StaffPaperDialog):
+    title = "Resignation acceptance letter"
+    hint = "This only writes the letter. Record the last working day with Offboard on the Staff screen."
+
+    def __init__(self, parent, staff: list[dict]):
+        super().__init__(parent, staff)
+        self._last_days = {u["id"]: u.get("last_working_date") for u in staff}
+        self.person.currentIndexChanged.connect(self._fill_last_day)
+        self._fill_last_day()
+
+    def fields(self) -> list:
+        self.resigned_on = date_edit()
+        self.last_day = date_edit()
+        return [("Resigned on *", self.resigned_on), ("Last working day *", self.last_day)]
+
+    def _fill_last_day(self):
+        """The day on their staff record, else 30 days (the usual notice) from today."""
+        known = self._last_days.get(self.person.currentData())
+        self.last_day.setDate(QDate.fromString(known, Qt.DateFormat.ISODate) if known else QDate.currentDate().addDays(30))
+
+    def problem(self) -> str | None:
+        return "The last working day is before the resignation." if self.last_day.date() < self.resigned_on.date() else None
+
+    def extra(self) -> dict:
+        return {"resigned_on": iso(self.resigned_on), "last_working_date": iso(self.last_day)}
+
+
+class ExitChecklistDialog(_StaffPaperDialog):
+    title = "Exit checklist"
+    hint = "Print it, tick each line as it is done, and both sign."
+
+    def fields(self) -> list:
+        self.items = _text("one per line; leave empty for the usual list", 110)
+        return [("To be done", self.items)]
+
+    def _lines(self) -> list:
+        return [x.strip() for x in self.items.toPlainText().splitlines() if x.strip()]
+
+    def problem(self) -> str | None:
+        lines = self._lines()
+        return "Use at most 20 lines of 200 letters each." if len(lines) > 20 or any(len(x) > 200 for x in lines) else None
+
+    def extra(self) -> dict:
+        return {"items": self._lines() or None}
+
+
+class FinalSettlementDialog(_StaffPaperDialog):
+    title = "Full and final settlement"
+    hint = "Offboard the person first. The statement shows what is still owed and what was paid; it does not pay anyone."
+
+
 STAFF_PAPERS = {
+    "resignation_acceptance": ResignationAcceptanceDialog,
+    "exit_checklist": ExitChecklistDialog,
+    "final_settlement": FinalSettlementDialog,
     "salary_certificate": SalaryCertificateDialog,
     "salary_revision": SalaryRevisionDialog,
     "warning_letter": WarningLetterDialog,
@@ -645,7 +699,7 @@ def issue_letter(parent, kind: str, order: dict | None = None, restoration: dict
     elif kind in ("offer_letter", "appointment_letter", "experience_letter") or kind in STAFF_PAPERS:
         users = StaffService().users()
         # someone who has left still needs a salary certificate or an experience letter
-        keep_left = kind in ("salary_certificate", "experience_letter")
+        keep_left = kind in ("salary_certificate", "experience_letter", "resignation_acceptance", "exit_checklist", "final_settlement")
         staff = [u for u in users if keep_left or u.get("is_active", True)]
         if kind == "experience_letter":
             dialog = ExperienceLetterDialog(parent, staff)
