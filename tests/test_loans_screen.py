@@ -246,3 +246,8 @@ def test_more_than_is_left_cannot_be_marked_as_used(qapp):
     assert d.problem() == "Only ₹30,000.00 of this loan is not yet marked."
     d.amount.setValue(30000)
     assert d.problem() == "" and d.day.minimumDate() == QDate(2026, 8, 1)
+
+
+def test_each_column_of_row_buttons_is_as_wide_as_its_buttons(screen):
+    s = screen()
+    assert s.table.columnWidth(8) > s.table.cellWidget(0, 8).sizeHint().width()

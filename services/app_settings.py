@@ -30,6 +30,8 @@ DEFAULTS = {
     "open_bill_pdf": True,  # open the bill's PDF as soon as it is created
     "auto_updates": True,  # check for a newer version in the background (installed program only)
     "theme": "light",  # "light", "dark" or "glass"; read when the program starts
+    "language": "en",  # "te", "ta", "kn", "en" or "hi"; read when the program starts
+    "text_size": "normal",  # "normal", "large" or "largest"; read when the program starts
     "shop_upi_id": "",  # the shop's UPI ID (shopname@bank): the counter shows a QR for it
     "shop_upi_name": "",  # the name the buyer sees when they pay
     "quotation_valid_days": 15,  # copies of the server's Shop settings (services/shop_settings.py)
@@ -38,7 +40,8 @@ DEFAULTS = {
     "tour_seen": {},  # who has seen the tour of which version on this computer
     "recent_items": [],  # ids of the last products put on a bill here, newest first (quick-add chips)
 }
-_CHOICES = {"default_payment": ("cash", "none"), "theme": ("light", "dark", "glass")}
+_CHOICES = {"default_payment": ("cash", "none"), "theme": ("light", "dark", "glass"),
+            "language": ("te", "ta", "kn", "en", "hi"), "text_size": ("normal", "large", "largest")}
 
 
 def settings_path() -> Path:

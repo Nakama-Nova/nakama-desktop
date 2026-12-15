@@ -56,7 +56,7 @@ from services.till_service import OPEN_ACTION, TillService
 from services.customer_service import CustomerService
 from services.inventory_service import InventoryService
 from services.event_bus import EventBus, SALE_CREATED
-from services import app_settings
+from services import app_settings, i18n
 from services.money import inr
 from services.upi import valid_vpa
 from services import gst
@@ -189,7 +189,10 @@ class SalesScreen(QWidget):
         self._completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         self.search_input.setCompleter(self._completer)
         self.search_input.returnPressed.connect(self._add_item_to_cart)
-        item_row.addWidget(self.search_input, 1)
+        if i18n.language() == "en":
+            item_row.addWidget(self.search_input, 1)
+        else:  # longer button words leave the search box no room on a small screen
+            left.addWidget(self.search_input)
 
         add_btn = IconButton("Add item")
         add_btn.setCursor(Qt.CursorShape.PointingHandCursor)

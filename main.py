@@ -24,6 +24,7 @@ from PyQt6.QtWidgets import QApplication, QMessageBox
 from ui.login_window import LoginWindow
 from ui.assets import icon_path
 from ui.fonts import load_brand_fonts
+from ui import language
 from ui.theme import Theme
 from services.api_client import APIClient, ForbiddenError, APIError, SessionExpiredError
 from services import activity_service
@@ -61,7 +62,9 @@ def main():
         import ctypes
 
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("NakamaNova.VrikshaDesk")
+    language.apply_text_size(app_settings.get("text_size"))
     app = QApplication(sys.argv)
+    language.install(app, app_settings.get("language"))
     app.setWindowIcon(QIcon(str(icon_path())))
     load_brand_fonts()
     if Colors.DARK_MODE:  # the parts a style sheet cannot reach (message boxes, menus, the calendar)
