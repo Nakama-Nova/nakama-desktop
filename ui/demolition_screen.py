@@ -22,15 +22,19 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from services import agreement_service as ag
 from services import demolition_service as ds
 from services.money import inr
 from services.places_service import PlacesService
 from services.timber_service import TimberService
 from services.session import Session
+from ui.demolition_agreement import AgreementPanel, SignatureDialog, WaitingDialog
+from ui.demolition_partners import PartnerPanel
 from ui.demolition_photos import PhotoWall, open_map
 from ui.field_dialog import FieldDialog
 from ui.forms import toast
 from ui.icons import IconButton
+from ui.item_scan import open_file
 from ui.theme import Fonts, Theme
 from ui.till_screen import reason
 from ui.workers import load_async, run_async
@@ -135,10 +139,13 @@ def _table(headers: list[str], stretch: int) -> QTableWidget:
 
 
 class DemolitionScreen(QWidget):
-    def __init__(self, svc=None, places=None, timber=None):
+    def __init__(self, svc=None, places=None, timber=None, agreements=None):
         super().__init__()
         self._svc, self._places_svc = svc or ds.DemolitionService(), places or PlacesService()
         self._timber = timber or TimberService()
+        self._agreements = agreements or ag.AgreementService()
+        self._open = open_file  # tests put their own here
+        self._waiting: list[dict] = []
         self._places: list[dict] = []
         self._buildings: list[dict] = []
         self.current: dict | None = None  # the statement on show
@@ -159,6 +166,21 @@ class DemolitionScreen(QWidget):
         refresh.clicked.connect(self.refresh_async)
         self.add_btn = _button("➕  Add building", primary=True)
         self.add_btn.clicked.connect(lambda _=False: self._edit_building(None))
+        self.waiting_btn = _button("Waiting for approval")
+        self.waiting_btn.clicked.connect(lambda _=False: self._show_waiting())
+        self.waiting_btn.setVisible(False)
+        self.signature_btn = _button("My signature")
+        self.signature_btn.clicked.connect(lambda _=False: SignatureDialog(self, self._agreements).exec())
+        self.signature_btn.setVisible(Session.can(ag.SIGNATURE))
+        self.print_all_btn = _button("Print all buildings")
+        self.print_all_btn.clicked.connect(lambda _=False: self._print_list(self._svc.save_buildings_pdf))
+        self.print_unsold_btn = _button("Print unsold items")
+        self.print_unsold_btn.clicked.connect(lambda _=False: self._print_list(self._svc.save_unsold_pdf))
+        self.print_unsold_btn.setVisible(bool(Session.can(ds.WRITE)))
+        head.addWidget(self.waiting_btn)
+        head.addWidget(self.signature_btn)
+        head.addWidget(self.print_all_btn)
+        head.addWidget(self.print_unsold_btn)
         head.addWidget(refresh)
         head.addWidget(self.add_btn)
         root.addLayout(head)
@@ -177,7 +199,11 @@ class DemolitionScreen(QWidget):
         self.map_btn = _button("Open on map")
         self.map_btn.clicked.connect(lambda _=False: open_map(self.current["building"]["latitude"], self.current["building"]["longitude"]))
         self.map_btn.setVisible(False)
+        self.print_btn = _button("Print statement")
+        self.print_btn.clicked.connect(lambda _=False: self._print())
+        self.print_btn.setVisible(False)
         top.addWidget(self.name, 1)
+        top.addWidget(self.print_btn)
         top.addWidget(self.map_btn)
         top.addWidget(self.edit_btn)
         self.delete_btn = _button("Delete")
@@ -203,8 +229,12 @@ class DemolitionScreen(QWidget):
         self.found_btn = _button("Add what came out", primary=True)
         self.found = _table(["What", "Description", "Quantity", "Worth about", "Now", "Sold for", "", ""], 1)
         self._tab("What came out", [self.found_btn], [self.found])
+        self.partners = PartnerPanel(self._svc)
+        self.tabs.addTab(self.partners, "Partners")
         self.photos = PhotoWall(self._svc, self.refresh_async)
         self.tabs.addTab(self.photos, "Pictures")
+        self.agreement = AgreementPanel(self._agreements, self._count_waiting)
+        self.tabs.addTab(self.agreement, "Agreement")
         self.due_btn.clicked.connect(lambda _=False: self._add("dues", "Instalment", DUE))
         self.pay_btn.clicked.connect(lambda _=False: self._add("payments", "Payment", PAYMENT))
         self.cost_btn.clicked.connect(lambda _=False: self._add("costs", "Cost", COST))
@@ -228,6 +258,7 @@ class DemolitionScreen(QWidget):
         return bool(self.current) and Session.can(action, self.current["building"]["place_id"])
 
     def _enable(self):
+        self.print_btn.setVisible(bool(self.current))
         self.edit_btn.setVisible(self._may(ds.WRITE))
         self.delete_btn.setVisible(self._may(ds.DELETE))
         for b in (self.due_btn, self.pay_btn):
@@ -242,9 +273,32 @@ class DemolitionScreen(QWidget):
 
     def refresh_data(self):
         self._show(self._fetch())
+        self._count_waiting()
 
     def refresh_async(self, _checked=False):
         load_async(self, self._fetch, self._show)
+        self._count_waiting()
+
+    # ------------------------------------------------------ waiting for approval
+    def _count_waiting(self):
+        if Session.can(ag.APPROVE):  # an older server has none: the button just stays away
+            run_async(self._agreements.waiting, self._show_count, lambda _e: self._show_count([]), lambda _r: None)
+
+    def _show_count(self, rows: list):
+        self._waiting = rows
+        self.waiting_btn.setText(f"Waiting for approval ({len(rows)})")
+        self.waiting_btn.setVisible(bool(rows))
+
+    def _show_waiting(self):
+        d = WaitingDialog(self, self._waiting)
+        if not (d.exec() and d.chosen):
+            return
+        a = d.chosen
+        for row in range(self.list.count()):
+            if self.list.item(row).data(Qt.ItemDataRole.UserRole) == a["building_id"]:
+                self.list.setCurrentRow(row)
+        self.tabs.setCurrentWidget(self.agreement)
+        self.agreement.read_and_approve(a)
 
     def _show(self, data):
         self._places, self._buildings = data
@@ -285,6 +339,9 @@ class DemolitionScreen(QWidget):
         about = f"{b['about']}\n\n" if b.get("about") else ""
         self.summary.setText(about + ds.summary(s) + tax)
         self.map_btn.setVisible(b.get("latitude") is not None)
+        self.print_btn.setVisible(True)
+        self.agreement.show_building(b)
+        self.partners.show_building(b)
         self.photos.show_photos(b["id"], s.get("photos") or [], bool(Session.can(ds.WRITE, b["place_id"])))
         self._fill(self.dues, [[x["due_date"], inr(x["amount"]), x.get("note") or ""] for x in s["dues"]])
         self._fill(
@@ -412,6 +469,17 @@ class DemolitionScreen(QWidget):
             QMessageBox.warning(self, "Undo", "Say why, in a few words.")
             return
         self._save(lambda: self._svc.undo(what, row["id"], why.strip()))
+
+    def _print(self):
+        """The statement, ending with the signature lines, opened as a PDF to print."""
+        if not self.current:
+            return
+        b = self.current["building"]
+        run_async(lambda: self._svc.save_statement_pdf(b), lambda path: self._open(str(path)), self._failed)
+
+    def _print_list(self, make):
+        """A list of all buildings, or of what is unsold, opened as a PDF to print."""
+        run_async(make, lambda path: self._open(str(path)), self._failed)
 
     def _failed(self, exc):
         QMessageBox.warning(self, "Demolition", reason(exc))

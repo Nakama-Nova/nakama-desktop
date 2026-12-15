@@ -22,6 +22,7 @@ from ui.icons import IconButton
 from ui.theme import Theme, Colors, Fonts
 from ui.components.metric_card import MetricCard
 from ui.gst_summary import GstSummaryPanel
+from ui.report_insights import InsightsPanel
 from services.money import inr
 from services.report_service import ReportService
 from ui.workers import load_async
@@ -82,6 +83,9 @@ class ReportsScreen(QWidget):
 
         self.gst_panel = GstSummaryPanel(self._report_service)
         layout.addWidget(self.gst_panel)
+
+        self.insights = InsightsPanel(self._report_service)
+        layout.addWidget(self.insights)
 
         # Low stock alerts
         alert_header = QLabel("Low Stock Alerts")
@@ -145,6 +149,8 @@ class ReportsScreen(QWidget):
     def _refresh_gst(self):
         if self.gst_panel.isVisible():
             self.gst_panel.refresh()
+        if self.insights.isVisible():
+            self.insights.refresh()
 
     def refresh_async(self, _checked=False):
         load_async(self, self._fetch, self._show)

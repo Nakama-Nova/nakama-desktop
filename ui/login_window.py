@@ -11,10 +11,13 @@ from pathlib import Path
 
 import requests
 from PyQt6.QtWidgets import (
+    QInputDialog,
     QFrame,
+    QBoxLayout,
     QHBoxLayout,
     QLabel,
     QCheckBox,
+    QComboBox,
     QLineEdit,
     QPushButton,
     QSizePolicy,
@@ -24,12 +27,15 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import QSize, Qt
 
 from ui.icons import IconButton
+from ui import language
 from ui.assets import logo_path, scaled_pixmap
 from ui.components.bootstrap import Alert, Card
 from ui.components.carvings import CarvingRow
 from ui.theme import Theme, Colors, Fonts, Spacing
 
+from services import app_settings, i18n
 from services.api_client import BASE_URL, APIError, insecure_remote
+from services.i18n import LANGUAGES
 from services.auth_service import AuthService
 from services.session import Session
 
@@ -199,7 +205,8 @@ class LoginWindow(QWidget):
         self.remember.setChecked(prefs.get("remember", True))
         if self.remember.isChecked():
             self.username.setText(prefs.get("username", ""))
-        row = QHBoxLayout()
+        # longer words in the other languages do not fit on one line with the link
+        row = QBoxLayout(QBoxLayout.Direction.LeftToRight if i18n.language() == "en" else QBoxLayout.Direction.TopToBottom)
         row.addWidget(self.remember)
         row.addStretch()
         self.forgot = IconButton("Forgot password?")
@@ -216,6 +223,7 @@ class LoginWindow(QWidget):
         card.body.addWidget(self.button)
 
         col.addWidget(card)
+        col.addLayout(self._build_reading_row())
 
         row = QHBoxLayout()
         row.addStretch(1)
@@ -224,6 +232,32 @@ class LoginWindow(QWidget):
         outer.addLayout(row)
         outer.addStretch(1)
         return panel
+
+    def _build_reading_row(self) -> QHBoxLayout:
+        """Language and text size, before signing in: the person at the desk may need them to read."""
+        row = QHBoxLayout()
+        self.language = QComboBox()
+        for code, name in LANGUAGES:
+            self.language.addItem(name, code)
+        self.text_size = QComboBox()
+        for name, value in language.TEXT_SIZES:
+            self.text_size.addItem(name, value)
+        for box, key, words in ((self.language, "language", "Language"), (self.text_size, "text_size", "Text size")):
+            box.setCurrentIndex(max(0, box.findData(app_settings.get(key))))
+            box.setStyleSheet(Theme.input_style())
+            box.setAccessibleName(words)
+            box.currentIndexChanged.connect(lambda _=0, b=box, k=key: self._set_reading(k, b.currentData()))
+            row.addWidget(QLabel(words, styleSheet=f"color: {Colors.TEXT_SECONDARY};"))
+            row.addWidget(box, 1)
+        return row
+
+    def _set_reading(self, key: str, value: str) -> None:
+        try:
+            app_settings.set_value(key, value)
+        except OSError as exc:
+            self._show_error(f"The settings could not be saved: {exc.strerror or exc}")
+            return
+        language.restart()  # nothing is lost on the sign-in window
 
     def open_forgot(self):
         """Email a code, then choose a new password with it. Nobody else sets or sees it."""
@@ -253,21 +287,29 @@ class LoginWindow(QWidget):
         QApplication.processEvents()
 
         Session.set_remember(self.remember.isChecked())
-        try:
-            result = self._auth.login(username, password)
-        except requests.RequestException:
-            self._login_failed(
-                "Can't reach the server. Check the internet connection and try again."
-            )
-            return
-        except APIError as e:
-            if e.status_code == 429:  # too many wrong passwords: say so
-                self._login_failed(str(e))
-            else:
+        otp = None
+        while True:
+            try:
+                result = self._auth.login(username, password, *([otp] if otp else []))
+            except requests.RequestException:
                 self._login_failed(
-                    f"The server had a problem ({e.status_code}). Please try again in a moment."
+                    "Can't reach the server. Check the internet connection and try again."
                 )
-            return
+                return
+            except APIError as e:
+                if e.status_code == 401:  # two-step sign-in: the password is right, now the code
+                    otp = self._ask_code(APIError._plain(e.detail))
+                    if otp:
+                        continue
+                    self._login_failed("Enter the code from your authenticator app to sign in.")
+                elif e.status_code == 429:  # too many wrong passwords: say so
+                    self._login_failed(str(e))
+                else:
+                    self._login_failed(
+                        f"The server had a problem ({e.status_code}). Please try again in a moment."
+                    )
+                return
+            break
 
         if result:
             save_login_prefs(self.remember.isChecked(), username)
@@ -279,6 +321,12 @@ class LoginWindow(QWidget):
             self.close()
         else:
             self._login_failed("Invalid username or password. Please try again.")
+
+    def _ask_code(self, message: str) -> str | None:
+        code, ok = QInputDialog.getText(
+            self, "Two-step sign-in", f"{message}\n(Lost your phone? Type a recovery code.)"
+        )
+        return code.strip() if ok and code.strip() else None
 
     def _login_failed(self, msg: str):
         self.button.setText("Sign In")

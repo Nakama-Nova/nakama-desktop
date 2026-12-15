@@ -27,6 +27,7 @@ SCREEN_TOPICS = {
     "Places": {"items", "raw_materials"},
     "Purchases": {"purchases"},
     "3D Lab": {"scans", "items"},
+    "Tasks": {"tasks"},
     "Attendance": {"attendance"},
     "Wages": {"attendance"},
     "Profit": {"orders", "sales", "purchases"},

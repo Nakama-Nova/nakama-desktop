@@ -2,8 +2,8 @@
 ui/timber_screen.py
 
 The timber yard: every lot of logs and sawn timber with its size, cubic feet, bay, seasoning and
-papers. Book a lot in (the volume shows as you type), move it, issue pieces to a job, write off
-waste, set the pieces after a stock count, and read the lot's ledger. A depot manager sees only
+papers. Book a lot in (the volume shows as you type), move it, saw logs into planks, issue pieces
+to a job, write off waste, set the pieces after a stock count, and read the lot's ledger. A depot manager sees only
 their own yard (the server filters, and the buttons follow what each yard allows).
 """
 
@@ -39,8 +39,11 @@ from services.timber_service import TimberService
 from ui.components.interactive import action_buttons
 from ui.forms import toast
 from ui.icons import IconButton
+from ui.item_scan import open_file
 from ui.theme import Colors, Fonts, Theme
 from ui.till_screen import reason
+from ui.timber_prices import PriceListDialog
+from ui.timber_register import RegisterDialog
 from ui.workers import load_async, run_async
 
 COLS = ["Lot", "Species", "Grade", "Size", "Pieces", "Volume", "Yard", "Seasoning", "Papers", "Status", ""]
@@ -202,7 +205,7 @@ class ReceiveDialog(QDialog):
 class PiecesDialog(QDialog):
     """Issue, write off or count: a number of pieces and the reason."""
 
-    def __init__(self, parent, title: str, lot: dict, count: bool = False):
+    def __init__(self, parent, title: str, lot: dict, count: bool = False, jobs: list | None = None):
         super().__init__(parent)
         self.setWindowTitle(f"{title}: {lot['lot_code']}")
         self.setMinimumWidth(380)
@@ -219,20 +222,134 @@ class PiecesDialog(QDialog):
         else:
             self.pieces.setRange(1, max(1, int(lot["pieces"])))
             form.addRow("Pieces", self.pieces)
-        self.note = _line("Which job, or why (at least 3 letters)")
+        self.job = None
+        if jobs:
+            self.job = _combo([("No job", None)] + [(f"{j['job_number']}  {j['what']}".strip(), j["id"]) for j in jobs])
+            form.addRow("Job", self.job)
+        self.note = _line("Not needed when a job is chosen" if jobs else "Which job, or why (at least 3 letters)")
         form.addRow("Note", self.note)
         row, ok = _buttons(self, title)
         ok.clicked.connect(self._check)
         form.addRow(row)
 
     def _check(self, _checked=False):
-        if len(self.note.text().strip()) < 3:
+        note = self.note.text().strip()
+        if len(note) < 3 and (note or not self.job_id()):
             QMessageBox.warning(self, "Note", "Say which job it is for, or why.")
             return
         self.accept()
 
+    def job_id(self) -> str | None:
+        return self.job.currentData() if self.job else None
+
     def get_data(self) -> tuple:
         return self.pieces.value(), self.note.text().strip()
+
+
+class SawDialog(QDialog):
+    """Saw some logs of a lot: the sizes that came out. The waste shows as you type."""
+
+    MAX_SIZES = 20  # the server's limit
+
+    def __init__(self, parent, lot: dict):
+        super().__init__(parent)
+        self._lot = lot
+        self.rows: list[tuple] = []  # (pieces, length, width, thickness) for each size
+        self.setWindowTitle(f"Saw logs: {lot['lot_code']}")
+        self.setMinimumSize(640, 500)
+        self.setStyleSheet(f"background-color: {Colors.BG};")
+        root = QVBoxLayout(self)
+        root.setContentsMargins(24, 20, 24, 20)
+        root.setSpacing(10)
+        root.addWidget(QLabel(f"{ts.size_text(lot)}: {lot['pieces']} log(s), {lot['cft']} cft"))
+        top = QFormLayout()
+        self.pieces = QSpinBox()
+        self.pieces.setRange(1, max(1, int(lot["pieces"])))
+        self.pieces.setStyleSheet(Theme.input_style())
+        self.pieces.valueChanged.connect(self._result)
+        top.addRow("Logs to saw", self.pieces)
+        root.addLayout(top)
+        self.table = _table(["Pieces", "Length", "Width", "Thickness"])
+        root.addWidget(self.table, 1)
+        self.add_btn = IconButton("➕  Another size")
+        self.add_btn.setStyleSheet(Theme.btn_secondary())
+        self.add_btn.clicked.connect(self._add_size)
+        root.addWidget(self.add_btn, 0, Qt.AlignmentFlag.AlignLeft)
+        self.result_label = QLabel()
+        self.result_label.setStyleSheet("font-weight: 600;")
+        root.addWidget(self.result_label)
+        self.note = _line("Note (optional)")
+        self.note.setMaxLength(120)
+        root.addWidget(self.note)
+        root.addWidget(QLabel("Each size becomes its own lot. Sawing cannot be undone.", styleSheet=Theme.label()))
+        row, ok = _buttons(self, "Saw")
+        ok.clicked.connect(self._check)
+        root.addLayout(row)
+        self._add_size()
+
+    def _add_size(self, _checked=False):
+        count = QSpinBox()
+        count.setRange(0, 100000)
+        count.setStyleSheet(Theme.input_style())
+        boxes = (count, _spin(100, 2, " ft"), _spin(1000, 2, " in"), _spin(1000, 2, " in"))
+        if self.rows:  # the next size is usually the same length
+            boxes[1].setValue(self.rows[-1][1].value())
+        r = self.table.rowCount()
+        self.table.insertRow(r)
+        for c, box in enumerate(boxes):
+            self.table.setCellWidget(r, c, box)
+            box.valueChanged.connect(self._result)
+        self.table.setRowHeight(r, max(boxes[0].sizeHint().height(), boxes[1].sizeHint().height()) + 12)
+        self.rows.append(boxes)
+        self.add_btn.setEnabled(len(self.rows) < self.MAX_SIZES)
+        self._result()
+
+    def _taken(self) -> Decimal:
+        if self.pieces.value() == int(self._lot["pieces"]):
+            return Decimal(str(self._lot["cft"]))  # the last log takes what is left, as the server does
+        return ts.lot_cft(self.pieces.value(), form="log", length_ft=self._lot["length_ft"], girth_in=self._lot["girth_in"])
+
+    def _sizes(self) -> tuple[list, bool]:
+        """The filled sizes, and whether any row is only half filled. A row with no pieces and no
+        width or thickness is empty (its length may be carried over from the row above)."""
+        sizes, half = [], False
+        for count, length, width, thick in self.rows:
+            if not (count.value() or width.value() or thick.value()):
+                continue
+            if not (count.value() and length.value() and width.value() and thick.value()):
+                half = True
+                continue
+            sizes.append({"pieces": count.value(), **{
+                key: f"{box.value():.2f}"
+                for key, box in (("length_ft", length), ("width_in", width), ("thickness_in", thick))
+            }})
+        return sizes, half
+
+    def _sawn(self) -> Decimal:
+        return sum((ts.lot_cft(form="sawn", **s) for s in self._sizes()[0]), Decimal("0.000"))
+
+    def _result(self, *_):
+        taken, sawn = self._taken(), self._sawn()
+        if sawn > taken:
+            text = f"Sawn {sawn:.3f} cft is more than the {taken:.3f} cft in the logs"
+        else:
+            share = (sawn / taken * 100) if taken else Decimal(0)
+            text = f"Sawn {sawn:.3f} cft of {taken:.3f} cft: waste {taken - sawn:.3f} cft ({share:.0f}% yield)"
+        self.result_label.setText(text)
+
+    def _check(self, _checked=False):
+        sizes, half = self._sizes()
+        if half:
+            QMessageBox.warning(self, "Saw logs", "Fill in every measure of each size, or clear the row.")
+        elif not sizes:
+            QMessageBox.warning(self, "Saw logs", "Enter at least one size that came out.")
+        elif self._sawn() > self._taken():
+            QMessageBox.warning(self, "Saw logs", "That is more wood than the logs hold. Check the sizes, or saw more logs.")
+        else:
+            self.accept()
+
+    def get_data(self) -> tuple:
+        return self.pieces.value(), self._sizes()[0], self.note.text().strip() or None
 
 
 class MoveDialog(QDialog):
@@ -260,7 +377,7 @@ class MoveDialog(QDialog):
 class LedgerDialog(QDialog):
     """Everything that ever happened to a lot."""
 
-    def __init__(self, parent, lot: dict, place_names: dict):
+    def __init__(self, parent, lot: dict, place_names: dict, on_print=None):
         super().__init__(parent)
         self.setWindowTitle(f"{lot['lot_code']}: ledger")
         self.setMinimumSize(640, 380)
@@ -282,7 +399,15 @@ class LedgerDialog(QDialog):
         close = IconButton("Close")
         close.setStyleSheet(Theme.btn_secondary())
         close.clicked.connect(self.accept)
-        root.addWidget(close, 0, Qt.AlignmentFlag.AlignRight)
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        if on_print:
+            self.print_btn = IconButton("🖨  Print")
+            self.print_btn.setStyleSheet(Theme.btn_secondary())
+            self.print_btn.clicked.connect(lambda _=False: on_print(lot))
+            buttons.addWidget(self.print_btn)
+        buttons.addWidget(close)
+        root.addLayout(buttons)
 
 
 class MastersDialog(QDialog):
@@ -362,6 +487,7 @@ class TimberScreen(QWidget):
         self._grades: list[dict] = []
         self._lots: list[dict] = []
         self._busy = False
+        self._open = open_file  # tests put their own here
         self.setStyleSheet(Theme.content_bg())
         self._build_ui()
 
@@ -377,7 +503,13 @@ class TimberScreen(QWidget):
         self.masters_btn = IconButton("🌳  Species and grades")
         self.receive_btn = IconButton("➕  Receive a lot")
         refresh = IconButton("🔄  Refresh")
-        for b in (refresh, self.masters_btn):
+        self.print_btn = IconButton("🖨  Print stock")
+        self.print_btn.clicked.connect(self._print_stock)
+        self.prices_btn = IconButton("₹  Price list")
+        self.prices_btn.clicked.connect(self._prices)
+        self.register_btn = IconButton("📒  Register")
+        self.register_btn.clicked.connect(self._register)
+        for b in (refresh, self.print_btn, self.register_btn, self.prices_btn, self.masters_btn):
             b.setStyleSheet(Theme.btn_secondary())
         self.receive_btn.setStyleSheet(Theme.btn_primary())
         refresh.clicked.connect(self.refresh_async)
@@ -385,7 +517,7 @@ class TimberScreen(QWidget):
         self.receive_btn.clicked.connect(self._receive)
         self.masters_btn.setVisible(Session.can(ts.MASTER))
         self.receive_btn.setVisible(Session.can(ts.RECEIVE))
-        for b in (refresh, self.masters_btn, self.receive_btn):
+        for b in (refresh, self.print_btn, self.register_btn, self.prices_btn, self.masters_btn, self.receive_btn):
             head.addWidget(b)
         root.addLayout(head)
 
@@ -408,7 +540,7 @@ class TimberScreen(QWidget):
         root.addLayout(filt)
 
         self.table = _table(COLS)
-        self.table.setColumnWidth(C_ACTIONS, 330)
+        self.table.setColumnWidth(C_ACTIONS, 440)
         self.table.horizontalHeader().setSectionResizeMode(C_ACTIONS, QHeaderView.ResizeMode.Fixed)
         self.table.cellDoubleClicked.connect(lambda r, _c: self._ledger(self._lots[r]) if 0 <= r < len(self._lots) else None)
         root.addWidget(self.table, 1)
@@ -485,10 +617,14 @@ class TimberScreen(QWidget):
         acts = [("Ledger", lambda l=lot: self._ledger(l), "Everything that happened to this lot")]
         if live and Session.can(ts.MOVE, pid):
             acts += [("Move", lambda l=lot: self._move(l), "Another bay or yard"), ("Dry", lambda l=lot: self._season(l), "Change the seasoning")]
+        if live and lot.get("form") == "log" and Session.can(ts.ISSUE, pid):
+            acts.append(("Saw", lambda l=lot: self._saw(l), "Saw these logs into planks"))
         if live and Session.can(ts.ISSUE, pid):
             acts += [("Issue", lambda l=lot: self._take(l, "issue"), "Pieces to a job"),
                      ("Waste", lambda l=lot: self._take(l, "write-off"), "Lost, rotted or cut to waste"),
                      ("Count", lambda l=lot: self._count(l), "Set the pieces after a stock count")]
+        if Session.can(ts.RECEIVE, pid):  # a used-up lot still has a bill to enter
+            acts.append(("Cost", lambda l=lot: self._cost(l), "What the whole lot cost"))
         return action_buttons(acts)
 
     # ------------------------------------------------------------------ actions
@@ -520,13 +656,35 @@ class TimberScreen(QWidget):
         if d.changed:
             self.refresh_async()
 
+    def _prices(self, _checked=False):
+        PriceListDialog(self, self._svc, self._species, self._grades).exec()
+
     def _ledger(self, lot: dict):
         try:
             full = self._svc.lot(lot["id"])
         except Exception as exc:  # no connection: say so, keep the screen
             QMessageBox.warning(self, "Timber yard", reason(exc))
             return
-        LedgerDialog(self, full, self._names()["place"]).exec()
+        LedgerDialog(self, full, self._names()["place"], self._print_ledger).exec()
+
+    def _print_stock(self, _checked=False):
+        """The stock list with the filters now on screen, opened as a PDF to print."""
+        self._print(
+            lambda: self._svc.save_stock_pdf(
+                status=self.f_status.currentData() or "in_stock", place_id=self.f_yard.currentData(),
+                species_id=self.f_species.currentData(), seasoning=self.f_season.currentData(),
+                q=self.f_code.text().strip() or None,
+            )
+        )
+
+    def _register(self, _checked=False):
+        RegisterDialog(self, self._svc, self._places, self.f_yard.currentData()).exec()
+
+    def _print_ledger(self, lot: dict):
+        self._print(lambda: self._svc.save_ledger_pdf(lot))
+
+    def _print(self, make):
+        run_async(make, lambda path: self._open(str(path)), lambda exc: QMessageBox.warning(self, "Timber yard", reason(exc)))
 
     def _move(self, lot: dict):
         d = MoveDialog(self, lot, self._places)
@@ -542,11 +700,35 @@ class TimberScreen(QWidget):
             self._run(lambda: self._svc.seasoning(lot["id"], state), lambda _l: toast(self, "Saved"))
 
     def _take(self, lot: dict, kind: str):
-        d = PiecesDialog(self, "Issue" if kind == "issue" else "Write off", lot)
+        jobs = []
+        if kind == "issue":
+            try:
+                jobs = self._svc.open_jobs()
+            except Exception:  # an older server: issue with a note, as before
+                jobs = []
+        d = PiecesDialog(self, "Issue" if kind == "issue" else "Write off", lot, jobs=jobs)
         if d.exec() == QDialog.DialogCode.Accepted:
             pieces, note = d.get_data()
             call = self._svc.issue if kind == "issue" else self._svc.write_off
-            self._run(lambda: call(lot["id"], pieces, note), lambda _l: toast(self, "Saved"))
+            job = {"job_id": d.job_id()} if d.job_id() else {}
+            self._run(lambda: call(lot["id"], pieces, note, **job), lambda _l: toast(self, "Saved"))
+
+    def _saw(self, lot: dict):
+        d = SawDialog(self, lot)
+        if d.exec() == QDialog.DialogCode.Accepted:
+            pieces, outputs, note = d.get_data()
+            self._run(
+                lambda: self._svc.convert(lot["id"], pieces, outputs, note),
+                lambda made: toast(self, f"Sawn into {', '.join(x['lot_code'] for x in made['lots'])}; waste {made['waste_cft']} cft"),
+            )
+
+    def _cost(self, lot: dict):
+        cost, ok = QInputDialog.getDouble(
+            self, f"Cost of {lot['lot_code']}", "What the whole lot cost, ₹ (0 if not known)",
+            float(lot.get("cost_total") or 0), 0, 99_999_999, 2,
+        )
+        if ok:
+            self._run(lambda: self._svc.set_cost(lot["id"], f"{cost:.2f}" if cost else None), lambda _l: toast(self, "Cost saved"))
 
     def _count(self, lot: dict):
         d = PiecesDialog(self, "Count", lot, count=True)

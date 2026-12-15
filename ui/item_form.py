@@ -1,8 +1,8 @@
 """
 ui/item_form.py
 
-The full product form: basics, pricing, and what the website shows. Used to add
-and to edit a product. Stock is set only when adding; afterwards it changes
+The full product form: basics, pricing, what the website shows and the details on
+its product page. Used to add and to edit a product. Stock is set only when adding; afterwards it changes
 through "Adjust stock" so every change is in the stock ledger.
 """
 
@@ -29,10 +29,24 @@ from services.money import inr
 from ui.theme import Colors, Theme
 
 GST_CHOICES = [0, 5, 12, 18, 28]  # what the server accepts
+# The server's limits for the product page boxes
+MAX_POINTS, MAX_POINT = 8, 200
+MAX_SPECS, MAX_SPEC_NAME, MAX_SPEC_VALUE = 20, 40, 200
+MAX_CARE, MAX_WARRANTY = 1000, 500
 
 
 def _label(text: str) -> QLabel:
     return QLabel(text, styleSheet=Theme.label())
+
+
+def _lines(box: QPlainTextEdit) -> list:
+    return [line.strip() for line in box.toPlainText().splitlines() if line.strip()]
+
+
+def _specs(box: QPlainTextEdit) -> list:
+    """"Finish: Natural matte" per line -> [{"label": "Finish", "value": "Natural matte"}]."""
+    rows = (line.partition(":") for line in _lines(box))
+    return [{"label": name.strip(), "value": value.strip()} for name, _, value in rows]
 
 
 class ItemDialog(QDialog):
@@ -206,6 +220,29 @@ class ItemDialog(QDialog):
         w.addRow(self.made_to_order)
         w.addRow(self.furniture)
         tabs.addTab(web, "Website")
+
+        # ---- Product page: the extra details shoppers read. All optional.
+        page = QWidget()
+        d = QFormLayout(page)
+        d.setSpacing(10)
+        self.highlights = self._box(
+            "\n".join(item.get("highlights") or []),
+            "One selling point per line, e.g.\nHand-carved headboard\nDiamond-pattern side rails",
+        )
+        self.specs = self._box(
+            "\n".join(f"{s['label']}: {s['value']}" for s in item.get("specs") or []),
+            "Name: value, one per line, e.g.\nFinish: Natural matte\nWeight: 60 kg\nAssembly: Done by our team",
+        )
+        self.care = self._box(item.get("care_instructions"), "One tip per line. Empty: general wood care is shown")
+        self.warranty = self._box(item.get("warranty"), "Only what you will honour. Empty: no warranty is mentioned")
+        for label, wid in [
+            ("Highlights", self.highlights),
+            ("Details", self.specs),
+            ("Care", self.care),
+            ("Warranty", self.warranty),
+        ]:
+            d.addRow(_label(label), wid)
+        tabs.addTab(page, "Product page")
         self.item_type.currentIndexChanged.connect(self._type_changed)
         self._type_changed()
 
@@ -229,6 +266,15 @@ class ItemDialog(QDialog):
         e.setPlaceholderText(placeholder)
         e.setStyleSheet(Theme.input_style())
         return e
+
+    @staticmethod
+    def _box(value, placeholder):
+        b = QPlainTextEdit(value or "")
+        b.setPlaceholderText(placeholder)
+        b.setTabChangesFocus(True)
+        b.setMinimumHeight(70)
+        b.setStyleSheet(Theme.input_style())
+        return b
 
     @staticmethod
     def _money(value):
@@ -297,6 +343,24 @@ class ItemDialog(QDialog):
         return c
 
     # ---- result
+    def problems(self) -> list:
+        """What the server would refuse, said before saving (see ui.forms.run_form)."""
+        bad = []
+        points = _lines(self.highlights)
+        if len(points) > MAX_POINTS or any(len(x) > MAX_POINT for x in points):
+            bad.append((self.highlights, f"Highlights: up to {MAX_POINTS} lines of {MAX_POINT} letters"))
+        specs = _specs(self.specs)
+        if any(not s["label"] or not s["value"] for s in specs):
+            bad.append((self.specs, "Details: write each line as Name: value"))
+        elif len(specs) > MAX_SPECS or any(
+            len(s["label"]) > MAX_SPEC_NAME or len(s["value"]) > MAX_SPEC_VALUE for s in specs
+        ):
+            bad.append((self.specs, f"Details: up to {MAX_SPECS} lines, names of {MAX_SPEC_NAME} letters"))
+        for box, name, limit in ((self.care, "Care", MAX_CARE), (self.warranty, "Warranty", MAX_WARRANTY)):
+            if len(box.toPlainText().strip()) > limit:
+                bad.append((box, f"{name}: up to {limit} letters"))
+        return bad
+
     def get_data(self) -> dict:
         dims = {k: s.value() for k, s in self.dim.items() if s.value() > 0}
         data = {
@@ -320,6 +384,10 @@ class ItemDialog(QDialog):
             "lead_time_days": self.lead_days.value() or None,
             "dimensions_mm": dims or None,
             "is_furniture": self.furniture.isChecked(),
+            "highlights": _lines(self.highlights) or None,
+            "specs": _specs(self.specs) or None,
+            "care_instructions": self.care.toPlainText().strip() or None,
+            "warranty": self.warranty.toPlainText().strip() or None,
         }
         if not self._editing:
             data["current_stock"] = self.stock.value()

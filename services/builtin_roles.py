@@ -55,28 +55,38 @@ _LAB_BOSS = (
 _ARTISAN = ("lab:part:read", "restoration:project:access", "scans:job:work", "assets:file:read")
 _DOCS_DESK = ("letters:quotation:issue", "letters:order_confirmation:issue")
 _DOCS_BOSS = _DOCS_DESK + (
-    "letters:purchase_receipt:issue", "letters:payslip:issue", "budgets:budget:read", "reports:report:read",
+    "letters:terms:write", "letters:purchase_receipt:issue", "letters:payslip:issue", "budgets:budget:read", "reports:report:read",
     "reports:dashboard:read",
 )
+_TASKS = ("tasks:task:work",)  # everyone but the accountant
 _PEOPLE_DESK = ("people:user:read",)
 _PEOPLE_BOSS = _PEOPLE_DESK + (
-    "people:user:read_pay", "people:user:id_card", "comments:comment:review", "site:content:manage", "site:stats:read", "site:journal:write",
+    "people:user:read_pay", "people:user:id_card", "people:signature:write", "comments:comment:review", "site:content:manage", "site:stats:read", "site:journal:write",
+)
+
+# an outside accountant or CA: looks at everything about money, changes none of it
+_ACCOUNTANT_VIEW = (
+    "finance:ledger:read", "finance:balance_sheet:read", "reports:report:read", "reports:dashboard:read",
+    "budgets:budget:read", "sales:sale:read", "sales:order:read", "sales:invoice:read", "sales:credit_note:read",
+    "sales:customer:read", "sales:estimate:read", "purchases:purchase:read", "inventory:master:read",
+    "items:item:read", "items:cost:read", "expenses:expense:read", "payroll:summary:read",
+    "payroll:records:read_all", "statutory:payroll:read", "demolition:building:read", "labour:casual:read",
 )
 
 BUILTIN_ACTIONS: dict[str, tuple[str, ...]] = {
     "owner": ("*",),
     "manager": (
-        ("finance:ledger:read", "iam:role:read", "iam:role:write", "iam:user_role:assign")
+        ("finance:ledger:read", "sales:estimate:read", "sales:estimate:write", "iam:role:read", "iam:role:write", "iam:user_role:assign")
         + _PAYMASTER + _ATTENDANCE_BOSS + _SALES_BOSS + _PRODUCTION_BOSS
-        + _LAB_BOSS + _DOCS_BOSS + _PEOPLE_BOSS + _TIMBER_BOSS + _STATUTORY_BOSS + _LABOUR_BOSS + ("leave:request:create", "leave:request:approve", "leave:request:read_all")
+        + _LAB_BOSS + _DOCS_BOSS + _PEOPLE_BOSS + _TIMBER_BOSS + _STATUTORY_BOSS + _LABOUR_BOSS + ("leave:request:create", "leave:request:approve", "leave:request:read_all") + _TASKS
     ),
-    "accountant": ("finance:ledger:read", "finance:balance_sheet:read"),
+    "accountant": _ACCOUNTANT_VIEW,
     "sales": (
         _ATTENDANCE_DESK + _SALES_DESK + _FLOOR_VIEW
-        + ("inventory:stock_location:view",) + _DOCS_DESK + _PEOPLE_DESK
+        + ("inventory:stock_location:view",) + _DOCS_DESK + _PEOPLE_DESK + _TASKS
     ),
-    "achari": _ACHARI + _TIMBER_VIEW,
-    "worker": _FLOOR_VIEW + ("lab:part:read",),
-    "artisan": _FLOOR_VIEW + _ARTISAN,
+    "achari": _ACHARI + _TIMBER_VIEW + _TASKS,
+    "worker": _FLOOR_VIEW + ("lab:part:read",) + _TASKS,
+    "artisan": _FLOOR_VIEW + _ARTISAN + _TASKS,
 }
 # fmt: on

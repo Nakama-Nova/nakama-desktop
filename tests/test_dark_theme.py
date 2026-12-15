@@ -175,13 +175,13 @@ def test_the_sign_in_brand_panel_stays_cream_in_the_dark_theme(qapp):
     w.close()
 
 
-def test_the_sidebar_logo_gets_a_light_plate_only_in_the_dark_theme(qapp):
+def test_the_sidebar_logo_sits_on_a_light_plate_on_the_deep_rail_in_both_themes(qapp):
     from ui.main_window import MainWindow
 
     light = MainWindow()
     light._sync_timer.stop()
     light._conn_timer.stop()
-    assert "FBF6EC" not in light.logo_lbl.styleSheet()
+    assert "#FBF6EC" in light.logo_lbl.styleSheet()
     light.close()
     apply_theme("dark")
     dark = MainWindow()

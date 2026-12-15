@@ -6,9 +6,11 @@ and paid, what was spent, what came out and where that leaves us.
 """
 
 from decimal import Decimal
+from pathlib import Path
 
 from services.api_client import APIClient
 from services.money import inr
+from services.printouts import save_pdf
 from services.session import Session
 
 READ = "demolition:building:read"
@@ -96,6 +98,19 @@ class DemolitionService:
     def statement(self, building_id: str) -> dict:
         return self._api._get(f"/demolition/buildings/{building_id}/statement", self._t(), quiet=True)
 
+    def save_statement_pdf(self, building: dict) -> Path:
+        """The statement as a PDF in a temporary folder, ready to open and print."""
+        return save_pdf(self._api, self._t(), f"/demolition/buildings/{building['id']}/statement.pdf",
+                        f"{building['code']}-statement.pdf", "statement")
+
+    def save_buildings_pdf(self) -> Path:
+        """Every building on one list, to print."""
+        return save_pdf(self._api, self._t(), "/demolition/buildings.pdf", "demolition-buildings.pdf", "list of buildings")
+
+    def save_unsold_pdf(self) -> Path:
+        """The recovered items not yet sold, to print."""
+        return save_pdf(self._api, self._t(), "/demolition/for-sale.pdf", "demolition-unsold.pdf", "list of unsold items")
+
     def save_building(self, data: dict, building_id: str | None = None) -> dict:
         if building_id:
             return self._api._put(f"/demolition/buildings/{building_id}", self._t(), json=data)
@@ -133,6 +148,26 @@ class DemolitionService:
         """The place typed or pasted from the stamp on the picture."""
         return self._api._put(f"/demolition/photos/{photo_id}/place", self._t(), json={"text": text})
 
+    def partners(self, building_id: str) -> dict:
+        """Shares, money in and out and who owes whom."""
+        view = self._api._get(f"/demolition/buildings/{building_id}/partners", self._t())
+        return {**view, "building_id": building_id} if view else view
+
+    def save_partner(self, building_id: str, data: dict, partner_id: str | None = None) -> dict:
+        if partner_id:
+            return self._api._put(f"/demolition/partners/{partner_id}", self._t(), json=data)
+        return self._api._post(f"/demolition/buildings/{building_id}/partners", self._t(), json=data)
+
+    def partner_money(self, partner_id: str, data: dict) -> dict:
+        return self._api._post(f"/demolition/partners/{partner_id}/money", self._t(), json=data)
+
+    def our_money(self, building_id: str, data: dict) -> dict:
+        """What we put into the building ourselves."""
+        return self._api._post(f"/demolition/buildings/{building_id}/our-money", self._t(), json=data)
+
+    def remove_partner(self, partner_id: str) -> bool:
+        return bool(self._api._delete_json(f"/demolition/partners/{partner_id}", self._t()))
+
     def undo(self, what: str, row_id: str, why: str) -> dict:
-        """what: "payments" or "costs"."""
+        """what: "payments", "costs" or "partner-money"."""
         return self._api._post(f"/demolition/{what}/{row_id}/void", self._t(), json={"reason": why})

@@ -114,11 +114,18 @@ class TimberLineDialog(QDialog):
         self.offcut.on.setChecked(False)
         self.pieces.setMaximum(max(1, int(self._current().get("pieces", 1))))
         self._qty_touched = False
+        self._fill_rate()
         self._refill()
 
     def _unit_changed(self, _i=0):
         self._qty_touched = False
+        self._fill_rate()
         self._refill()
+
+    def _fill_rate(self):
+        """The price list's rate for this lot and unit, or empty: never the last lot's rate.
+        Only a new lot or unit refills it, so a rate the cashier typed stays."""
+        self.rate.setValue(float((self._current().get("prices") or {}).get(self.unit.currentData()) or 0))
 
     def _qty_edited(self, _v=0):
         if not self._filling:

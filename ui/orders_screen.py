@@ -8,8 +8,10 @@ Everyone who sells can look at orders, create them and take money; only the owne
 manager change stages or edit.
 """
 
+import webbrowser
+
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QColor
+from PyQt6.QtGui import QColor, QPixmap
 from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -24,6 +26,7 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
@@ -33,6 +36,7 @@ from PyQt6.QtWidgets import (
 
 from ui.icons import IconButton
 from ui.components.pills import ORDER_TONES, PillDelegate
+from services import dues
 from services.customer_service import CustomerService
 from services.inventory_service import InventoryService
 from services.money_service import rupees
@@ -46,7 +50,12 @@ from services.orders_service import (
     TYPE_WORDS,
     OrdersService,
     amount_of,
+    days_left,
+    due_soon,
+    due_words,
     items_summary,
+    photo_count,
+    specs_words,
 )
 from services import pricing
 from services.api_client import APIError
@@ -55,7 +64,10 @@ from services.session import Session
 from ui.components.interactive import action_buttons
 from ui.errors import handle_permissions
 from ui.expenses_screen import METHODS, date_edit, dialog_buttons, iso, money_spin
+from ui.forms import run_form
 from ui.letters_screen import issue_letter, show_letter
+from ui.online_payments_dialog import OnlinePaymentsDialog
+from ui.sms_settings_dialog import SmsSettingsDialog
 from ui.components.metric_card import MetricCard
 from ui.theme import Colors, Fonts, Theme
 from ui.workers import load_async
@@ -432,6 +444,31 @@ class NewOrderDialog(QDialog):
         }
 
 
+class PhotosDialog(QDialog):
+    """The pictures the customer sent with a website request, one under the other."""
+
+    def __init__(self, order_number: str, pictures: list, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(f"Customer's photos · {order_number}")
+        self.resize(720, 640)
+        inside = QWidget()
+        column = QVBoxLayout(inside)
+        for data in pictures:
+            label = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+            image = QPixmap()
+            if image.loadFromData(data):
+                if image.width() > 660:
+                    image = image.scaledToWidth(660, Qt.TransformationMode.SmoothTransformation)
+                label.setPixmap(image)
+            else:
+                label.setText("This picture could not be opened.")
+            column.addWidget(label)
+        column.addStretch()
+        scroll = QScrollArea(widgetResizable=True)
+        scroll.setWidget(inside)
+        QVBoxLayout(self).addWidget(scroll)
+
+
 class OrdersScreen(QWidget):
     COL_NO, COL_DATE, COL_CUSTOMER, COL_ITEMS, COL_AMOUNT, COL_PAID, COL_DUE, COL_STATUS, COL_DELIVERY = range(9)
 
@@ -468,6 +505,7 @@ class OrdersScreen(QWidget):
         head.addWidget(self.search)
         self.status = QComboBox()
         self.status.addItem("Open orders", "open")
+        self.status.addItem("Late and due this week", "due")
         self.status.addItem("All orders", "all")
         for label, value in STATUSES:
             self.status.addItem(label, value)
@@ -485,6 +523,16 @@ class OrdersScreen(QWidget):
         refresh.setStyleSheet(Theme.btn_secondary())
         refresh.clicked.connect(self.refresh_async)
         head.addWidget(refresh)
+        online = IconButton("💳  Online payments")
+        online.setStyleSheet(Theme.btn_secondary())
+        online.clicked.connect(self._online_payments)
+        online.setVisible(Session.can("sales:online_payments:manage"))
+        head.addWidget(online)
+        sms = IconButton("✉️  SMS codes")
+        sms.setStyleSheet(Theme.btn_secondary())
+        sms.clicked.connect(self._sms_settings)
+        sms.setVisible(Session.can("system:sms:manage"))
+        head.addWidget(sms)
         self.new_btn = IconButton("➕  New order")
         self.new_btn.setStyleSheet(Theme.btn_primary())
         self.new_btn.clicked.connect(self._new)
@@ -535,12 +583,19 @@ class OrdersScreen(QWidget):
         self.delete_btn.setToolTip("Only for an order with no payments, bill, jobs or letters")
         self.letter_btn = IconButton("✉️  Confirmation letter")
         self.bill_btn = IconButton("🧾  Create bill")
-        for b, slot in ((self.pay_btn, self._pay), (self.bill_btn, self._bill), (self.letter_btn, self._letter), (self.edit_btn, self._edit), (self.cancel_btn, self._cancel), (self.delete_btn, self._delete_order)):
+        self.whatsapp_btn = IconButton("💬  WhatsApp")
+        self.whatsapp_btn.setToolTip("Opens WhatsApp with where the order stands typed in; you press send")
+        self.photos_btn = IconButton("🖼  Customer's photos")
+        self.photos_btn.setStyleSheet(Theme.btn_secondary())
+        self.photos_btn.clicked.connect(lambda _c=False: self._photos())
+        self.photos_btn.setVisible(False)
+        for b, slot in ((self.pay_btn, self._pay), (self.bill_btn, self._bill), (self.letter_btn, self._letter), (self.whatsapp_btn, self._whatsapp), (self.edit_btn, self._edit), (self.cancel_btn, self._cancel), (self.delete_btn, self._delete_order)):
             b.setStyleSheet(Theme.btn_secondary())
             b.clicked.connect(lambda _c=False, s=slot: s())
-        for b in (self.next_btn, self.pay_btn, self.bill_btn, self.letter_btn, self.edit_btn, self.cancel_btn, self.delete_btn):
+        for b in (self.next_btn, self.pay_btn, self.bill_btn, self.letter_btn, self.whatsapp_btn, self.edit_btn, self.cancel_btn, self.delete_btn):
             actions.addWidget(b)
         self.delete_btn.setVisible(False)
+        actions.addWidget(self.photos_btn)
         actions.addStretch()
         d.addLayout(actions)
         both = QHBoxLayout()
@@ -573,13 +628,16 @@ class OrdersScreen(QWidget):
     def _load_orders(self, query):
         """The server call (no widgets), so it can run on a background thread."""
         status, source, search = query
-        asked = None if status in ("open", "all") else status
+        asked = None if status in ("open", "due", "all") else status
         rows = self._svc.orders(asked, source, search)
         if status == "open":
             rows = [o for o in rows if o["status"] in OPEN]
+        elif status == "due":
+            rows = due_soon(rows)
         return rows
 
     def _show_orders(self, rows):
+        due_view = self.status.currentData() == "due"
         keep = self._current["id"] if self._current else None
         self._rows = rows
         self.table.blockSignals(True)
@@ -597,7 +655,7 @@ class OrdersScreen(QWidget):
                 rupees(o["advance_paid"]),
                 rupees(o["balance_due"]),
                 STATUS_WORDS.get(o["status"], o["status"]),
-                o.get("expected_delivery") or "",
+                (o.get("expected_delivery") or "") + (f"  ·  {due_words(days_left(o))}" if due_view else ""),
             ]
             for c, text in enumerate(values):
                 cell = _cell(text, right=c in (self.COL_AMOUNT, self.COL_PAID, self.COL_DUE))
@@ -610,6 +668,9 @@ class OrdersScreen(QWidget):
         self.stat_advance.set_value(rupees(sum(float(o.get("advance_paid") or 0) for o in rows)))
         self.stat_due.set_value(rupees(sum(float(o.get("balance_due") or 0) for o in rows)))
         self.count.setText(f"{len(rows)} order{'s' if len(rows) != 1 else ''}" + ("  (the newest 100)" if len(rows) >= 100 else ""))
+        if due_view:
+            late = sum(days_left(o) < 0 for o in rows)
+            self.count.setText(f"{late} late, {len(rows) - late} due in the next 7 days, soonest first" if rows else "Nothing is late or due this week.")
         match = next((o for o in rows if o["id"] == keep), None)
         if match:
             self._show(match)
@@ -639,12 +700,13 @@ class OrdersScreen(QWidget):
         if o.get("expected_delivery"):
             bits.append(f"Promised {o['expected_delivery']}")
         extra = ["   ·   ".join(bits)]
-        specs = o.get("custom_specs") or {}
-        if specs:
-            extra.append("Specs: " + ", ".join(f"{k}: {v}" for k, v in specs.items()))
+        if specs_words(o):
+            extra.append("Specs: " + specs_words(o))
         if o.get("notes"):
             extra.append("Notes: " + o["notes"])
         self.extra.setText("\n".join(extra))
+        self.photos_btn.setVisible(photo_count(o) > 0)
+        self.photos_btn.setText(f"🖼  Customer's photos ({photo_count(o)})")
 
         step = NEXT_STEP.get(o["status"])
         self.next_btn.setVisible(bool(step) and self.can_manage)
@@ -655,6 +717,7 @@ class OrdersScreen(QWidget):
         self.bill_btn.setText("🧾  Open bill" if billed else "🧾  Create bill")
         self.pay_btn.setVisible(o["status"] != "cancelled")
         self.letter_btn.setVisible(o["status"] != "cancelled")
+        self.whatsapp_btn.setVisible(o["status"] != "cancelled")
         self.pay_btn.setEnabled(not (float(o["balance_due"]) <= 0 < amount_of(o)))  # nothing left to collect
 
         self.lines.setRowCount(len(o.get("items") or []))
@@ -688,6 +751,23 @@ class OrdersScreen(QWidget):
 
     # ---------------------------------------------------------- actions
     @handle_permissions
+    def _photos(self):
+        o = self._current
+        if not o:
+            return
+        try:
+            pictures = [self._svc.photo(o["id"], n) for n in range(1, photo_count(o) + 1)]
+        except APIError as exc:
+            QMessageBox.warning(self, "Customer's photos", APIError._plain(exc.detail))
+            return
+        PhotosDialog(o["order_number"], pictures, self).exec()
+
+    @handle_permissions
+    def _whatsapp(self):
+        o = self._current
+        if o:
+            webbrowser.open(dues.chat_link(o.get("customer_phone"), dues.order_message(o)))
+
     def _advance(self):
         o = self._current
         step = NEXT_STEP.get(o["status"]) if o else None
@@ -831,6 +911,16 @@ class OrdersScreen(QWidget):
             if changes:
                 self._svc.update(o["id"], changes)
                 self.refresh_data()
+
+    @handle_permissions
+    def _online_payments(self, _checked=False):
+        d = OnlinePaymentsDialog(self, self._svc.online_payments())
+        run_form(d, self._svc.save_online_payments, failed="Could not save the Razorpay setup")
+
+    @handle_permissions
+    def _sms_settings(self, _checked=False):
+        d = SmsSettingsDialog(self, self._svc.sms_settings(), self._svc.send_test_sms)
+        run_form(d, self._svc.save_sms_settings, failed="Could not save the SMS setup")
 
     @handle_permissions
     def _new(self, _checked=False):

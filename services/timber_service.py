@@ -9,7 +9,10 @@ out the figure that is kept, this one only previews it.
 
 from decimal import ROUND_HALF_UP, Decimal
 
+from pathlib import Path
+
 from services.api_client import APIClient
+from services.printouts import save_pdf
 from services.session import Session
 
 READ = "timber:lot:read"
@@ -82,6 +85,30 @@ class TimberService:
             return self._api._put(f"/timber/grades/{grade_id}", self._t(), json=data)
         return self._api._post("/timber/grades", self._t(), json=data, quiet=True)
 
+    # ----- price list
+    def prices(self) -> list:
+        return self._api._get("/timber/prices", self._t()) or []
+
+    def save_price(self, data: dict) -> dict:
+        return self._api._put("/timber/prices", self._t(), json=data)
+
+    def delete_price(self, price_id: str):
+        return self._api._delete_json(f"/timber/prices/{price_id}", self._t())
+
+    def save_price_pdf(self) -> Path:
+        return save_pdf(self._api, self._t(), "/timber/prices.pdf", "timber-price-list.pdf", "price list")
+
+    # ----- forest register
+    def licence(self, place_id: str) -> str | None:
+        return (self._api._get(f"/timber/yards/{place_id}/licence", self._t()) or {}).get("licence_no")
+
+    def save_licence(self, place_id: str, number: str):
+        return self._api._put(f"/timber/yards/{place_id}/licence", self._t(), json={"licence_no": number or None})
+
+    def save_register_pdf(self, place_id: str, start: str, end: str) -> Path:
+        params = {"place_id": place_id, "start_date": start, "end_date": end}
+        return save_pdf(self._api, self._t(), "/timber/register.pdf", f"timber-register-{start}-to-{end}.pdf", "register", params)
+
     # ----- lots
     def lots(self, status: str = "in_stock", place_id: str | None = None, species_id: str | None = None,
              seasoning: str | None = None, q: str | None = None) -> list:
@@ -90,6 +117,16 @@ class TimberService:
             if value:
                 params[key] = value
         return self._api._get("/timber/lots", self._t(), params=params) or []
+
+    def save_stock_pdf(self, status: str = "in_stock", place_id: str | None = None, species_id: str | None = None,
+                       seasoning: str | None = None, q: str | None = None) -> Path:
+        """The stock list as on screen (same filters, every lot), to print."""
+        params = {"status": status, "place_id": place_id, "species_id": species_id, "seasoning": seasoning, "q": q}
+        return save_pdf(self._api, self._t(), "/timber/lots.pdf", "timber-stock.pdf", "stock list", params)
+
+    def save_ledger_pdf(self, lot: dict) -> Path:
+        """One lot's ledger, to print."""
+        return save_pdf(self._api, self._t(), f"/timber/lots/{lot['id']}/ledger.pdf", f"{lot['lot_code']}-ledger.pdf", "ledger")
 
     def lot(self, lot_id: str) -> dict:
         return self._api._get(f"/timber/lots/{lot_id}", self._t())
@@ -100,20 +137,31 @@ class TimberService:
     def receive(self, data: dict) -> dict:
         return self._api._post("/timber/lots", self._t(), json=data, quiet=True)
 
+    def set_cost(self, lot_id: str, cost_total: str | None) -> dict:
+        return self._api._put(f"/timber/lots/{lot_id}/cost", self._t(), json={"cost_total": cost_total})
+
     def _act(self, lot_id: str, action: str, body: dict) -> dict:
         return self._api._post(f"/timber/lots/{lot_id}/{action}", self._t(), json=body, quiet=True)
 
     def move(self, lot_id: str, place_id: str, bay: str | None, note: str | None = None) -> dict:
         return self._act(lot_id, "move", {"place_id": place_id, "bay": bay or None, "note": note or None})
 
-    def issue(self, lot_id: str, pieces: int, note: str) -> dict:
-        return self._act(lot_id, "issue", {"pieces": pieces, "note": note})
+    def open_jobs(self) -> list:
+        """Production jobs that can still take wood."""
+        return self._api._get("/timber/open-jobs", self._t(), quiet=True) or []
+
+    def issue(self, lot_id: str, pieces: int, note: str, job_id: str | None = None) -> dict:
+        return self._act(lot_id, "issue", {"pieces": pieces, "note": note or None, "job_id": job_id})
 
     def write_off(self, lot_id: str, pieces: int, note: str) -> dict:
         return self._act(lot_id, "write-off", {"pieces": pieces, "note": note})
 
     def adjust(self, lot_id: str, counted_pieces: int, note: str) -> dict:
         return self._act(lot_id, "adjust", {"counted_pieces": counted_pieces, "note": note})
+
+    def convert(self, lot_id: str, pieces: int, outputs: list, note: str | None = None) -> dict:
+        """Saw logs into sawn lots, one for each size that came out."""
+        return self._act(lot_id, "convert", {"pieces": pieces, "outputs": outputs, "note": note or None})
 
     def seasoning(self, lot_id: str, state: str) -> dict:
         return self._act(lot_id, "seasoning", {"state": state})

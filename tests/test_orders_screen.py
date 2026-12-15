@@ -10,7 +10,7 @@ from services.inventory_service import InventoryService
 from services.orders_service import OrdersService, amount_of, items_summary
 from services.session import Session
 from ui.main_window import MainWindow
-from ui.orders_screen import EditOrderDialog, NewOrderDialog, OrdersScreen, PaymentDialog
+from ui.orders_screen import EditOrderDialog, NewOrderDialog, OrdersScreen, PaymentDialog, PhotosDialog
 
 
 
@@ -393,3 +393,17 @@ def test_deleting_an_order_asks_first(qapp, fake, monkeypatch):
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
     s._delete_order()
     assert gone == ["o4"]
+
+
+def test_a_customers_photos_have_their_own_button(qapp, fake, monkeypatch):
+    asked, shown = [], []
+    monkeypatch.setattr(OrdersService, "photo", lambda self, oid, n: asked.append((oid, n)) or b"not a picture")
+    monkeypatch.setattr(PhotosDialog, "exec", lambda self: shown.append(self.windowTitle()))
+    screen = OrdersScreen()
+    screen._show(order(1, custom_specs={"wood": "teak", "budget": None, "photos": 2}))
+    assert not screen.photos_btn.isHidden() and "(2)" in screen.photos_btn.text()
+    assert "Specs: wood: teak" in screen.extra.text() and "photos" not in screen.extra.text()
+    screen.photos_btn.click()
+    assert asked == [("o1", 1), ("o1", 2)] and len(shown) == 1
+    screen._show(order(1))
+    assert screen.photos_btn.isHidden()

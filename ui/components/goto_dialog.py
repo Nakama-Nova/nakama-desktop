@@ -8,6 +8,7 @@ screens the signed-in person may use (the sidebar's own list).
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout
 
+from services.i18n import tr
 from ui.theme import Colors, Fonts, Radius, Spacing, Theme
 
 
@@ -53,8 +54,8 @@ class GoToDialog(QDialog):
         needle = text.strip().lower()
         self.list.clear()
         for name, index in self._entries:
-            if needle in name.lower():
-                item = QListWidgetItem(name)
+            if needle in name.lower() or needle in tr(name).lower():
+                item = QListWidgetItem(tr(name))
                 item.setData(Qt.ItemDataRole.UserRole, index)
                 self.list.addItem(item)
         self.empty.setVisible(self.list.count() == 0)

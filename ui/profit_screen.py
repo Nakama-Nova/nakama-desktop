@@ -30,6 +30,15 @@ from ui.theme import Colors, Fonts, Theme
 from ui.workers import load_async
 
 
+def _partners_words(rep: dict) -> str:
+    """The profit above counts demolition work in full; say how much of it is not ours."""
+    share = float(rep.get("partners_share") or 0)
+    if not share:
+        return ""
+    what = "profit" if share > 0 else "loss"
+    return f"\nOf the demolition {what} so far, your partners' part is {rupees(abs(share))}."
+
+
 class ProfitScreen(QWidget):
     def __init__(self):
         super().__init__()
@@ -179,6 +188,7 @@ class ProfitScreen(QWidget):
             f"Advances staff owe you {rupees(rep['advances_outstanding'])}   ·   "
             f"Materials in stock {rupees(rep['raw_material_stock_value'])}   ·   "
             f"Timber in the depot {rupees(rep.get('timber_stock_value', 0))}"
+            + _partners_words(rep)
         )
         cats = [f"{c['category']} {rupees(c['total'])}" for c in rep["expenses_by_category"]]
         self.where.setText("Expenses: " + "   ·   ".join(cats) if cats else "")

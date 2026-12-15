@@ -11,7 +11,7 @@ from services.places_service import PlacesService
 from services.session import Session
 from services.timber_service import TimberService
 from ui import timber_screen as screen_mod
-from ui.timber_screen import LedgerDialog, MoveDialog, PiecesDialog, ReceiveDialog, TimberScreen
+from ui.timber_screen import LedgerDialog, MoveDialog, PiecesDialog, ReceiveDialog, SawDialog, TimberScreen
 from ui.workers import wait_for_jobs
 
 
@@ -79,6 +79,18 @@ class FakeSvc:
         self.calls.append(("seasoning", lot_id, state))
         return lot()
 
+    def convert(self, lot_id, pieces, outputs, note=None):
+        self.calls.append(("convert", lot_id, pieces, outputs, note))
+        return {"lots": [lot("TL-000002")], "waste_cft": "0.000"}
+
+    def save_stock_pdf(self, **kw):
+        self.calls.append(("pdf-stock", kw))
+        return "C:/tmp/timber-stock.pdf"
+
+    def save_ledger_pdf(self, lot):
+        self.calls.append(("pdf-ledger", lot["id"]))
+        return "C:/tmp/TL-ledger.pdf"
+
 
 @pytest.fixture
 def make(qapp, monkeypatch):
@@ -133,12 +145,12 @@ def test_filters_are_sent_to_the_server(make):
 
 def test_buttons_follow_what_each_yard_allows(make):
     s = make(ALL)
-    assert [t for t in row_buttons(s)] == ["Ledger", "Move", "Dry", "Issue", "Waste", "Count"]
+    assert [t for t in row_buttons(s)] == ["Ledger", "Move", "Dry", "Issue", "Waste", "Count", "Cost"]
     assert not s.receive_btn.isHidden() and not s.masters_btn.isHidden()
     s = make(["timber:lot:read"])  # an achari: can look
     assert row_buttons(s) == ["Ledger"] and s.receive_btn.isHidden() and s.masters_btn.isHidden()
     s = make(ALL, [lot(status="used_up")])
-    assert row_buttons(s) == ["Ledger"]  # nothing to do to a lot that is used up
+    assert row_buttons(s) == ["Ledger", "Cost"]  # only its bill can still be entered
 
 
 def test_a_depot_manager_gets_buttons_only_for_their_own_yard(make, monkeypatch):
@@ -146,6 +158,16 @@ def test_a_depot_manager_gets_buttons_only_for_their_own_yard(make, monkeypatch)
     monkeypatch.setattr(Session, "_by_plant_unit", {"y1": ["timber:lot:move", "timber:lot:issue"]})
     s._show(s._fetch())
     assert "Issue" in row_buttons(s, 0) and row_buttons(s, 1) == ["Ledger"]
+
+
+def test_the_cost_of_a_lot_can_be_entered_later(make, monkeypatch, qapp):
+    s = make(ALL)
+    s._svc.set_cost = lambda lot_id, cost: s._svc.calls.append(("cost", lot_id, cost))
+    for typed, sent in ((5000.0, "5000.00"), (0.0, None)):  # 0 takes the figure off
+        monkeypatch.setattr(screen_mod.QInputDialog, "getDouble", lambda *a, v=typed: (v, True))
+        s._cost(lot())
+        settle(qapp)
+        assert ("cost", "l-TL-000001", sent) in s._svc.calls
 
 
 def test_the_receive_dialog_works_out_the_volume_as_you_type(qapp):
@@ -274,3 +296,119 @@ def test_the_service_talks_to_the_right_routes(monkeypatch):
     assert calls[0] == ("get", "/timber/lots", {"status": "all", "limit": 200, "place_id": "y1", "q": "TL-1"})
     assert [c[1] for c in calls[1:]] == ["/timber/lots/L1/issue", "/timber/lots/L1/write-off", "/timber/lots/L1/adjust", "/timber/lots/L1/move", "/timber/lots/L1/seasoning"]
     assert calls[4][2] == {"place_id": "y2", "bay": "Shed 1", "note": None}
+
+
+def test_print_the_stock_with_the_filters_on_screen_and_a_lot_ledger(make, qapp):
+    s = make(ALL)
+    opened = []
+    s._open = opened.append
+    s.f_status.setCurrentIndex(s.f_status.findData("all"))
+    settle(qapp)
+    s.print_btn.click()
+    s._print_ledger(s._lots[0])
+    settle(qapp)
+    stock = [c for c in s._svc.calls if c[0] == "pdf-stock"][-1][1]
+    assert stock["status"] == "all" and stock["place_id"] is None
+    assert ("pdf-ledger", "l-TL-000001") in s._svc.calls
+    assert sorted(opened) == ["C:/tmp/TL-ledger.pdf", "C:/tmp/timber-stock.pdf"]
+
+
+def test_the_ledger_window_has_a_print_button_only_when_it_can_print(qapp):
+    printed = []
+    with_print = LedgerDialog(None, lot(), {}, printed.append)
+    with_print.print_btn.click()
+    assert printed and printed[0]["lot_code"] == "TL-000001"
+    assert not hasattr(LedgerDialog(None, lot(), {}), "print_btn")
+
+
+def test_the_stock_and_ledger_pdfs_come_from_their_routes(monkeypatch, tmp_path):
+    asked = []
+
+    class Api:
+        def get_pdf(self, path, token, what="document"):
+            asked.append(path)
+            return b"%PDF-1.4 x"
+
+    monkeypatch.setattr(Session, "get_token", classmethod(lambda cls: "t"))
+    monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
+    svc = TimberService(Api())
+    svc.save_stock_pdf(status="all", species_id="s1", q="TL")
+    svc.save_ledger_pdf({"id": "l9", "lot_code": "TL-9"})
+    assert asked == ["/timber/lots.pdf?status=all&species_id=s1&q=TL", "/timber/lots/l9/ledger.pdf"]
+
+
+# ------------------------------------------------------------------ sawing logs
+def logs(**over):
+    # 3 logs, 10 ft, girth 48 in: 10 cft each by the quarter-girth rule
+    return lot(**{"form": "log", "girth_in": "48.00", "width_in": None, "thickness_in": None,
+                  "pieces": 3, "received_pieces": 3, "cft": "30.000", "received_cft": "30.000", **over})
+
+
+def size(d, row, pieces, length, width, thick):
+    for box, value in zip(d.rows[row], (pieces, length, width, thick)):
+        box.setValue(value)
+
+
+def test_only_logs_can_be_sawn(make):
+    assert "Saw" in row_buttons(make(ALL, [logs()]))
+    assert "Saw" not in row_buttons(make(ALL))  # sawn timber
+    assert "Saw" not in row_buttons(make(["timber:lot:read"], [logs()]))
+
+
+def test_the_saw_dialog_shows_the_waste_as_you_type(qapp):
+    d = SawDialog(None, logs())
+    d.pieces.setValue(2)
+    size(d, 0, 6, 10, 12, 2)  # 10 cft
+    assert d.result_label.text() == "Sawn 10.000 cft of 20.000 cft: waste 10.000 cft (50% yield)"
+    d.add_btn.click()
+    size(d, 1, 3, 10, 6, 2)  # 2.5 cft
+    assert d.result_label.text().startswith("Sawn 12.500 cft of 20.000 cft")
+    d.note.setText("band saw")
+    assert d.get_data() == (2, [
+        {"pieces": 6, "length_ft": "10.00", "width_in": "12.00", "thickness_in": "2.00"},
+        {"pieces": 3, "length_ft": "10.00", "width_in": "6.00", "thickness_in": "2.00"},
+    ], "band saw")
+
+
+def test_the_saw_dialog_refuses_nothing_half_a_size_and_too_much_wood(qapp, dialogs):
+    d = SawDialog(None, logs())
+    d._check()
+    d.add_btn.click()
+    size(d, 0, 6, 10, 12, 2)
+    size(d, 1, 1, 10, 0, 0)  # half filled
+    d._check()
+    size(d, 1, 0, 0, 0, 0)
+    size(d, 0, 40, 10, 12, 2)  # 66.7 cft out of one 10 cft log
+    d._check()
+    said = " | ".join(text for _k, _t, text in dialogs)
+    assert d.result() != QDialog.DialogCode.Accepted
+    assert "at least one size" in said and "every measure" in said and "more wood" in said
+
+
+def test_sawing_sends_the_sizes_and_says_what_was_made(make, monkeypatch, qapp):
+    s = make(ALL, [logs()])
+    said = []
+    monkeypatch.setattr(screen_mod, "toast", lambda _w, text: said.append(text))
+
+    def fill(self):
+        size(self, 0, 6, 10, 12, 2)
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(SawDialog, "exec", fill)
+    s._saw(s._lots[0])
+    settle(qapp)
+    assert ("convert", "l-TL-000001", 1, [{"pieces": 6, "length_ft": "10.00", "width_in": "12.00", "thickness_in": "2.00"}], None) in s._svc.calls
+    assert said == ["Sawn into TL-000002; waste 0.000 cft"]
+
+
+def test_the_service_saws_through_the_convert_route(monkeypatch):
+    calls = []
+
+    class Api:
+        def _post(self, path, token, json=None, quiet=False):
+            calls.append((path, json))
+            return {}
+
+    monkeypatch.setattr(Session, "get_token", classmethod(lambda cls: "t"))
+    TimberService(Api()).convert("L1", 2, [{"pieces": 1}])
+    assert calls == [("/timber/lots/L1/convert", {"pieces": 2, "outputs": [{"pieces": 1}], "note": None})]

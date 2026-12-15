@@ -34,3 +34,25 @@ def test_buyers_screen_shows_what_each_owes(qapp):
     assert s.table.item(0, 3).text() == "₹1,000.00" and s.table.item(1, 3).text() == ""
     d = DuesDialog(None, {"name": "Meena", "phone": "9876543210"}, s._dues["a"])
     assert d.link().startswith("https://wa.me/919876543210")
+
+
+def test_the_owing_list_puts_the_longest_unpaid_first_and_reminds_in_one_press(qapp, monkeypatch):
+    from PyQt6.QtWidgets import QPushButton
+
+    from services.session import Session
+    from ui import customers_screen
+
+    monkeypatch.setattr(Session, "can", staticmethod(lambda *_: True))
+    opened = []
+    monkeypatch.setattr(customers_screen.webbrowser, "open", opened.append)
+    s = customers_screen.CustomersScreen()
+    buyers = [{"id": "a", "name": "Meena", "phone": "9876543210"}, {"id": "b", "name": "Ravi"}, {"id": "c", "name": "Sita", "phone": "9123456780"}]
+    s._show_customers((buyers, [sale("a", 1000, day="2026-11-20"), sale("c", 500, day="2026-10-01"), sale("", 70)]))
+    s.owing_box.setChecked(True)
+    assert [s.table.item(r, 0).text() for r in range(s.table.rowCount())] == ["Sita", "Meena"]
+    assert "2 buyers owe ₹1,500.00" in s.owing_note.text() and "₹70.00" in s.owing_note.text()
+    next(b for b in s.table.cellWidget(0, 5).findChildren(QPushButton) if "Remind" in b.text()).click()
+    assert opened[0].startswith("https://wa.me/919123456780?text=")
+
+    s._show_customers((buyers, None))  # bills not loaded: never claim nobody owes
+    assert "could not be loaded" in s.owing_note.text()

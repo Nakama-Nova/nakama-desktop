@@ -5,21 +5,23 @@ Inventory domain service — fetches items from the backend.
 Used by InventoryWindow and SalesScreen.
 """
 
-import json
 from pathlib import Path
 
 import requests
 
+from services import saved_lists
 from services.api_client import APIClient, APIError
 from services.session import Session
 
-# Last item list the backend returned. Lets the New Bill screen list items
-# when the app starts without a connection (counter keeps selling offline).
+# Last item list the backend returned. Lets the New Bill and Stock screens list
+# items without a connection (counter keeps selling offline).
 ITEMS_CACHE = Path("data") / "items_cache.json"
 
 
 class InventoryService:
     """Inventory item operations."""
+
+    saved_at = None  # set when the last get_items_or_saved() answered from the saved copy
 
     def __init__(self, api: APIClient | None = None):
         self._api = api or APIClient()
@@ -36,9 +38,14 @@ class InventoryService:
         except requests.RequestException:
             if not allow_cached:
                 raise
-            return self._read_cache()
-        if items is not None and allow_cached:
-            self._write_cache(items)
+            return saved_lists.read(ITEMS_CACHE)
+        if items is not None:
+            saved_lists.save(ITEMS_CACHE, items)
+        return items
+
+    def get_items_or_saved(self) -> list | None:
+        """get_items(), or the saved copy with saved_at set so the screen can say how old it is."""
+        items, self.saved_at = saved_lists.fetch_or_saved(ITEMS_CACHE, self.get_items)
         return items
 
     def held(self) -> dict | None:
@@ -50,27 +57,9 @@ class InventoryService:
             return None
 
     @staticmethod
-    def _write_cache(items: list) -> None:
-        try:
-            ITEMS_CACHE.parent.mkdir(exist_ok=True)
-            ITEMS_CACHE.write_text(json.dumps(items), encoding="utf-8")
-        except OSError:
-            pass  # the cache is a convenience; never break billing over it
-
-    @staticmethod
     def clear_cache() -> None:
         """Forget the saved stock list (at sign-out: it is shop data, not the next user's)."""
-        try:
-            ITEMS_CACHE.unlink()
-        except OSError:
-            pass
-
-    @staticmethod
-    def _read_cache() -> list | None:
-        try:
-            return json.loads(ITEMS_CACHE.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
+        saved_lists.forget(ITEMS_CACHE)
 
     def create(self, **data) -> dict | None:
         """Create a new item."""

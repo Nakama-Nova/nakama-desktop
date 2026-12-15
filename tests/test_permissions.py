@@ -10,23 +10,25 @@ from services.session import Session
 
 # What each built-in role's menu looked like before dynamic roles (the old hardcoded lists).
 OLD_MENU = {
-    "owner": {"Home", "New Bill", "Bill History", "Orders", "Buyers", "Letters", "Journal", "Stock", "Materials", "Timber", "Demolition", "Purchases",
-              "Places", "3D Lab", "Restoration", "Designs", "Machines and tools", "Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff",
-              "Expenses", "Profit", "Budgets", "Accounts", "Reports", "Till", "Activity"},
-    "sales": {"Home", "New Bill", "Till", "Bill History", "Orders", "Buyers", "Letters", "Stock", "Places", "Attendance"},
-    "achari": {"Home", "Stock", "Timber", "Attendance", "Wages", "3D Lab", "Machines and tools"},
-    "artisan": {"Home", "Stock", "Attendance", "Wages", "3D Lab", "Restoration", "Designs"},
-    "accountant": {"Accounts"},
-    "worker": {"Home", "Stock", "Attendance", "Wages", "3D Lab"},
+    "owner": {"Home", "New Bill", "Bill History", "Orders", "Estimates", "Buyers", "Letters", "Website editor", "Journal", "Stock", "Materials", "Timber", "Demolition", "Purchases",
+              "Places", "Production", "3D Lab", "Restoration", "Designs", "Machines and tools", "Tasks", "Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff",
+              "Expenses", "Profit", "Budgets", "Accounts", "Loans", "Reports", "Till", "Activity", "Backup", "Shop settings"},
+    "sales": {"Home", "New Bill", "Till", "Bill History", "Orders", "Buyers", "Letters", "Stock", "Places", "Tasks", "Attendance"},
+    "achari": {"Home", "Stock", "Timber", "Production", "Tasks", "Attendance", "Wages", "3D Lab", "Machines and tools"},
+    "artisan": {"Home", "Stock", "Tasks", "Attendance", "Wages", "3D Lab", "Restoration", "Designs"},
+    # since 3.11 the accountant / CA looks at everything about money
+    "accountant": {"Home", "Bill History", "Orders", "Estimates", "Buyers", "Stock", "Demolition", "Purchases", "Wages",
+                   "Daily labour", "Statutory pay", "Expenses", "Profit", "Budgets", "Accounts", "Loans", "Reports"},
+    "worker": {"Home", "Stock", "Tasks", "Attendance", "Wages", "3D Lab"},
 }
-OLD_MENU["manager"] = OLD_MENU["owner"] - {"Staff", "Restoration", "Designs", "Activity", "Demolition"}
+OLD_MENU["manager"] = OLD_MENU["owner"] - {"Staff", "Restoration", "Designs", "Activity", "Backup", "Demolition"}
 
 # role -> actions the screens check, with the old answer (owner/manager/... lists in the old code)
 OLD_BUTTONS = {
     "payroll:payment:create": {"owner", "manager"},
     "items:item:write": {"owner", "manager"},
-    "reports:report:read": {"owner", "manager"},
-    "reports:dashboard:read": {"owner", "manager"},
+    "reports:report:read": {"owner", "manager", "accountant"},
+    "reports:dashboard:read": {"owner", "manager", "accountant"},
     "expenses:expense:void": {"owner"},
     "lab:part:edit": {"owner", "manager"},
     "attendance:record:read_all": {"owner", "manager", "sales"},

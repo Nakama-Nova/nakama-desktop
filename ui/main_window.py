@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import (
     QFrame,
     QScrollArea,
     QTableWidget,
+    QMenu,
 )
 from PyQt6.QtCore import QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QShortcut
@@ -31,7 +32,8 @@ from services import notifications_service as ns
 from ui.assets import logo_path, scaled_pixmap
 from ui.components.bootstrap import Button
 from ui.components.carvings import attach_empty_state
-from ui.components.glass import AnimatedSidebar, BusyLine, CommandTopBar
+from ui.components.cards import elevate
+from ui.components.glass import AnimatedSidebar, BusyLine, CommandTopBar, SlidingPill
 from ui.components.pages import ScrollingPages
 from ui.components.goto_dialog import GoToDialog
 from ui import icons
@@ -50,8 +52,12 @@ from ui.attendance_screen import AttendanceScreen
 from ui.lab_screen import LabScreen
 from ui.materials_screen import MaterialsScreen
 from ui.purchases_screen import PurchasesScreen
-from services import activity_service, tours
+from services import activity_service, guide, tours
 from ui.activity_screen import ActivityScreen
+from ui.backup_screen import BackupScreen
+from ui.shop_settings_screen import ShopSettingsScreen
+from services.agreement_service import SIGNATURE
+from ui.demolition_agreement import SignatureDialog
 from ui.demolition_screen import DemolitionScreen
 from ui.labour_screen import LabourScreen
 from ui.notice_dialog import NoticeDialog
@@ -59,6 +65,7 @@ from ui.tour_dialog import TourDialog
 from services.notice_service import NoticeService
 from ui.roles_screen import RolesScreen
 from ui.staff_screen import StaffScreen, change_my_password
+from ui.two_step_dialog import two_step_sign_in
 from ui.expenses_screen import ExpensesScreen
 from ui.payroll_screen import PayrollScreen
 from ui.profit_screen import ProfitScreen
@@ -66,14 +73,19 @@ from ui.restoration_screen import RestorationScreen
 from ui.orders_screen import OrdersScreen
 from ui.designs_screen import DesignsScreen
 from ui.letters_screen import LettersScreen
+from ui.estimates_screen import EstimatesScreen
 from ui.journal_screen import JournalScreen
+from ui.website_screen import WebsiteScreen
+from ui.tasks_screen import TasksScreen
 from ui.places_screen import PlacesScreen
 from ui.till_screen import TillScreen
 from ui.statutory_screen import StatutoryScreen
 from ui.timber_screen import TimberScreen
+from ui.production_screen import ProductionScreen
 from ui.machines_screen import MachinesScreen
 from ui.budgets_screen import BudgetsScreen
 from ui.finance_screen import FinanceScreen
+from ui.loans_screen import LoansScreen
 from ui.live import LiveRefresh
 from ui.notifier import Notifier
 from ui.workers import on_busy_changed, run_async
@@ -101,12 +113,14 @@ EMPTY_STATES = {
     "Bill History": ("No bills found", "Bills you save will be listed here. Change the date filter to look at another day.", "dark"),
     "Orders": ("No orders yet", "Orders from the counter and from the website will appear here.", "horse"),
     "Buyers": ("No buyers yet", "Add a buyer to keep their name, phone and bills together.", "dark-horse"),
+    "Estimates": ("No estimates yet", "Work out a price for an enquiry with New estimate.", "pillar"),
     "Letters": ("No letters yet", "Quotes and letters you issue will be listed here.", "pillar"),
     "Journal": ("No posts yet", "Write one with New post. It shows on the website once published.", "temple"),
     "Stock": ("Nothing in stock yet", "Add your first product to start keeping stock.", "temple"),
     "Places": ("No stock counted at a place yet", "Move stock to a place, or receive a purchase there, and it will be listed here.", "horse"),
     "Materials": ("No materials yet", "Wood and other materials you add will be listed here.", "dark"),
     "Purchases": ("No purchases yet", "Record what you buy and it will show here.", "horse"),
+    "Production": ("No jobs yet", "Add a job with New job, then issue timber to it from the Timber screen.", "temple"),
     "3D Lab": ("No 3D models yet", "Scan a carving and its model will appear here.", "dark-horse"),
     "Restoration": ("No restoration jobs yet", "Temple and heritage work you take up will be tracked here.", "pillar"),
     "Designs": ("No designs yet", "Designs you save will be listed here.", "temple"),
@@ -134,15 +148,17 @@ class MainWindow(QMainWindow):
         ("🧮", "Till", 24),
         ("📜", "Bill History", 4),
         ("📋", "Orders", 15),
+        ("📐", "Estimates", 35),
         ("👤", "Buyers", 3),
         ("✉️", "Letters", 17),
-        ("📰", "Journal", 30),
         ("📦", "Stock", 2),
         ("🌳", "Materials", 8),
         ("🪵", "Timber", 25),
         ("🏚️", "Demolition", 29),
         ("🛒", "Purchases", 9),
         ("📍", "Places", 18),
+        ("✅", "Tasks", 32),
+        ("🔨", "Production", 33),
         ("🧊", "3D Lab", 7),
         ("🏛️", "Restoration", 14),
         ("🎨", "Designs", 16),
@@ -157,17 +173,23 @@ class MainWindow(QMainWindow):
         ("💹", "Profit", 13),
         ("🎯", "Budgets", 20),
         ("📒", "Accounts", 21),
+        ("🤝", "Loans", 31),
         ("📊", "Reports", 5),
+        ("🌐", "Website editor", 36),
+        ("📰", "Journal", 30),
         ("🔑", "Roles", 22),
         ("🕘", "Activity", 27),
+        ("☁", "Backup", 34),
+        ("⚙️", "Shop settings", 37),
     ]
     NAV_SECTIONS = {
-        "Selling": ["New Bill", "Till", "Bill History", "Orders", "Buyers", "Letters", "Journal"],
+        "Selling": ["New Bill", "Till", "Bill History", "Orders", "Estimates", "Buyers", "Letters"],
         "Stock and buying": ["Stock", "Materials", "Timber", "Demolition", "Purchases", "Places"],
-        "Workshop": ["3D Lab", "Restoration", "Designs", "Machines and tools"],
+        "Workshop": ["Tasks", "Production", "3D Lab", "Restoration", "Designs", "Machines and tools"],
         "People and pay": ["Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff"],
-        "Money": ["Expenses", "Profit", "Budgets", "Accounts", "Reports"],
-        "Access": ["Roles", "Activity"],
+        "Money": ["Expenses", "Profit", "Budgets", "Accounts", "Loans", "Reports"],
+        "Website": ["Website editor", "Journal"],
+        "Access": ["Shop settings", "Roles", "Activity", "Backup"],
     }
     # A menu entry shows when the user may use its main action (any one of these).
     NAV_ACTIONS = {
@@ -176,14 +198,18 @@ class MainWindow(QMainWindow):
         "Till": ("pos:till:open", "pos:till:manage"),
         "Bill History": ("sales:sale:read",),
         "Orders": ("sales:order:read",),
+        "Estimates": ("sales:estimate:read",),
         "Buyers": ("sales:customer:read",),
         "Letters": ("letters:quotation:issue", "letters:order_confirmation:issue", "letters:purchase_receipt:issue", "letters:completion_certificate:issue"),
         "Journal": ("site:journal:write",),
+        "Website editor": ("site:content:manage",),
+        "Tasks": ("tasks:task:work",),
         "Stock": ("items:item:read",),
         "Materials": ("inventory:raw_material:read",),
         "Timber": ("timber:lot:read",),
-        "Purchases": ("purchases:purchase:create",),
+        "Purchases": ("purchases:purchase:create", "finance:ledger:read"),  # the accountant looks
         "Places": ("inventory:stock_location:view",),
+        "Production": ("production:job:read",),
         "3D Lab": ("lab:part:read",),
         "Restoration": ("restoration:project:access",),
         "Designs": ("restoration:project:access",),
@@ -193,13 +219,16 @@ class MainWindow(QMainWindow):
         "Statutory pay": ("statutory:payroll:read",),
         "Wages": ("payroll:records:read_all",),  # plus the self-service rule in _can_see
         "Staff": ("people:user:create", "people:user:update"),
-        "Expenses": ("expenses:expense:write",),
+        "Expenses": ("expenses:expense:write", "expenses:expense:read"),
         "Profit": ("items:cost:read",),
         "Budgets": ("budgets:budget:read",),
         "Accounts": ("finance:ledger:read",),
+        "Loans": ("finance:ledger:read",),
         "Reports": ("reports:report:read",),
         "Roles": ("iam:role:read",),
         "Activity": ("activity:log:read",),
+        "Backup": ("system:backup:read",),
+        "Shop settings": ("system:settings:manage", "site:content:manage", "letters:terms:write"),
         "Demolition": ("demolition:building:read",),
         "Daily labour": ("labour:casual:read",),
     }
@@ -239,9 +268,13 @@ class MainWindow(QMainWindow):
         self.sidebar.setObjectName("sidebar")
         self.sidebar.settled.connect(self._apply_compact_labels)  # labels come back once the rail has widened
         self.sidebar.setStyleSheet(
-            f"QFrame#sidebar {{ background-color: {Colors.SIDEBAR_BG};"
-            f" border-right: 1px solid {Colors.CARD_BORDER}; }}"
+            f"QFrame#sidebar {{ background-color: {Colors.RAIL_BG}; border: none; border-radius: 18px; }}"
         )
+        # the rail floats: a rounded card with the page's own colour all round it
+        central.setObjectName("deskFrame")
+        central.setStyleSheet(f"QWidget#deskFrame {{ background-color: {Colors.BG}; }}")
+        main_layout.setContentsMargins(10, 10, 0, 10)
+        elevate(self.sidebar, blur=28, dy=6, alpha=70)
         sidebar_layout = QVBoxLayout(self.sidebar)
         sidebar_layout.setContentsMargins(0, 0, 0, 0)
         sidebar_layout.setSpacing(0)
@@ -249,8 +282,7 @@ class MainWindow(QMainWindow):
         # Brand header: the Vriksha logo beside the name
         brand_container = QFrame()
         brand_container.setStyleSheet(
-            f"QFrame {{ background-color: {Colors.SIDEBAR_BG}; border: none;"
-            f" border-bottom: 1px solid {Colors.CARD_BORDER}; }}"
+            "QFrame { background: transparent; border: none; }"
             "QLabel { border: none; background: transparent; }"
         )
         brand_layout = QHBoxLayout(brand_container)
@@ -264,8 +296,8 @@ class MainWindow(QMainWindow):
         logo = scaled_pixmap(logo_path(), LOGO_BOX.height(), False, self.devicePixelRatioF())
         if not logo.isNull():
             self.logo_lbl.setPixmap(logo)
-        if Colors.DARK_MODE:  # the logo is brown and gold: give it a light plate to sit on
-            self.logo_lbl.setStyleSheet("background: #FBF6EC; border-radius: 12px;")
+        # the logo is brown and gold, and the rail is deep teak: give it a light plate to sit on
+        self.logo_lbl.setStyleSheet("background: #FBF6EC; border-radius: 12px;")
         brand_layout.addWidget(self.logo_lbl)
 
         brand_text = QVBoxLayout()
@@ -276,12 +308,12 @@ class MainWindow(QMainWindow):
             font-family: '{Fonts.HEADING_FAMILY}', Georgia, serif;
             font-size: 20px;
             font-weight: bold;
-            color: {Colors.BRAND_BROWN};
+            color: {Colors.RAIL_ACCENT};
         """)
         brand_lbl.setWordWrap(True)  # the name wraps to two lines rather than being cut off
         brand_text.addWidget(brand_lbl)
         brand_sub = QLabel("Staff desk")
-        brand_sub.setStyleSheet(f"font-size: {Fonts.CAPTION}px; color: {Colors.TEXT_MUTED};")
+        brand_sub.setStyleSheet(f"font-size: {Fonts.CAPTION}px; color: {Colors.RAIL_HEADING};")
         brand_text.addWidget(brand_sub)
         self._brand_words = [brand_lbl, brand_sub]
         brand_text.addStretch()
@@ -300,15 +332,24 @@ class MainWindow(QMainWindow):
         self._compact = False
 
         nav_box = QWidget()
-        nav_box.setStyleSheet(f"background-color: {Colors.SIDEBAR_BG};")
+        nav_box.setObjectName("navBox")
+        nav_box.setStyleSheet("QWidget#navBox { background: transparent; }")
+        self._pill = SlidingPill(nav_box, Colors.RAIL_ACTIVE)
         nav_layout = QVBoxLayout(nav_box)
         nav_layout.setContentsMargins(Spacing.SM, 0, Spacing.SM, Spacing.SM)
         nav_layout.setSpacing(2)
         section_of = {label: name for name, labels in self.NAV_SECTIONS.items() for label in labels}
         current_section = None
+        self._dividers: list[QFrame] = []  # shown instead of the headings on the icon-only rail
         for icon, label, index in self._get_allowed_nav_items():
             section = section_of.get(label)
             if section and section != current_section:
+                divider = QFrame()
+                divider.setFixedHeight(1)
+                divider.setStyleSheet(f"background: {Colors.RAIL_LINE}; border: none; margin: 0 14px;")
+                divider.hide()
+                self._dividers.append(divider)
+                nav_layout.addWidget(divider)
                 self._headings.append(self._section_heading(section))
                 nav_layout.addWidget(self._headings[-1])
             current_section = section
@@ -320,17 +361,22 @@ class MainWindow(QMainWindow):
             self._nav_mapping[index] = btn
             nav_layout.addWidget(btn)
         nav_layout.addStretch()
+        self._collapsed = set(list(self._groups)[1:])  # a short menu: only the first group starts open
+        self._apply_groups()
         nav_scroll = QScrollArea()
         nav_scroll.setWidgetResizable(True)
         nav_scroll.setFrameShape(QFrame.Shape.NoFrame)
         nav_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         nav_scroll.setStyleSheet(
-            f"QScrollArea {{ background-color: {Colors.SIDEBAR_BG}; border: none; }}"
+            "QScrollArea { background: transparent; border: none; }"
             f"QScrollBar:vertical {{ width: 6px; background: transparent; }}"
-            f"QScrollBar::handle:vertical {{ background: {Colors.INPUT_BORDER}; border-radius: 3px; min-height: 24px; }}"
+            f"QScrollBar::handle:vertical {{ background: {Colors.RAIL_LINE}; border-radius: 3px; min-height: 24px; }}"
             "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
+            "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }"
         )
         nav_scroll.setWidget(nav_box)
+        nav_scroll.viewport().setAutoFillBackground(False)
+        nav_box.setAutoFillBackground(False)
         self.nav_scroll = nav_scroll
         sidebar_layout.addWidget(nav_scroll, 1)
 
@@ -345,7 +391,15 @@ class MainWindow(QMainWindow):
         self.news_btn.setStyleSheet(self._footer_button_css())
         self.news_btn.clicked.connect(lambda _=False: self.show_tour(replay=True))
         sidebar_layout.addWidget(self.news_btn)
-        self._footer = [(self.update_btn, "⬆", f"Updates  ·  v{APP_VERSION}"), (self.news_btn, "✨", "What's new")]
+        self.guide_btn = IconButton("📖  How to use")
+        self.guide_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.guide_btn.setStyleSheet(self._footer_button_css())
+        self.guide_btn.clicked.connect(
+            lambda _=False: self._guide_menu().exec(self.guide_btn.mapToGlobal(self.guide_btn.rect().topRight()))
+        )
+        sidebar_layout.addWidget(self.guide_btn)
+        sidebar_layout.addSpacing(Spacing.SM)  # clear of the rounded bottom corners
+        self._footer = [(self.update_btn, "⬆", f"Updates  ·  v{APP_VERSION}"), (self.news_btn, "✨", "What's new"), (self.guide_btn, "📖", "How to use")]
 
         main_layout.addWidget(self.sidebar)
 
@@ -370,7 +424,9 @@ class MainWindow(QMainWindow):
         self.navbar.add_right(self.bell_btn)
         # Who is signed in: their role, and the menu with change password and sign out
         self.role_badge = self.navbar.make_account_button(
-            self._role_text(), lambda: change_my_password(self), self._handle_logout, self._open_settings
+            self._role_text(), lambda: change_my_password(self), self._handle_logout, self._open_settings,
+            (lambda: SignatureDialog(self).exec()) if Session.can(SIGNATURE) else None,
+            on_two_step=lambda: two_step_sign_in(self),
         )
         self.navbar.add_right(self.role_badge)
         self.navbar.goto_requested.connect(self._open_goto)
@@ -405,6 +461,7 @@ class MainWindow(QMainWindow):
         self.orders_view = OrdersScreen()
         self.designs_view = DesignsScreen()
         self.letters_view = LettersScreen()
+        self.estimates_view = EstimatesScreen()
         self.places_view = PlacesScreen()
         self.machines_view = MachinesScreen()
         self.budgets_view = BudgetsScreen()
@@ -415,9 +472,15 @@ class MainWindow(QMainWindow):
         self.timber_view = TimberScreen()
         self.statutory_view = StatutoryScreen()
         self.activity_view = ActivityScreen()
+        self.backup_view = BackupScreen()
+        self.shop_settings_view = ShopSettingsScreen()
         self.labour_view = LabourScreen()
         self.demolition_view = DemolitionScreen()
         self.journal_view = JournalScreen()
+        self.website_view = WebsiteScreen()
+        self.loans_view = LoansScreen()
+        self.tasks_view = TasksScreen()
+        self.production_view = ProductionScreen()
 
         self.content_stack.addWidget(self.dashboard_view)  # 0
         self.content_stack.addWidget(self.sales_view)  # 1
@@ -450,6 +513,13 @@ class MainWindow(QMainWindow):
         self.content_stack.addWidget(self.labour_view)  # 28
         self.content_stack.addWidget(self.demolition_view)  # 29
         self.content_stack.addWidget(self.journal_view)  # 30
+        self.content_stack.addWidget(self.loans_view)  # 31
+        self.content_stack.addWidget(self.tasks_view)  # 32
+        self.content_stack.addWidget(self.production_view)  # 33
+        self.content_stack.addWidget(self.backup_view)  # 34
+        self.content_stack.addWidget(self.estimates_view)  # 35
+        self.content_stack.addWidget(self.website_view)  # 36
+        self.content_stack.addWidget(self.shop_settings_view)  # 37
 
         Theme.stripe_tables(self)
         self._decorate_empty_states()
@@ -482,6 +552,7 @@ class MainWindow(QMainWindow):
 
         # Desktop notifications (website orders, money received, low stock, finished scans)
         QTimer.singleShot(2500, self._load_person)  # who is signed in, for the top bar, once the window is up
+        QTimer.singleShot(1500, self._load_shop_settings)
         # and whether the chat box is on (its own timer, so closing the window cancels it)
         self._assistant_timer = QTimer(self)
         self._assistant_timer.setSingleShot(True)
@@ -490,6 +561,7 @@ class MainWindow(QMainWindow):
         self.notifier = Notifier(self)
         self.notifier.changed.connect(self._show_unread)
         self.notifier.open_screen.connect(self._open_screen)
+        self.notifier.open_target.connect(self._open_target)
         self.bell_btn.clicked.connect(lambda: self.notifier.show_list())
         self._show_unread()
         self.notifier.start()
@@ -505,6 +577,13 @@ class MainWindow(QMainWindow):
         # Run one cycle shortly after startup too, rather than waiting a
         # full interval for the first sync.
         QTimer.singleShot(2000, self._sync_async)
+
+    def _load_shop_settings(self):
+        """Keep this computer's copy of the shop's UPI ID and letter defaults up to date."""
+        from services.shop_settings import ShopSettingsService
+        from ui.workers import run_async
+
+        run_async(ShopSettingsService().load, lambda _groups: None, lambda _exc: None)
 
     def _load_person(self):
         """Ask the server for this person's name in the background: it only decorates the top bar."""
@@ -591,6 +670,11 @@ class MainWindow(QMainWindow):
         index = next((i for _, name, i in self.NAV_ITEMS if name == label), None)
         if index is not None and index in self._nav_mapping:
             self._switch_page(index)
+
+    def _open_target(self, screen: str, target_id: str):
+        """...and the one thing on it that the notification is about."""
+        if screen == "tasks" and self.content_stack.currentWidget() is self.tasks_view:  # it was allowed to open
+            self.tasks_view.open_task(target_id)
 
     # ------------------------------------------------------------------
     # Background sync cycle
@@ -685,20 +769,31 @@ class MainWindow(QMainWindow):
         heading.setProperty("section", text)
         heading.setCursor(Qt.CursorShape.PointingHandCursor)
         heading.setStyleSheet(
-            f"QPushButton {{ color: {Colors.SIDEBAR_HEADING}; font-size: {Fonts.BODY_SM}px; font-weight: 600;"
-            f" padding: {Spacing.MD}px 12px {Spacing.XS}px 12px; background: transparent; border: none;"
+            f"QPushButton {{ color: {Colors.RAIL_HEADING}; font-size: {Fonts.CAPTION}px; font-weight: 700;"
+            f" letter-spacing: 1px; padding: {Spacing.MD}px 12px {Spacing.XS}px 12px; background: transparent; border: none;"
             " text-align: left; }"
-            f"QPushButton:hover {{ color: {Colors.TEXT_PRIMARY}; }}"
+            f"QPushButton:hover {{ color: {Colors.RAIL_ACTIVE_TEXT}; }}"
         )
         heading.clicked.connect(lambda _=False, name=text: self._toggle_group(name))
         self._set_heading_text(heading, text)
         return heading
 
     def _set_heading_text(self, heading: QPushButton, name: str) -> None:
-        heading.setText(f"{'+' if name in self._collapsed else '−'}  {name}")  # a plus opens, a minus folds
+        heading.setText(name.upper())
+        chevron = "chevron-right" if name in self._collapsed else "chevron-down"  # right opens, down folds
+        heading.setIcon(icons.icon(chevron, Colors.RAIL_HEADING, 12))
+        heading.setIconSize(QSize(12, 12))
 
     def _toggle_group(self, name: str) -> None:
-        self._collapsed ^= {name}
+        if name in self._collapsed:
+            self._open_only(name)
+            return
+        self._collapsed.add(name)
+        self._apply_groups()
+
+    def _open_only(self, name: str) -> None:
+        """Open one group and fold the rest, so the menu stays short."""
+        self._collapsed = set(self._groups) - {name}
         self._apply_groups()
 
     def _apply_groups(self) -> None:
@@ -715,7 +810,7 @@ class MainWindow(QMainWindow):
         btn.setProperty("label_text", label)
         btn.setIconSize(QSize(18, 18))
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn.setFixedHeight(40)
+        btn.setFixedHeight(36)
         self._style_nav(btn, active=False)
         btn.clicked.connect(lambda _, idx=index: self._switch_page(idx))
         return btn
@@ -723,57 +818,39 @@ class MainWindow(QMainWindow):
     def _style_nav(self, btn: QPushButton, active: bool) -> None:
         """The button's look and its line icon, in the colour the state needs."""
         btn.setStyleSheet(self._nav_button_css(active))
-        colour = Colors.SIDEBAR_ACTIVE_TEXT if active else Colors.SIDEBAR_TEXT
+        colour = Colors.RAIL_ACCENT if active else Colors.RAIL_TEXT
         btn.setIcon(icons.icon(icons.for_label(btn.property("label_text")), colour))
+        if active:
+            self._pill.follow(btn)
 
     def _nav_button_css(self, active: bool) -> str:
+        """Entries are clear so the sliding pill shows behind the open one; the rest tint on hover."""
         align = "center" if self._compact else "left"
-        if active:
-            return f"""
-                QPushButton {{
-                    background-color: {Colors.SIDEBAR_ACTIVE};
-                    color: {Colors.SIDEBAR_ACTIVE_TEXT};
-                    border: none;
-                    border-left: 3px solid {Colors.SIDEBAR_ACCENT};
-                    border-radius: {Radius.MD}px;
-                    padding: 0 12px;
-                    font-size: {Fonts.BODY}px;
-                    font-weight: 700;
-                    text-align: {align};
-                }}
-            """
-        return f"""
-            QPushButton {{
-                background-color: transparent;
-                color: {Colors.SIDEBAR_TEXT};
-                border: none;
-                border-left: 3px solid transparent;
-                border-radius: {Radius.MD}px;
-                padding: 0 12px;
-                font-size: {Fonts.BODY}px;
-                text-align: {align};
-            }}
-            QPushButton:hover {{
-                background-color: {Colors.SIDEBAR_HOVER};
-                color: {Colors.SIDEBAR_ACTIVE_TEXT};
-            }}
-        """
+        colour, weight = (Colors.RAIL_ACTIVE_TEXT, 700) if active else (Colors.RAIL_TEXT, 500)
+        hover = "" if active else (
+            f"QPushButton:hover {{ background-color: {Colors.RAIL_HOVER}; color: {Colors.RAIL_ACTIVE_TEXT}; }}"
+        )
+        return (
+            f"QPushButton {{ background-color: transparent; color: {colour}; border: none; border-radius: 10px;"
+            f" padding: 0 12px; font-size: {Fonts.BODY}px; font-weight: {weight}; text-align: {align}; }}" + hover
+        )
 
     def _footer_button_css(self) -> str:
         align = "center" if self._compact else "left"
         return f"""
             QPushButton {{
                 background-color: transparent;
-                color: {Colors.SIDEBAR_TEXT};
+                color: {Colors.RAIL_TEXT};
                 border: none;
-                border-top: 1px solid {Colors.CARD_BORDER};
-                padding: 12px {Spacing.MD}px;
+                border-radius: 10px;
+                margin: 2px {Spacing.SM}px;
+                padding: 7px 12px;
                 font-size: {Fonts.BODY_SM}px;
                 text-align: {align};
             }}
             QPushButton:hover {{
-                color: {Colors.SIDEBAR_ACTIVE_TEXT};
-                background-color: {Colors.SIDEBAR_HOVER};
+                color: {Colors.RAIL_ACTIVE_TEXT};
+                background-color: {Colors.RAIL_HOVER};
             }}
         """
 
@@ -821,8 +898,7 @@ class MainWindow(QMainWindow):
             self._style_nav(btn, active=(i == index))
         group = self._page_group.get(index)
         if group in self._collapsed:  # never leave the open page hidden in a folded section
-            self._collapsed.discard(group)
-            self._apply_groups()
+            self._open_only(group)
         if index in self._nav_mapping:
             self.nav_scroll.ensureWidgetVisible(self._nav_mapping[index], 0, Spacing.XL)
 
@@ -850,6 +926,8 @@ class MainWindow(QMainWindow):
         self._brand_layout.setContentsMargins(m, Spacing.MD, m, Spacing.MD)
         for w in self._brand_words + self._headings:
             w.setVisible(not on)
+        for w in self._dividers:
+            w.setVisible(on)
         self._apply_groups()
         current = self.content_stack.currentIndex()
         for index, btn in self._nav_mapping.items():
@@ -954,7 +1032,18 @@ class MainWindow(QMainWindow):
     def welcome(self) -> None:
         """Called once the window is on screen after sign-in: the staff notice first if it has
         not been accepted, then what is new, if anything."""
+        self._save_for_offline()
         QTimer.singleShot(800, lambda: run_async(self._notices.pending, self._after_notice, lambda _e: self.show_tour()))
+
+    def _save_for_offline(self):
+        """Fetch stock and buyers once, so they can be looked up if the connection drops
+        before anyone has opened those screens."""
+        from services.customer_service import CustomerService
+        from services.inventory_service import InventoryService
+
+        for allowed, fetch in (("items:item:read", InventoryService().get_items), ("sales:customer:read", CustomerService().get_all)):
+            if Session.can(allowed):
+                run_async(fetch, on_error=lambda _e: None)
 
     def _after_notice(self, notice: dict | None):
         if notice is None:
@@ -966,13 +1055,35 @@ class MainWindow(QMainWindow):
 
     def show_tour(self, replay: bool = False):
         if self._tour is not None and self._tour.isVisible():
-            return self._tour
+            if not replay:
+                return self._tour
+            self._tour.reject()  # What's new was asked for: it takes the place of what is open
         user = Session.get_user_id() or ""
         menu = {label for _, label, _ in self._get_allowed_nav_items()}
         steps = tours.latest(APP_VERSION, menu) if replay else tours.pending(tours.seen_by(user), APP_VERSION, menu)
         if not steps:
             return None
         self._tour = TourDialog(self, steps, self._tour_page, lambda: tours.mark_seen(user, APP_VERSION))
+        self._tour.show()
+        return self._tour
+
+    def _guide_menu(self) -> QMenu:
+        """How to use: choose everything, or one group of the menu."""
+        menu = QMenu(self)
+        menu.addAction("Everything").triggered.connect(lambda _=False: self.show_guide())
+        menu.addSeparator()
+        for group in guide.groups([label for _, label, _ in self._get_allowed_nav_items()], self.NAV_SECTIONS):
+            menu.addAction(group).triggered.connect(lambda _=False, g=group: self.show_guide(g))
+        return menu
+
+    def show_guide(self, group: str | None = None):
+        if self._tour is not None and self._tour.isVisible():
+            self._tour.reject()
+        steps = guide.steps([label for _, label, _ in self._get_allowed_nav_items()], self.NAV_SECTIONS, group)
+        if not steps:
+            return None
+        # nothing to remember afterwards: What's new keeps its own record of what was seen
+        self._tour = TourDialog(self, steps, self._tour_page, lambda: None, title="How to use")
         self._tour.show()
         return self._tour
 
@@ -1077,6 +1188,9 @@ class MainWindow(QMainWindow):
         from services.inventory_service import InventoryService
 
         InventoryService.clear_cache()  # the next person to sign in must not start from this one's stock list
+        from services.customer_service import CustomerService
+
+        CustomerService.clear_cache()
         self._close_open_dialogs()
         from ui.login_window import LoginWindow
 

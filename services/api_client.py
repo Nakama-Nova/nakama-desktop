@@ -73,8 +73,63 @@ def _could_not_connect(exc: requests.ConnectionError) -> bool:
     )
 
 
+_renewing = threading.Lock()
+RENEW_EARLY = 120  # seconds before the token runs out
+
+
+def renew_session(used: str) -> bool:
+    """Trade the refresh token for a new sign-in. `used` is the token the caller found
+    wanting: if another thread has replaced it meanwhile, there is nothing to do.
+    False: the server will not renew it (or there is nothing to renew with)."""
+    from services.session import Session
+
+    with _renewing:
+        if Session.get_token() != used:
+            return Session.get_token() is not None
+        refresh = Session.get_refresh()
+        if not refresh:
+            return False
+        response = _send("post", f"{BASE_URL}/auth/refresh", json={"refresh_token": refresh}, timeout=REQUEST_TIMEOUT)
+        if response.status_code == 401:
+            return False
+        if response.status_code != 200:  # busy or starting up: keep what we have and try later
+            raise requests.ConnectionError(f"Could not renew the sign-in ({response.status_code})")
+        got = response.json()
+        Session.set_refresh(got["refresh_token"])
+        Session.set_token(got["access_token"])
+        return True
+
+
+def current_token() -> str | None:
+    """The signed-in token, renewed first if it is about to run out."""
+    from services.session import Session
+
+    token = Session.get_token()
+    if token and Session.get_refresh() and Session.expires_within(RENEW_EARLY):
+        renew_session(token)
+    return Session.get_token()
+
+
 def _send(method: str, url: str, fast_fail: bool = True, **kwargs):
-    """Every request goes through here: shared connection, and fail-fast while offline.
+    """Every request goes through here. A signed-in call carries a fresh token, and one
+    the server calls stale is renewed and sent once more."""
+    from services.session import Session
+
+    headers = kwargs.get("headers") or {}
+    if not (headers.get("Authorization", "").startswith("Bearer ") and Session.get_refresh()):
+        return _transmit(method, url, fast_fail, **kwargs)
+    token = current_token()
+    kwargs["headers"] = {**headers, "Authorization": f"Bearer {token}"}
+    response = _transmit(method, url, fast_fail, **kwargs)
+    # a refused call did nothing, so it is safe to repeat; an uploaded file cannot be re-read
+    if response.status_code == 401 and "files" not in kwargs and renew_session(token):
+        kwargs["headers"]["Authorization"] = f"Bearer {Session.get_token()}"
+        response = _transmit(method, url, fast_fail, **kwargs)
+    return response
+
+
+def _transmit(method: str, url: str, fast_fail: bool = True, **kwargs):
+    """Shared connection, and fail-fast while offline.
 
     fast_fail=False (sign-in, health check) always tries, so a restored connection is
     noticed at once.
@@ -302,7 +357,7 @@ class APIClient:
             raise ForbiddenError(
                 403, "Access Denied: You don't have permission for this action.", response.text
             )
-        if response.status_code != 200:
+        if response.status_code not in (200, 201):
             raise self._fail(response)
         return response.json()
 
@@ -355,7 +410,13 @@ class APIClient:
             raise self._fail(response)
         return response.json()
 
-    def _upload(self, path: str, token: str, file_path: str, alt: str = "", fields: dict | None = None) -> Any:
+    def put_file(self, path: str, token: str, file_path: str) -> None:
+        """Replace a single file the server keeps for me (my signature)."""
+        self._upload(path, token, file_path, method="put")
+
+    def _upload(
+        self, path: str, token: str, file_path: str, alt: str = "", fields: dict | None = None, method: str = "post"
+    ) -> Any:
         """Send one file as multipart (product photos and models)."""
         ext = os.path.splitext(file_path)[1].lower()
         content_type = {
@@ -364,10 +425,11 @@ class APIClient:
             ".png": "image/png",
             ".webp": "image/webp",
             ".glb": "model/gltf-binary",
+            ".pdf": "application/pdf",
         }.get(ext, "application/octet-stream")  # the server checks the type
         with open(file_path, "rb") as f:
             response = _send(
-                "post",
+                method,
                 f"{self._base_url}{path}",
                 headers=self._headers(token),
                 files={"file": (os.path.basename(file_path), f, content_type)},
@@ -378,6 +440,8 @@ class APIClient:
             raise ForbiddenError(
                 403, "Access Denied: You don't have permission for this action.", response.text
             )
+        if response.status_code == 204:
+            return None
         if response.status_code not in (200, 201):
             raise self._fail(response)
         return response.json()
@@ -431,8 +495,11 @@ class APIClient:
     # ------------------------------------------------------------------
     # Auth
     # ------------------------------------------------------------------
-    def login(self, username: str, password: str) -> dict | None:
+    def login(self, username: str, password: str, otp: str | None = None) -> dict | None:
         """The login response, or None for a wrong username/password.
+
+        With two-step sign-in on, a right password without a right `otp` (the code from the
+        authenticator app) raises APIError 401 with the server's words.
 
         Raises requests.RequestException when the server can't be reached and
         APIError when it answers with anything else (it is down or broken).
@@ -441,14 +508,18 @@ class APIClient:
             "post",
             f"{self._base_url}/auth/login",
             fast_fail=False,
-            data={"username": username, "password": password},
+            data={"username": username, "password": password, **({"otp": otp} if otp else {})},
             timeout=LOGIN_TIMEOUT,
         )
         if response.status_code == 200:
             return response.json()
-        if response.status_code == 401:
+        if response.status_code == 401 and "authenticator app" not in str(response.text):
             return None
         raise APIError(response.status_code, response.text)
+
+    def logout(self, refresh_token: str) -> None:
+        """Tell the server this computer's sign-in is over."""
+        _send("post", f"{self._base_url}/auth/logout", json={"refresh_token": refresh_token}, timeout=LOGIN_TIMEOUT)
 
     def get_my_permissions(self, token: str) -> dict | None:
         """GET /iam/me: {"role", "allowed", "by_plant_unit"}; None from a server too old to have it."""
@@ -595,9 +666,12 @@ class APIClient:
         payment_method: str | None = None,
         payment_status: str | None = None,
         payments: list | None = None,
+        place_of_supply: str | None = None,
+        counter_payment_id: str | None = None,
     ) -> dict | None:
         """
         POST /sales
+        counter_payment_id: a Razorpay payment taken at the counter; the server records it.
         payments: [{"amount", "method"}, ...] for a bill paid in more than one way.
         discount: rupees off the bill total (items + GST). payment_method / payment_status:
         how it was paid (paid, partial, pending); left out, the server records "pending".
@@ -619,10 +693,14 @@ class APIClient:
             payload["discount"] = discount
         if payments:
             payload["payments"] = payments
+        if place_of_supply:
+            payload["place_of_supply"] = place_of_supply
         if payment_method is not None:
             payload["payment_method"] = payment_method
         if payment_status is not None:
             payload["payment_status"] = payment_status
+        if counter_payment_id:
+            payload["counter_payment_id"] = counter_payment_id
         try:
             return self._post("/sales", token, json=payload)
         except ForbiddenError:

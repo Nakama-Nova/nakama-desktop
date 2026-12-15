@@ -85,6 +85,43 @@ def test_product_form_collects_everything_the_website_needs(qapp):
     assert data["description"] is None and data["hsn_code"] is None
 
 
+def test_product_page_details_round_trip_and_clear(qapp):
+    saved = {
+        "name": "Bed",
+        "highlights": ["Carved headboard", "Solid teak"],
+        "specs": [{"label": "Finish", "value": "Matte"}, {"label": "Size", "value": "King: 78 x 72"}],
+        "care_instructions": "Dust it.\nKeep it dry.",
+        "warranty": "Ask us",
+    }
+    d = ItemDialog(None, saved, [])
+    data = d.get_data()
+    assert d.problems() == []
+    assert {k: data[k] for k in saved if k != "name"} == {k: v for k, v in saved.items() if k != "name"}
+
+    for box in (d.highlights, d.specs, d.care, d.warranty):
+        box.setPlainText("  \n")
+    data = d.get_data()
+    assert [data[k] for k in ("highlights", "specs", "care_instructions", "warranty")] == [None] * 4
+
+
+@pytest.mark.parametrize(
+    "field, text",
+    [
+        ("highlights", "\n".join(["x"] * 9)),
+        ("highlights", "x" * 201),
+        ("specs", "no colon here"),
+        ("specs", "Finish:"),
+        ("specs", "x" * 41 + ": y"),
+        ("care", "x" * 1001),
+        ("warranty", "x" * 501),
+    ],
+)
+def test_product_page_details_are_checked_before_saving(qapp, field, text):
+    d = ItemDialog(None, None, [])
+    getattr(d, field).setPlainText(text)
+    assert [w for w, _message in d.problems()] == [getattr(d, field)]
+
+
 def test_editing_never_overwrites_stock(qapp):
     existing = {"name": "Chair", "sku": "C", "current_stock": 7, "gst_percent": "18.00", "category_id": "c1"}
     d = ItemDialog(None, existing, [{"id": "c1", "name": "Chairs"}], [])
@@ -292,3 +329,36 @@ def test_held_never_shows_more_than_is_on_the_shelf(qapp, fake, monkeypatch):
     w = InventoryWindow()
     w.refresh_data()
     assert w.table.item(0, w.COL_STOCK).text() == "2  ·  2 held"
+
+
+def test_paying_a_supplier_bill_and_the_list_of_what_is_owed(qapp, monkeypatch):
+    from ui.supplier_pay_dialogs import DuesDialog, PaymentsDialog
+
+    paid = []
+
+    class Svc:
+        def supplier_payments(self, purchase_id):
+            return [{"id": "x1", "paid_on": "2026-12-01", **p, "voided_at": None, "void_reason": None, "note": None} for p in paid]
+
+        def pay_supplier(self, purchase_id, data):
+            paid.append(data)
+
+        def supplier_dues(self):
+            return [{"supplier_name": "Coorg Timber", "phone": "98765", "owed": "600", "bills": [{"purchase_id": "p1", "invoice_number": "B-7", "purchase_date": "2026-11-30", "total": "1000", "paid": "400", "balance": "600", "part_paid_unrecorded": False}]}]
+
+    monkeypatch.setattr(Session, "_allowed", ["purchases:purchase:confirm"])
+    d = PaymentsDialog(None, Svc(), {"id": "p1", "total_amount": "1000", "payment_status": "pending"})
+    assert d.amount.value() == 1000 and d.pay_btn.isEnabled()
+    d.amount.setValue(400)
+    d.pay()
+    assert paid[0]["amount"] == "400.00" and paid[0]["method"] == "cash"
+    assert d.owed() == 600 and d.amount.value() == 600
+    dues = DuesDialog(None, Svc())
+    assert "600" in dues.total.text() and dues.table.item(0, 0).text() == "Coorg Timber"
+    # marked paid when saved, nothing entered: nothing left to pay
+    class NothingEntered(Svc):
+        def supplier_payments(self, purchase_id):
+            return []
+
+    settled = {"id": "p2", "total_amount": "50", "payment_status": "paid"}
+    assert PaymentsDialog(None, NothingEntered(), settled).owed() == 0

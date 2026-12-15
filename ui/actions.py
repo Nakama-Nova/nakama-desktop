@@ -29,6 +29,7 @@ from PyQt6.QtWidgets import (
 )
 
 from ui.theme import Colors, Fonts, Spacing, Theme
+from ui.language import source_text
 
 SHORTCUTS = [
     ("Ctrl+N", "Add something new on this screen"),
@@ -149,7 +150,7 @@ def add_button(page: QWidget):
             if _usable(button, page):
                 return button
     for button in page.findChildren(QPushButton):
-        words = button.text().strip().lstrip("➕＋+ ️").lower()
+        words = source_text(button).strip().lstrip("➕＋+ ️").lower()
         if words.startswith(ADD_WORDS) and "qr" not in words and not _in_table(button) and _usable(button, page):
             return button
     return None

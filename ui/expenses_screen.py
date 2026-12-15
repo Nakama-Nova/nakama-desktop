@@ -204,6 +204,7 @@ class ExpensesScreen(QWidget):
         self.add_btn = IconButton("➕  Add expense")
         self.add_btn.setStyleSheet(Theme.btn_primary())
         self.add_btn.clicked.connect(self._add)
+        self.add_btn.setVisible(Session.can("expenses:expense:write"))
         head.addWidget(self.add_btn)
         layout.addLayout(head)
 
@@ -291,7 +292,7 @@ class ExpensesScreen(QWidget):
         h = QHBoxLayout(box)
         h.setContentsMargins(4, 4, 4, 4)
         h.setSpacing(6)
-        buttons = [("✏️ Edit", self._edit)]
+        buttons = [("✏️ Edit", self._edit)] if Session.can("expenses:expense:write") else []
         if can_void:
             buttons.append(("Cancel entry", self._void))
         for text, slot in buttons:

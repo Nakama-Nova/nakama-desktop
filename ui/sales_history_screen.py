@@ -31,11 +31,13 @@ from services.money import inr
 from services.event_bus import SALE_CREATED, EventBus
 from services.sales_service import BillPdfError, SalesService
 from services.session import Session
+from services.customer_service import CustomerService
 from ui.receipt_dialog import ReceiptDialog, shop_details
 from ui.receipt_render import receipt_from_sale
 from ui.bill_payments import PaymentsDialog, ReturnDialog
 from ui.components.interactive import ChipBar
 from ui.errors import handle_permissions
+from ui.eway_dialog import EwayDialog, has_timber
 from ui.components.metric_card import MetricCard
 from ui.theme import Colors, Fonts, Theme
 from ui.workers import load_async
@@ -56,8 +58,11 @@ def bill_text(sale: dict, items: list[dict]) -> str:
     for item in items:
         qty = item.get("quantity", 0)
         price = float(item.get("price_at_sale", 0))
-        gst = float(item.get("cgst_amount") or 0) + float(item.get("sgst_amount") or 0)
+        gst = sum(float(item.get(k) or 0) for k in ("cgst_amount", "sgst_amount", "igst_amount"))
         line = f"  • {item.get('item_name', 'Item')}:  {qty} × {inr(price)}"
+        off = float(item.get("discount") or 0)
+        if off:
+            line += f"  - discount {inr(off)}"
         if gst:
             line += f"  + GST {float(item.get('gst_percent') or 0):g}% {inr(gst)}"
         msg += f"{line}  =  {inr(float(item.get('total_price', 0)))}\n"
@@ -66,7 +71,9 @@ def bill_text(sale: dict, items: list[dict]) -> str:
     discount = float(sale.get("discount") or 0)
     msg += f"\nSubtotal (before GST): {inr(before_gst)}"
     if tax:
-        msg += f"\nGST: {inr(tax)}  (CGST {inr(tax / 2)} + SGST {inr(tax / 2)})"
+        away = any(float(item.get("igst_amount") or 0) for item in items)
+        parts = f"IGST {inr(tax)}" if away else f"CGST {inr(tax / 2)} + SGST {inr(tax / 2)}"
+        msg += f"\nGST: {inr(tax)}  ({parts})"
     if discount:
         msg += f"\nDiscount: -{inr(discount)}"
     msg += f"\nTotal: {inr(float(sale.get('total_amount', 0)))}"
@@ -366,6 +373,8 @@ class SalesHistoryScreen(QWidget):
                 buttons.append(("💳 Payments", self._payments, "See, add or take off payments on this bill"))
             elif "payments" not in sale and self._can_edit:  # an older server: only the status and method
                 buttons.append(("✏️ Payment", self._edit_payment, "Correct how it was paid"))
+            if has_timber(sale):
+                buttons.append(("🚚 E-way", self._eway, "Does this timber need an e-way bill, and what to enter"))
             if Session.can("sales:sale:return"):
                 buttons.append(("↩️ Return", self._return_goods, "Take goods back and make a credit note"))
         if self._can_delete and not cancelled:
@@ -418,12 +427,28 @@ class SalesHistoryScreen(QWidget):
         self.refresh_async()
 
     @handle_permissions
+    def _eway(self, sale):
+        EwayDialog(self, sale, self._sales_service).exec()
+
+    @handle_permissions
     def _receipt(self, sale):
         items = self._sales_service.get_sale_items(str(sale["id"]))
         if not items:
             QMessageBox.information(self, "Receipt", "No items found for this bill.")
             return
-        ReceiptDialog(self, receipt_from_sale(sale, items, shop_details())).exec()
+        ReceiptDialog(self, receipt_from_sale(self._with_buyer(sale), items, shop_details())).exec()
+
+    @staticmethod
+    def _with_buyer(sale: dict) -> dict:
+        """The bill with its buyer's name and number, so WhatsApp opens on their chat."""
+        if sale.get("customer_phone") or not sale.get("customer_id"):
+            return sale
+        try:
+            buyers = CustomerService().get_all_or_saved()
+        except Exception:  # offline with nothing saved, or not allowed: the receipt still opens
+            return sale
+        buyer = next((c for c in buyers if str(c.get("id")) == str(sale["customer_id"])), None)
+        return {**sale, "customer_name": buyer.get("name"), "customer_phone": buyer.get("phone")} if buyer else sale
 
     @handle_permissions
     def _payments(self, sale):

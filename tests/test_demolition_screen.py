@@ -32,6 +32,9 @@ class Svc:
     def buildings(self):
         return [B]
 
+    def partners(self, bid):
+        return {}
+
     def statement(self, bid):
         return S
 
@@ -40,6 +43,18 @@ class Svc:
 
     def add(self, bid, what, data):
         self.calls.append(("add", bid, what, data))
+
+    def save_statement_pdf(self, building):
+        self.calls.append(("pdf", building["id"]))
+        return "C:/tmp/DM-0001-statement.pdf"
+
+    def save_buildings_pdf(self):
+        self.calls.append(("pdf-all",))
+        return "C:/tmp/demolition-buildings.pdf"
+
+    def save_unsold_pdf(self):
+        self.calls.append(("pdf-unsold",))
+        return "C:/tmp/demolition-unsold.pdf"
 
 
 class Places:
@@ -145,3 +160,58 @@ def test_a_weighbridge_sale_needs_its_weight_and_shows_the_slip(qapp):
     data, problem = tidy("recovered", f.data())
     assert problem == "" and data["weight_kg"] == "1012.500"
     assert ds.sold_text({**data, "sold_amount": "500"}) == "₹500.00 (R-2), 1012.5 kg slip WB-88"
+
+
+def test_print_statement_makes_the_pdf_and_opens_it(screen, qapp):
+    s = screen()
+    opened = []
+    s._open = opened.append
+    s.print_btn.click()
+    settle(qapp)
+    assert ("pdf", "b1") in s._svc.calls and opened == ["C:/tmp/DM-0001-statement.pdf"]
+    assert not s.print_btn.isHidden()
+
+
+def test_the_lists_print_all_buildings_and_unsold_items(screen, qapp):
+    s = screen()
+    opened = []
+    s._open = opened.append
+    s.print_all_btn.click()
+    s.print_unsold_btn.click()
+    settle(qapp)
+    assert [c for c in s._svc.calls if c[0].startswith("pdf-")] == [("pdf-all",), ("pdf-unsold",)]
+    assert sorted(opened) == ["C:/tmp/demolition-buildings.pdf", "C:/tmp/demolition-unsold.pdf"]
+    # whoever may only read demolition prints the buildings but not the unsold items
+    s = screen(allowed=[ds.READ])
+    assert not s.print_all_btn.isHidden() and s.print_unsold_btn.isHidden()
+
+
+def test_the_list_pdfs_come_from_their_routes(monkeypatch, tmp_path):
+    asked = []
+
+    class Api:
+        def get_pdf(self, path, token, what="document"):
+            asked.append(path)
+            return b"%PDF-1.4 x"
+
+    monkeypatch.setattr(Session, "get_token", classmethod(lambda cls: "t"))
+    monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
+    svc = ds.DemolitionService(Api())
+    assert svc.save_buildings_pdf().name == "demolition-buildings.pdf"
+    assert svc.save_unsold_pdf().name == "demolition-unsold.pdf"
+    assert asked == ["/demolition/buildings.pdf", "/demolition/for-sale.pdf"]
+
+
+def test_the_statement_pdf_comes_from_the_statement_pdf_route(monkeypatch, tmp_path):
+    asked = []
+
+    class Api:
+        def get_pdf(self, path, token, what="document"):
+            asked.append((path, what))
+            return b"%PDF-1.4 x"
+
+    monkeypatch.setattr(Session, "get_token", classmethod(lambda cls: "t"))
+    monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
+    path = ds.DemolitionService(Api()).save_statement_pdf({"id": "b9", "code": "DM-0009"})
+    assert asked == [("/demolition/buildings/b9/statement.pdf", "statement")]
+    assert path.name == "DM-0009-statement.pdf" and path.read_bytes() == b"%PDF-1.4 x"

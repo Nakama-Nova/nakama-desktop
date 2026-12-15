@@ -12,8 +12,213 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.21.0",
+        [
+            ("Loans", "Loans in your language", "The Loans screen now follows the language you chose, and the buttons on each loan are shown in full."),
+        ],
+    ),
+    (
+        "3.20.0",
+        [
+            ("Home", "Your language and text size", "Telugu, Tamil, Kannada, English or Hindi, and larger text: choose them in Settings or on the sign-in window."),
+        ],
+    ),
+    (
+        "3.19.0",
+        [
+            ("Loans", "See where each loan went", "Press Where used on a loan and add what went to demolition, timber, wood carving and the rest. The screen totals each across all loans and shows what is not yet marked."),
+        ],
+    ),
+    (
+        "3.18.0",
+        [
+            ("Website editor", "Every page of your website", "Pick a page at the top left. About, custom orders and policy pages can be edited, and Change picture swaps a photo."),
+            ("Purchases", "Money we owe suppliers", "Payments on a received purchase records what you paid. Money we owe lists every unpaid bill."),
+            ("Statutory pay", "ESI and PF files", "ESI and PF files makes the month's two upload files and lists anyone missing a number."),
+            ("Letters", "More staff letters", "New letter now has appointment, salary certificate, salary revision, warning, and the ESI and PF joining sheet."),
+        ],
+    ),
+    (
+        "3.17.0",
+        [
+            ("Shop settings", "Change these without us", "Delivery pincodes, refund days, the shop's UPI ID, letter wording and alerts are filled in here. Only what your login may change shows."),
+        ],
+    ),
+    (
+        "3.16.1",
+        [("Accounts", "See who changed what", "The History tab lists entries typed in, corrected or reversed, account changes and closing the books, with who did each and when.")],
+    ),
+    (
+        "3.16.0",
+        [
+            ("Website editor", "Change your website from here", "Edit the words on your pages, the message at the top, the home banner, customer reviews and product labels."),
+            (None, "Menu tidied", "Journal and the new Website editor sit under Website. Tasks is under Workshop."),
+        ],
+    ),
+    (
+        "3.15.3",
+        [
+            ("Orders", "See what is late and due this week", "On Orders, choose Late and due this week. The soonest date comes first, with how late or how soon."),
+        ],
+    ),
+    (
+        "3.15.2",
+        [
+            ("New Bill", "See who owes you money", "On Buyers, tick Only those who owe money. The longest unpaid come first, with a Remind button on each."),
+        ],
+    ),
+    (
+        "3.15.1",
+        [
+            ("Orders", "Send estimates and orders on WhatsApp", "Press WhatsApp on an estimate or an order. It opens the customer's chat with the message typed in; you press send."),
+        ],
+    ),
+    (
+        "3.15.0",
+        [
+            ("New Bill", "Send the bill on WhatsApp", "After making a bill, press Send last bill on WhatsApp. It opens the buyer's chat with the bill typed in; you press send."),
+        ],
+    ),
+    (
+        "3.14.0",
+        [
+            ("New Bill", "Look things up without internet", "If the connection drops, Stock and Buyers show the last saved list, and New Bill still finds a buyer by phone."),
+        ],
+    ),
+    (
+        "3.13.0",
+        [
+            ("Home", "Two-step sign-in", "Click your name at the top, then Two-step sign-in. After that a new device also needs the code from your phone."),
+            ("Stock", "Product page for the website", "Edit a product and open the Product page tab: highlights, details, care and warranty show on your website."),
+        ],
+    ),
+    (
+        "3.12.0",
+        [
+            ("Orders", "Set up SMS codes", "Owner: press SMS codes to enter your SMS company's key and your DLT numbers, then send yourself a test message."),
+        ],
+    ),
+    (
+        "3.11.0",
+        [
+            ("Estimates", "Timber from your price list", "In an estimate, choose a timber under Add timber from the price list. The rate fills in; you type the quantity."),
+            ("Staff", "A login for your accountant", "Add them with the role Accountant / CA. They can see bills, expenses, reports and pay, and change nothing."),
+        ],
+    ),
+    (
+        "3.10.0",
+        [
+            ("Estimates", "Price an enquiry", "New estimate adds up your costs and profit. Quotation prints it for the customer, and Accept turns it into an order."),
+            ("Home", "You stay signed in", "The app no longer signs you out through the day. Sign out yourself on a shared computer."),
+        ],
+    ),
+    (
+        "3.9.0",
+        [
+            ("New Bill", "Take a bill by Razorpay", "With online payments on, press Take by Razorpay. The buyer scans the QR and pays, and the bill is made by itself."),
+        ],
+    ),
+    (
+        "3.8.0",
+        [
+            ("Orders", "Take payments online", "Owner: press Online payments to enter your Razorpay keys and switch it on. Customers can then pay a confirmed order on the website."),
+            ("New Bill", "A discount lowers the GST", "GST is now charged on what the customer pays, and a discounted bill shows the discount on each line."),
+        ],
+    ),
+    (
+        "3.7.0",
+        [
+            ("Home", "How to use any screen", "The How to use button at the bottom of the menu explains each screen with a small example. Choose Everything or one group."),
+            ("Production", "See the carving design", "Press Design on a job to see the pictures for what is being made, and where each one is carved."),
+        ],
+    ),
+    (
+        "3.6.1",
+        [("Timber", "Enter a lot's cost later", "Cost on a lot sets or corrects what the whole lot cost, even after it is used up. The wood cost on its production jobs follows.")],
+    ),
+    (
+        "3.6.0",
+        [
+            ("Production", "Jobs and their wood", "New job says what is being made. Open a job's wood to issue timber to it from the yard, give back what was not used, and see what the wood cost."),
+            ("Timber", "Issue wood to a job", "When you issue pieces from a lot, choose the production job they are for."),
+        ],
+    ),
+    (
+        "3.5.0",
+        [("Reports", "Sales insights", "Under the GST summary: compare this month with the days before, see what each product earns, who your best and quiet buyers are, and how long stock will last.")],
+    ),
+    (
+        "3.4.0",
+        [
+            ("Timber", "Saw logs, price list and register", "Saw turns a log lot into planks. Price list holds your rates, and the bill fills them in. Register prints a yard's forest register."),
+            ("New Bill", "Sales to another state", "Choose where the goods are going: another state is charged IGST. This needs the shop's GSTIN."),
+            ("Bill History", "E-way bill", "On a timber bill, E-way shows whether one is needed, saves the upload file and keeps its number."),
+        ],
+    ),
+    (
+        "3.3.1",
+        [("Home", "A new side panel", "The menu now floats beside the page and keeps one group open at a time. Click a group name to open it; Ctrl+K still jumps to any screen.")],
+    ),
+    (
+        "3.3.0",
+        [
+            ("Tasks", "A board for the team's work", "New task gives work to yourself or someone under you. Drag a card between columns, double-click it to comment. Managers get a Team tab with everyone's load."),
+        ],
+    ),
+    (
+        "3.2.1",
+        [("Home", "New icon", "The program now shows the full Vriksha Studios logo as its icon.")],
+    ),
+    (
+        "3.2.0",
+        [
+            ("Demolition", "Partner or lender", "On a building's Partners tab choose the terms: a fixed percentage, a share by the money each put in (record yours with Our money), or a debt you return."),
+        ],
+    ),
+    (
+        "3.1.0",
+        [
+            ("Demolition", "Partners in a building", "Pick a building and open the Partners tab. Add each partner with their share, then record what they give and what you give back. It shows each one's part of the profit or loss and who owes whom."),
+        ],
+    ),
+    (
+        "3.0.2",
+        [
+            ("Loans", "Delete a loan entered by mistake", "Press Delete on a loan and say why. It leaves the list and the books correct themselves. A loan with payments needs those undone first."),
+        ],
+    ),
+    (
+        "3.0.1",
+        [
+            ("Loans", "Correct a loan typed wrong", "Press Edit on a loan, change what was wrong and save. Payments already recorded stay, and the books correct themselves."),
+        ],
+    ),
+    (
+        "3.0.0",
+        [
+            ("Demolition", "Print the statement", "Open a building and press Print statement: details, money, costs, what came out and the result as a PDF, ending with the signature lines."),
+            ("Demolition", "Print all buildings or the unsold items", "Print all buildings gives one line per building (agreed, paid, balance, result). Print unsold items lists what came out and is not sold yet. Both end with signature lines."),
+            ("Timber", "Print the stock or one lot's ledger", "Print stock makes a PDF of the lots now on screen (same filters) with totals by species. In a lot's ledger, Print gives that lot's history. Both end with signature lines."),
+        ],
+    ),
+    (
+        "2.38.0",
+        [
+            ("Accounts", "Type in an opening balance", "On the Entries tab, New entry takes a date, what it is and the accounts with a debit or a credit. It saves only when both sides are equal. For the owner."),
+            ("Accounts", "Correct or reverse an entry you typed", "Open an entry that says Typed in: Correct changes it and Reverse cancels it. Both ask why and the old entry stays in the history."),
+        ],
+    ),
+    (
+        "2.37.0",
+        [
+            ("Loans", "Money borrowed, with interest", "Add a loan from a relative, friend, bank or a gold loan, with simple or compound interest (for example ₹2 per 100 a month). The screen shows what is owed today and what to pay by."),
+            ("Loans", "Paying it back", "Pay back opens with the interest due filled in. Principal repaid is not a cost; interest paid shows in Expenses as Loan interest."),
+        ],
+    ),
+    (
         "2.36.0",
         [
+            ("Demolition", "Agreement with the other party", "On a private building, Agreement drafts a letter you can rewrite. The owner reads it, approves and signs it; print it for the other party and upload the signed copy. Set your picture under My signature."),
             ("Journal", "Write for the website", "New post takes a title, words and photos. The owner publishes it; a manager sends it for approval."),
             (None, "Changes from others show at once", "When someone saves on another computer, the open screen reloads by itself. While you are typing, it waits."),
         ],
