@@ -223,7 +223,8 @@ class PhotoWall(QWidget):
         photo = item.data(Qt.ItemDataRole.UserRole)
 
         def failed(exc):
-            QMessageBox.warning(self, "Pictures", reason(exc))
+            if not getattr(exc, "reported", False):  # else the client has already shown it
+                QMessageBox.warning(self, "Pictures", reason(exc))
 
         def show(data: bytes):
             dialog = PhotoDialog(self, photo, data, self._may_write)

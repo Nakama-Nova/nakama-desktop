@@ -362,22 +362,12 @@ class APIClient:
         return response.json()
 
     def _delete(self, path: str, token: str) -> bool:
-        response = _send(
-            "delete",
-            f"{self._base_url}{path}",
-            headers=self._headers(token),
-            timeout=REQUEST_TIMEOUT,
-        )
-        if response.status_code == 403:
-            raise ForbiddenError(
-                403, "Access Denied: You don't have permission for this action.", response.text
-            )
-        if response.status_code in (401, 409):  # expired, or "in use": tell the user why
-            raise self._fail(response)
-        return response.status_code in (200, 204)
+        """DELETE for callers that need no reply: True, or raises with the server's reason."""
+        self._delete_json(path, token)
+        return True
 
     def _delete_json(self, path: str, token: str, params: dict | None = None) -> Any:
-        """DELETE that says why it failed (a 400, 404, 409 or 422 raises with the server's reason)
+        """DELETE that says why it failed (any refusal raises with the server's reason)
         and returns what the server sent back: the cancelled record, or True when it sent nothing."""
         response = _send(
             "delete",
