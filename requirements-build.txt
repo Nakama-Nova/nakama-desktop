@@ -1,2 +1,2 @@
 pyinstaller==6.22.3
-pip-licenses==5.5.5
+pip-licenses==6.0.2
