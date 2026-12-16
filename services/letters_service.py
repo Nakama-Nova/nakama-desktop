@@ -26,6 +26,9 @@ KINDS = [
     ("Salary revision letter (staff)", "salary_revision"),
     ("Warning letter (staff)", "warning_letter"),
     ("ESI and PF joining details (staff)", "registration_details"),
+    ("Resignation acceptance letter (staff)", "resignation_acceptance"),
+    ("Exit checklist (staff)", "exit_checklist"),
+    ("Full and final settlement (staff)", "final_settlement"),
 ]
 KIND_WORDS = {value: label for label, value in KINDS}
 KIND_SHORT = {
@@ -41,6 +44,9 @@ KIND_SHORT = {
     "salary_revision": "Salary revision",
     "warning_letter": "Warning",
     "registration_details": "ESI and PF details",
+    "resignation_acceptance": "Resignation accepted",
+    "exit_checklist": "Exit checklist",
+    "final_settlement": "Final settlement",
 }
 LETTERHEAD_FIELDS = [
     ("name", "Name"),
