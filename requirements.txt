@@ -6,7 +6,7 @@ PyQt6==6.10.2
 PyQt6-Qt6==6.10.2
 PyQt6_sip==13.11.1
 python-barcode==0.16.1
-python-dotenv==1.2.2
+python-dotenv==1.2.4
 requests==2.34.2
 segno==1.6.6
 urllib3==2.8.0
