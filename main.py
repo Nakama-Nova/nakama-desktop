@@ -24,6 +24,7 @@ from PyQt6.QtWidgets import QApplication, QMessageBox
 from ui.login_window import LoginWindow
 from ui.assets import icon_path
 from ui.fonts import load_brand_fonts
+from ui.gc_thread import collect_on_gui_thread
 from ui import language
 from ui.theme import Theme
 from services.api_client import APIClient, ForbiddenError, APIError, SessionExpiredError
@@ -64,6 +65,7 @@ def main():
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("NakamaNova.VrikshaDesk")
     language.apply_text_size(app_settings.get("text_size"))
     app = QApplication(sys.argv)
+    collect_on_gui_thread(app)  # before any background job: Qt objects die on this thread only
     language.install(app, app_settings.get("language"))
     app.setWindowIcon(QIcon(str(icon_path())))
     load_brand_fonts()
