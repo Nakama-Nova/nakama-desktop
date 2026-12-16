@@ -4,7 +4,7 @@ idna==3.21
 keyring==25.7.0
 PyQt6==6.10.2
 PyQt6-Qt6==6.10.2
-PyQt6_sip==13.11.1
+PyQt6_sip==13.13.1
 python-barcode==0.16.1
 python-dotenv==1.2.2
 requests==2.34.2
