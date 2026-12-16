@@ -2,6 +2,12 @@
 Desktop tests run the real Qt widgets headless (offscreen) with the backend
 unreachable, in a temp working directory, with the OS keyring disabled, so they
 never touch real data, saved logins or a running server.
+
+Qt objects and Python's garbage collector: tests leave windows behind in reference cycles.
+Left to run on its own, the collector deletes them whenever Python happens to allocate,
+which can be inside a paint or event handler, or on a background job's thread, and Linux CI
+then dies with a segmentation fault in an unrelated test. So automatic collection is off,
+and it runs between tests, on the GUI thread, with no job running.
 """
 
 import gc
@@ -10,12 +16,28 @@ import pathlib
 import sys
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
-# Port 9 (discard) refuses at once, so "offline" is instant and deterministic.
+# Nothing listens on port 9 (discard); `isolated` refuses it without opening a socket.
 # Set before the app imports api_client, which reads it at import time.
 os.environ["API_BASE_URL"] = "http://127.0.0.1:9"
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import pytest  # noqa: E402
+import requests  # noqa: E402
+from urllib3.exceptions import MaxRetryError, NewConnectionError  # noqa: E402
+
+gc.disable()  # see above; finish_background_jobs collects instead
+
+
+class _Offline(requests.adapters.BaseAdapter):
+    """The answer for "no server", given at once. A real refused connection is instant on Linux but takes
+    2 seconds or more on Windows, so start-up work outlasted the tests' waits there."""
+
+    def send(self, request, **kwargs):
+        reason = NewConnectionError(None, "refused: tests run without a server")
+        raise requests.ConnectionError(MaxRetryError(None, request.url, reason), request=request)
+
+    def close(self):
+        pass
 
 
 @pytest.fixture(autouse=True)
@@ -31,6 +53,8 @@ def isolated(tmp_path, monkeypatch):
     import services.api_client as api
 
     monkeypatch.setattr(api, "_down_until", 0.0)  # no "server is down" carried between tests
+    monkeypatch.setattr(api._http, "adapters", api._http.adapters.copy())
+    api._http.mount(os.environ["API_BASE_URL"], _Offline())
     from ui.live import LiveRefresh
     from ui.notifier import Notifier
 
@@ -58,12 +82,12 @@ def settle():
 @pytest.fixture(autouse=True)
 def finish_background_jobs():
     """Screens load in the background: let every job end before the next test (and before the
-    Qt application is destroyed), so none answers into a window that is gone."""
+    Qt application is destroyed), so none answers into a window that is gone. Then, at this safe
+    point, delete the windows the test left behind."""
     yield
     from ui.workers import wait_for_jobs
 
     wait_for_jobs()
-    # drop each test's windows now: left to pile up, Qt can crash when they are all collected at exit
     gc.collect()
 
 
@@ -72,29 +96,41 @@ _app = None  # held for the whole run, so pytest dropping the fixture does not d
 
 @pytest.fixture(scope="session")
 def qapp():
+    """One QApplication for the whole process. Without the transfer, pytest drops its last
+    reference while releasing the final test's fixtures, which ran ~QApplication there, with
+    every window the earlier tests left behind still around: a segmentation fault on Linux CI."""
     global _app
+    from PyQt6 import sip
     from PyQt6.QtWidgets import QApplication
 
-    _app = QApplication.instance() or QApplication([])
-    return _app
+    app = QApplication.instance() or QApplication([])
+    sip.transferto(app, None)  # C++ owns it now, so Python never deletes it
+    _app = app
+    return app
 
 
 def pytest_sessionfinish(session, exitstatus):
-    session.config._exit_status = int(exitstatus)
+    session.config.exit_status = int(exitstatus)
 
 
+@pytest.hookimpl(trylast=True)
 def pytest_unconfigure(config):
-    """The very last step, after the summary. Leave without destroying the Qt application:
-    the windows the tests left behind crash it when it deletes them (segfault, exit code 139,
-    on about half of the runs, after every test had already passed)."""
-    from ui.workers import wait_for_jobs
-
-    if _app is None:
+    """The results are in: leave without tearing Qt down. PyQt would otherwise destroy the
+    application at interpreter exit, the same teardown that segfaulted at the end of the run.
+    Not on Windows: there this early exit itself raises an access violation inside Qt's DLLs,
+    and the normal exit is clean."""
+    status = getattr(config, "exit_status", None)
+    if sys.platform == "win32" or status is None or "PyQt6.QtWidgets" not in sys.modules:
         return
-    wait_for_jobs()
-    sys.stdout.flush()
-    sys.stderr.flush()
-    os._exit(getattr(config, "_exit_status", 0))
+    from PyQt6.QtWidgets import QApplication
+
+    if QApplication.instance() is not None:
+        from ui.workers import wait_for_jobs
+
+        wait_for_jobs()  # a job still running would answer into nothing
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(status)
 
 
 @pytest.fixture
