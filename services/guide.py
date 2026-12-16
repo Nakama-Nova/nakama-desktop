@@ -21,7 +21,7 @@ GUIDE = {
         "you start the day with ₹2,000. Open till with 2000. Take ₹100 for tea with Cash out and write 'tea'.",
     ),
     "Bill History": (
-        "Every bill and its payment. Search by bill number to view or print one again.",
+        "Every bill and its payment. Search by bill number to view or print one again. Delivery challans makes the paper for goods going out without a bill.",
         "a buyer lost the receipt. Type the bill number, open it and print it again.",
     ),
     "Orders": (

@@ -12,6 +12,13 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.22.0",
+        [
+            ("Bill History", "Delivery challans", "Press Delivery challans for goods going out without a bill: a delivery, carving or polish sent out, or goods on approval. Type the lines or fill them from a bill, then print three copies."),
+            ("Letters", "Papers for someone leaving", "New letter now also has resignation acceptance, exit checklist and full and final settlement. Check the settlement amounts before you hand it over."),
+        ],
+    ),
+    (
         "3.21.0",
         [
             ("Loans", "Loans in your language", "The Loans screen now follows the language you chose, and the buttons on each loan are shown in full."),
