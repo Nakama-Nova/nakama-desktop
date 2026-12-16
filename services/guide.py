@@ -69,7 +69,7 @@ GUIDE = {
         "you order 10 kg of nails. Save it with New purchase; when the box arrives, press Confirm.",
     ),
     "Places": (
-        "Where the stock is kept. Pick a place to see what it holds; Move stock takes things from one place to another.",
+        "Where the stock is kept. Pick a place to see what it holds; Move stock takes things from one place to another; Print count sheet gives a paper to count one place by hand.",
         "4 chairs go from the workshop to the showroom. Press Move stock, choose the chair, 4, from and to.",
     ),
     "Production": (

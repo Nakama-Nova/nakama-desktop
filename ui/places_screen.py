@@ -33,6 +33,7 @@ from PyQt6.QtWidgets import (
 from ui.icons import IconButton
 from ui.place_boundary_dialog import PlaceBoundaryDialog
 from services.places_service import NOT_PLACED, PlacesService, place_name, thing_key
+from services.sales_service import BillPdfError, SalesService
 from services.session import Session
 from ui.components.interactive import ChipBar, action_buttons
 from ui.errors import handle_permissions
@@ -378,6 +379,10 @@ class PlacesScreen(QWidget):
         self.add_place_btn.clicked.connect(self._add_place)
         self.add_place_btn.setVisible(self._is_owner)
         head.addWidget(self.add_place_btn)
+        self.count_btn = IconButton("🖨  Print count sheet")
+        self.count_btn.setStyleSheet(Theme.btn_secondary())
+        self.count_btn.clicked.connect(self._print_count_sheet)
+        head.addWidget(self.count_btn)
         self.move_btn = IconButton("↔️  Move stock")
         self.move_btn.setStyleSheet(Theme.btn_primary())
         self.move_btn.clicked.connect(lambda: self._move(None))
@@ -539,6 +544,17 @@ class PlacesScreen(QWidget):
             self._move(self._shown[row])
 
     @handle_permissions
+    def _print_count_sheet(self, _checked=False):
+        place = self.chips.current()
+        if place in ("all", "none"):
+            QMessageBox.information(self, "Count sheet", "Pick a place below first: a sheet is for counting one place.")
+            return
+        sales = SalesService()
+        try:
+            sales.open_pdf(sales.fetch_and_save_count_sheet(place))
+        except BillPdfError as exc:
+            QMessageBox.warning(self, "Count sheet", str(exc))
+
     def _move(self, preset: dict | None):
         if not any(float(r["quantity"]) > 0 for r in self._levels):
             QMessageBox.information(self, "Move stock", "There is no stock to move yet.")

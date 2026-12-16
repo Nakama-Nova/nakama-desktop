@@ -12,6 +12,12 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.23.0",
+        [
+            ("Places", "Stock counting sheet", "Pick a place and press Print count sheet. Write what you really count beside each name, then compare it with the screen."),
+        ],
+    ),
+    (
         "3.22.0",
         [
             ("Bill History", "Delivery challans", "Press Delivery challans for goods going out without a bill: a delivery, carving or polish sent out, or goods on approval. Type the lines or fill them from a bill, then print three copies."),
