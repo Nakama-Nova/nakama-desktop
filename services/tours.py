@@ -15,6 +15,7 @@ TOURS = [
         "3.22.0",
         [
             ("Bill History", "Delivery challans", "Press Delivery challans for goods going out without a bill: a delivery, carving or polish sent out, or goods on approval. Type the lines or fill them from a bill, then print three copies."),
+            ("Letters", "Papers for someone leaving", "New letter now also has resignation acceptance, exit checklist and full and final settlement. Check the settlement amounts before you hand it over."),
         ],
     ),
     (
