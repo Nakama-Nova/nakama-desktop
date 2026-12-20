@@ -57,6 +57,11 @@ class MonthSheetDialog(QDialog):
         bar.addWidget(self.title)
         bar.addWidget(self.next_btn)
         bar.addStretch()
+        self.print_btn = QPushButton("Print register")
+        self.print_btn.setToolTip("The month's muster roll of staff on the letterhead, with a signature column")
+        self.print_btn.setStyleSheet(Theme.btn_secondary())
+        self.print_btn.clicked.connect(self._print)
+        bar.addWidget(self.print_btn)
         bar.addWidget(self.csv_btn)
         root.addLayout(bar)
         self.table = QTableWidget()
@@ -104,6 +109,15 @@ class MonthSheetDialog(QDialog):
                 item = QTableWidgetItem(text)
                 item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 self.table.setItem(i, c, item)
+
+    def _print(self):
+        from services.sales_service import SalesService
+
+        sales = SalesService()
+        try:
+            sales.open_pdf(sales.fetch_and_save_staff_muster(f"{self._year:04d}-{self._month:02d}"))
+        except Exception as exc:
+            QMessageBox.warning(self, "Print register", str(exc))
 
     def _save_csv(self):
         path, _ = QFileDialog.getSaveFileName(self, "Save attendance", f"attendance-{self._year}-{self._month:02d}.csv", "CSV (*.csv)")

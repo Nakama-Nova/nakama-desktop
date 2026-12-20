@@ -209,6 +209,9 @@ class SalesService:
     def fetch_and_save_muster(self, place_id: str, month: str) -> Path:
         return self._download_pdf(f"/labour/register.pdf?place_id={place_id}&month={month}", f"muster-{month}-{place_id[:8]}")
 
+    def fetch_and_save_staff_muster(self, month: str) -> Path:
+        return self._download_pdf(f"/attendance/register.pdf?month={month}", f"staff-muster-{month}")
+
     def _download_pdf(self, path: str, name: str) -> Path:
         try:
             pdf = self._api._get_file(path, self._token())

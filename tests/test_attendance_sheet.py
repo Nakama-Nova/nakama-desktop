@@ -38,3 +38,20 @@ def test_the_sheet_dialog_fills_a_grid_and_moves_between_months(qapp):
     d._year, d._month = 2026, 12
     d._move(1)
     assert (d._year, d._month) == (2027, 1) and svc.calls[-1] == ("2027-01-01", "2027-01-31")
+
+
+def test_the_sheet_prints_the_staff_register_for_the_month_on_show(qapp, monkeypatch):
+    from services.sales_service import SalesService
+    from ui.attendance_sheet import MonthSheetDialog
+
+    class Svc:
+        def get_all_attendance(self, user_id, start, end):
+            return []
+
+    got = []
+    monkeypatch.setattr(SalesService, "fetch_and_save_staff_muster", lambda self, month: got.append(month) or "x.pdf")
+    monkeypatch.setattr(SalesService, "open_pdf", lambda self, path: got.append(path))
+    d = MonthSheetDialog(None, Svc(), [])
+    d._year, d._month = 2026, 11
+    d._print()
+    assert got == ["2026-11", "x.pdf"]
