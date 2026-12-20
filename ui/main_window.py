@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QFrame,
     QScrollArea,
+    QTabBar,
     QTableWidget,
     QMenu,
 )
@@ -191,6 +192,19 @@ class MainWindow(QMainWindow):
         "Website": ["Website editor", "Journal"],
         "Access": ["Shop settings", "Roles", "Activity", "Backup"],
     }
+    WORKSPACES = [
+        ("🏠", "Home", ["Home"]),
+        ("🧾", "Billing (POS)", ["New Bill", "Bill History", "Till"]),
+        ("📋", "Orders & Quotes", ["Orders", "Estimates", "Letters"]),
+        ("👤", "Buyers", ["Buyers"]),
+        ("📦", "Inventory", ["Stock", "Materials", "Timber", "Places", "Demolition"]),
+        ("🔨", "Workshop", ["Tasks", "Production", "3D Lab", "Restoration", "Designs", "Machines and tools"]),
+        ("🛒", "Purchases", ["Purchases"]),
+        ("👥", "Team & Pay", ["Staff", "Attendance", "Leave", "Wages", "Daily labour", "Statutory pay"]),
+        ("💰", "Money", ["Expenses", "Profit", "Reports", "Accounts", "Budgets", "Loans"]),
+        ("🌐", "Website", ["Website editor", "Journal"]),
+        ("⚙️", "Settings", ["Shop settings", "Roles", "Activity", "Backup"]),
+    ]
     # A menu entry shows when the user may use its main action (any one of these).
     NAV_ACTIONS = {
         "Home": ("items:item:read", "attendance:record:read_own", "sales:sale:create", "reports:dashboard:read"),
@@ -329,6 +343,8 @@ class MainWindow(QMainWindow):
         self._groups: dict[str, list[QPushButton]] = {}
         self._collapsed: set[str] = set()
         self._page_group: dict[int, str] = {}
+        self._page_workspace: dict[int, tuple[str, list[tuple[str, int]]]] = {}
+        self._active_workspace: str = ""
         self._compact = False
 
         nav_box = QWidget()
@@ -337,32 +353,25 @@ class MainWindow(QMainWindow):
         self._pill = SlidingPill(nav_box, Colors.RAIL_ACTIVE)
         nav_layout = QVBoxLayout(nav_box)
         nav_layout.setContentsMargins(Spacing.SM, 0, Spacing.SM, Spacing.SM)
-        nav_layout.setSpacing(2)
-        section_of = {label: name for name, labels in self.NAV_SECTIONS.items() for label in labels}
-        current_section = None
-        self._dividers: list[QFrame] = []  # shown instead of the headings on the icon-only rail
-        for icon, label, index in self._get_allowed_nav_items():
-            section = section_of.get(label)
-            if section and section != current_section:
-                divider = QFrame()
-                divider.setFixedHeight(1)
-                divider.setStyleSheet(f"background: {Colors.RAIL_LINE}; border: none; margin: 0 14px;")
-                divider.hide()
-                self._dividers.append(divider)
-                nav_layout.addWidget(divider)
-                self._headings.append(self._section_heading(section))
-                nav_layout.addWidget(self._headings[-1])
-            current_section = section
-            btn = self._create_nav_button(icon, label, index)
-            if section:
-                self._groups.setdefault(section, []).append(btn)
-                self._page_group[index] = section
+        nav_layout.setSpacing(4)
+        self._dividers: list[QFrame] = []
+        item_by_label = {label: (icon, label, idx) for icon, label, idx in self.NAV_ITEMS}
+        for ws_icon, ws_name, sub_labels in self.WORKSPACES:
+            allowed_subs = [
+                (label, item_by_label[label][2])
+                for label in sub_labels
+                if label in item_by_label and self._can_see(label)
+            ]
+            if not allowed_subs:
+                continue
+            first_idx = allowed_subs[0][1]
+            btn = self._create_nav_button(ws_icon, ws_name, first_idx)
             self._nav_buttons.append(btn)
-            self._nav_mapping[index] = btn
+            for _, sub_idx in allowed_subs:
+                self._nav_mapping[sub_idx] = btn
+                self._page_workspace[sub_idx] = (ws_name, allowed_subs)
             nav_layout.addWidget(btn)
         nav_layout.addStretch()
-        self._collapsed = set(list(self._groups)[1:])  # a short menu: only the first group starts open
-        self._apply_groups()
         nav_scroll = QScrollArea()
         nav_scroll.setWidgetResizable(True)
         nav_scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -434,6 +443,19 @@ class MainWindow(QMainWindow):
         self.busy_line = BusyLine()  # a thin gold line under the bar while anything loads in the background
         content_layout.addWidget(self.busy_line)
         on_busy_changed(self.busy_line.set_busy)  # the line glides while a screen fetches in the background
+
+        self.workspace_tabs = QTabBar()
+        self.workspace_tabs.setExpanding(False)
+        self.workspace_tabs.setDrawBase(False)
+        self.workspace_tabs.setStyleSheet(
+            f"QTabBar {{ background: {Colors.NAVBAR_BG}; border-bottom: 1px solid {Colors.BORDER}; padding: 0 {Spacing.MD}px; }}"
+            f"QTabBar::tab {{ padding: 8px 14px; color: {Colors.TEXT_SECONDARY}; font-size: {Fonts.BODY_SM}px; font-weight: 600; border: none; border-bottom: 2px solid transparent; }}"
+            f"QTabBar::tab:hover {{ color: {Colors.TEXT_PRIMARY}; background: {Colors.SIDEBAR_HOVER}; }}"
+            f"QTabBar::tab:selected {{ color: {Colors.TEXT_PRIMARY}; border-bottom: 2px solid {Colors.SIDEBAR_ACCENT}; }}"
+        )
+        self.workspace_tabs.setVisible(False)
+        self.workspace_tabs.currentChanged.connect(self._on_workspace_tab)
+        content_layout.addWidget(self.workspace_tabs)
 
         self.content_stack = ScrollingPages()  # a screen too big for the window scrolls instead of being cut off
         self.update_banner = UpdateBanner()
@@ -883,6 +905,39 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     actions_ = None  # keyboard and mouse: ui/actions.WindowActions
 
+    def _on_workspace_tab(self, tab_index: int):
+        if tab_index < 0:
+            return
+        page_index = self.workspace_tabs.tabData(tab_index)
+        if isinstance(page_index, int) and page_index != self.content_stack.currentIndex():
+            self._switch_page(page_index)
+
+    def _sync_workspace_tabs(self, index: int):
+        ws = self._page_workspace.get(index)
+        self.workspace_tabs.blockSignals(True)
+        try:
+            if not ws or len(ws[1]) <= 1:
+                self._active_workspace = ws[0] if ws else ""
+                while self.workspace_tabs.count():
+                    self.workspace_tabs.removeTab(0)
+                self.workspace_tabs.setVisible(False)
+                return
+            ws_name, subs = ws
+            if ws_name != self._active_workspace:
+                self._active_workspace = ws_name
+                while self.workspace_tabs.count():
+                    self.workspace_tabs.removeTab(0)
+                for label, sub_idx in subs:
+                    ti = self.workspace_tabs.addTab(label)
+                    self.workspace_tabs.setTabData(ti, sub_idx)
+            for ti in range(self.workspace_tabs.count()):
+                if self.workspace_tabs.tabData(ti) == index:
+                    self.workspace_tabs.setCurrentIndex(ti)
+                    break
+            self.workspace_tabs.setVisible(not self.counter_mode and self.workspace_tabs.count() > 1)
+        finally:
+            self.workspace_tabs.blockSignals(False)
+
     def _switch_page(self, index: int, refresh: bool = True):
         if self.actions_ is not None:
             self.actions_.visited(self.content_stack.currentIndex(), index)
@@ -893,14 +948,13 @@ class MainWindow(QMainWindow):
             self._reported_page = label
             activity_service.report("screen", label)
 
-        # Update active state on nav buttons
-        for i, btn in self._nav_mapping.items():
-            self._style_nav(btn, active=(i == index))
-        group = self._page_group.get(index)
-        if group in self._collapsed:  # never leave the open page hidden in a folded section
-            self._open_only(group)
-        if index in self._nav_mapping:
-            self.nav_scroll.ensureWidgetVisible(self._nav_mapping[index], 0, Spacing.XL)
+        # Update active state on workspace buttons and sub-tabs
+        active_btn = self._nav_mapping.get(index)
+        for btn in self._nav_buttons:
+            self._style_nav(btn, active=(btn is active_btn))
+        self._sync_workspace_tabs(index)
+        if active_btn is not None:
+            self.nav_scroll.ensureWidgetVisible(active_btn, 0, Spacing.XL)
 
         if refresh:
             self._refresh_current()
@@ -929,12 +983,12 @@ class MainWindow(QMainWindow):
         for w in self._dividers:
             w.setVisible(on)
         self._apply_groups()
-        current = self.content_stack.currentIndex()
-        for index, btn in self._nav_mapping.items():
+        active_btn = self._nav_mapping.get(self.content_stack.currentIndex())
+        for btn in self._nav_buttons:
             icon, label = btn.property("icon_text"), btn.property("label_text")
             btn.setText("" if on else f"  {label}")
             btn.setToolTip(label if on else "")
-            self._style_nav(btn, active=(index == current))
+            self._style_nav(btn, active=(btn is active_btn))
         for btn, icon, words in self._footer:
             btn.setText(icon if on else f"{icon}  {words}")
             btn.setToolTip(words if on else "")
@@ -960,6 +1014,7 @@ class MainWindow(QMainWindow):
         the keyboard shortcuts stay. F11 or Esc leaves it."""
         self.counter_mode = not self.counter_mode
         self.sidebar.setVisible(not self.counter_mode)
+        self.workspace_tabs.setVisible(not self.counter_mode and self.workspace_tabs.count() > 1)
         if self.counter_mode:
             self._was_maximised = self.isMaximized()
             self.showFullScreen()

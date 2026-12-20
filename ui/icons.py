@@ -80,6 +80,14 @@ _PATHS = {
 # Sidebar label -> icon
 FOR_LABEL = {
     "Home": "home",
+    "Billing (POS)": "bill",
+    "Orders & Quotes": "book",
+    "Inventory": "box",
+    "Workshop": "tool",
+    "Team & Pay": "people",
+    "Money": "money",
+    "Website": "globe",
+    "Settings": "settings",
     "Leave": "calendar",
     "New Bill": "bill",
     "Bill History": "list",
