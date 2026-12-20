@@ -37,7 +37,7 @@ GUIDE = {
         "Ramesh owes ₹1,200. Search 'Ramesh', press Dues, then Remind on WhatsApp.",
     ),
     "Letters": (
-        "Official letters on the shop's letterhead: quotation, order confirmation, receipts, certificates and staff letters. Press New letter.",
+        "Official letters on the shop's letterhead: quotation, order confirmation, purchase order, receipts, certificates and staff letters. Press New letter.",
         "a temple asks the price of a carved door. New letter, choose Quotation, add the line, then Open PDF to print.",
     ),
     "Website editor": (
@@ -109,7 +109,7 @@ GUIDE = {
         "give Ravi ₹500 in advance: press Advance. On pay day press Pay and check the amount first.",
     ),
     "Daily labour": (
-        "Coolies. Add worker once, tick who came on Today's sheet, then Save the day. Pay them under To pay.",
+        "Coolies. Add worker once, tick who came on Today's sheet, then Save the day. Pay them under To pay. Print month register gives the muster roll and wage register.",
         "two men unload timber today. Tick both, Save the day, and pay them under To pay in the evening.",
     ),
     "Statutory pay": (

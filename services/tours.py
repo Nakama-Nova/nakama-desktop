@@ -12,9 +12,14 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
-        "3.23.0",
+        "4.0.0",
         [
             ("Places", "Stock counting sheet", "Pick a place and press Print count sheet. Write what you really count beside each name, then compare it with the screen."),
+            ("Daily labour", "Month register", "Press Print month register on Today's sheet for the muster roll and wage register of that place and month, with a column to sign or put a thumb mark."),
+            ("Attendance", "Staff muster roll", "In Month sheet press Print register for the month's muster roll of staff, with a column to sign."),
+            ("Letters", "Purchase orders", "New letter now has Purchase order: pick the supplier, add goods with quantity, unit and rate, and print it with a place for the supplier to accept."),
+            ("Daily labour", "Accident register", "Press Accident register on Daily labour or Demolition. Note an injury, near miss or damage, come back to add treatment, days lost and the fix, close it, and print the register for the inspector."),
+            ("Bill History", "Goods that came back", "In Delivery challans, press Goods came back when carved or polished work returns. The list shows what is still out; the printed challan shows Back and Still out."),
         ],
     ),
     (

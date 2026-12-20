@@ -203,11 +203,21 @@ class SalesService:
     def cancel_challan(self, challan_id: str, why: str) -> dict:
         return self._api._post(f"/challans/{challan_id}/cancel", self._token(), json={"reason": why})
 
+    def return_challan_goods(self, challan_id: str, line: int, quantity: str, note: str | None = None) -> dict:
+        return self._api._post(f"/challans/{challan_id}/returns", self._token(), json={"line": line, "quantity": quantity, "note": note})
+
     def fetch_and_save_challan(self, challan: dict) -> Path:
         return self._download_pdf(f"/challans/{challan['id']}/pdf", challan["number"])
 
     def fetch_and_save_count_sheet(self, place_id: str) -> Path:
         return self._download_pdf(f"/stock/count-sheet.pdf?location_id={place_id}", f"stock-count-{place_id[:8]}")
+    def fetch_and_save_muster(self, place_id: str, month: str) -> Path:
+        return self._download_pdf(f"/labour/register.pdf?place_id={place_id}&month={month}", f"muster-{month}-{place_id[:8]}")
+    def fetch_and_save_accident_register(self) -> Path:
+        return self._download_pdf("/safety/register.pdf", "accident-register")
+
+    def fetch_and_save_staff_muster(self, month: str) -> Path:
+        return self._download_pdf(f"/attendance/register.pdf?month={month}", f"staff-muster-{month}")
 
     def _download_pdf(self, path: str, name: str) -> Path:
         try:

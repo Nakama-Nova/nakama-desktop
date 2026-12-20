@@ -30,10 +30,13 @@ from services import demolition_service as ds
 from services import labour_service as ls
 from services.money import inr
 from services.places_service import PlacesService
+from services.sales_service import BillPdfError, SalesService
+from services.safety_service import READ as SAFETY_READ
 from services.session import Session
 from ui.forms import toast
 from ui.icons import IconButton
 from ui.theme import Colors, Fonts, Theme
+from ui.safety_dialogs import open_register
 from ui.till_screen import reason
 from ui.workers import load_async, run_async
 
@@ -197,6 +200,10 @@ class LabourScreen(QWidget):
         title.setStyleSheet(Theme.heading(Fonts.HEADING_LG))
         head.addWidget(title)
         head.addStretch()
+        self.accidents_btn = _button("⚠  Accident register")
+        self.accidents_btn.clicked.connect(lambda _=False: open_register(self))
+        self.accidents_btn.setVisible(Session.can(SAFETY_READ))
+        head.addWidget(self.accidents_btn)
         refresh = _button("🔄  Refresh")
         refresh.clicked.connect(self.refresh_async)
         head.addWidget(refresh)
@@ -228,6 +235,10 @@ class LabourScreen(QWidget):
         self.save_btn.clicked.connect(self._save_day)
         bar.addWidget(self.all_btn)
         bar.addWidget(self.save_btn)
+        self.register_btn = _button("🖨  Print month register")
+        self.register_btn.setToolTip("The muster roll and wage register for this place, for the month of the date chosen")
+        self.register_btn.clicked.connect(self._print_register)
+        bar.addWidget(self.register_btn)
         v.addLayout(bar)
         self.sheet = _table(["Worker", "Worked", "Rate", "Extra", "Note", "For the day"], stretch=4)
         v.addWidget(self.sheet, 1)
@@ -282,6 +293,17 @@ class LabourScreen(QWidget):
 
     def _place_name(self, place_id) -> str:
         return next((p["name"] for p in self._places if p["id"] == place_id), "")
+
+    def _print_register(self, _checked=False):
+        place = self.place.currentData()
+        if not place:
+            QMessageBox.information(self, "Month register", "There is no place to print for yet.")
+            return
+        sales = SalesService()
+        try:
+            sales.open_pdf(sales.fetch_and_save_muster(place, self.day.date().toString("yyyy-MM")))
+        except BillPdfError as exc:
+            QMessageBox.warning(self, "Month register", str(exc))
 
     def _show(self, data):
         self._places, self._workers, dues, payments, buildings = data
