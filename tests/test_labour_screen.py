@@ -152,3 +152,25 @@ def test_marks_saved_with_a_building_chosen_count_on_it(screen, qapp):
     settle(qapp)
     assert next(c for c in s._svc.calls if c[0] == "mark")[1]["building_id"] == "b1"
     assert "building_id" not in s.lines[0].body("p1", "2026-12-02")
+
+
+def test_the_month_register_is_asked_for_the_place_and_month_shown(qapp, monkeypatch):
+    import ui.labour_screen as screen_module
+
+    asked = []
+
+    class Sales:
+        def fetch_and_save_muster(self, place, month):
+            asked.append((place, month))
+            return "m.pdf"
+
+        def open_pdf(self, path):
+            asked.append(path)
+
+    monkeypatch.setattr(screen_module, "SalesService", Sales)
+    s = LabourScreen(svc=Svc(), places=Places(), demolition=Demo())
+    s.refresh_data()
+    wait_for_jobs()
+    s.day.setDate(s.day.date().addMonths(0))
+    s.register_btn.click()
+    assert asked == [("p1", s.day.date().toString("yyyy-MM")), "m.pdf"]

@@ -12,6 +12,12 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.24.0",
+        [
+            ("Daily labour", "Month register", "Press Print month register on Today's sheet for the muster roll and wage register of that place and month, with a column to sign or put a thumb mark."),
+        ],
+    ),
+    (
         "3.22.0",
         [
             ("Bill History", "Delivery challans", "Press Delivery challans for goods going out without a bill: a delivery, carving or polish sent out, or goods on approval. Type the lines or fill them from a bill, then print three copies."),
