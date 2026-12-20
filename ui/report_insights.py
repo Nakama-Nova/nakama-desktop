@@ -134,6 +134,26 @@ class InsightsPanel(QWidget):
         v.addWidget(self.cover)
         self.tabs.addTab(page, "Stock cover")
 
+        page = QWidget()
+        v = QVBoxLayout(page)
+        self.ageing_note = _note()
+        v.addWidget(self.ageing_note)
+        v.addWidget(QLabel("Customers owing us"))
+        self.cust_ageing = _table(["Order", "Customer", "Phone", "Days", "Due"])
+        v.addWidget(self.cust_ageing)
+        v.addWidget(QLabel("Suppliers we owe"))
+        self.sup_ageing = _table(["Bill / Ref", "Supplier", "Phone", "Days", "Due"])
+        v.addWidget(self.sup_ageing)
+        self.tabs.addTab(page, "Ageing")
+
+        page = QWidget()
+        v = QVBoxLayout(page)
+        self.care_note = _note()
+        v.addWidget(self.care_note)
+        self.care_table = _table(["Order", "Customer", "Phone", "Milestone", "Delivered on", "Message"])
+        v.addWidget(self.care_table)
+        self.tabs.addTab(page, "Care reminders")
+
     def refresh(self) -> None:
         start, end = period_range(self.period.currentData())
         load_async(self, lambda: self._service.get_insights(start, end), self.show_data)
@@ -143,6 +163,8 @@ class InsightsPanel(QWidget):
         self._show_earnings(data.get("earnings"))
         self._show_customers(data.get("customers"))
         self._show_cover(data.get("cover"))
+        self._show_ageing(data.get("ageing"))
+        self._show_care(data.get("care_reminders"))
 
     def _show_compare(self, compare) -> None:
         if compare is None:
@@ -190,3 +212,27 @@ class InsightsPanel(QWidget):
             UNAVAILABLE if rows is None else "Soonest to run out first, from the average of the last 90 days. It does not allow for season."
         )
         _fill(self.cover, [[r["name"], r.get("sku") or "", str(r["free_stock"]), str(r["sold_in_window"]), str(r["days_left"])] for r in rows or []])
+
+    def _show_ageing(self, data) -> None:
+        if data is None:
+            self.ageing_note.setText(UNAVAILABLE)
+            _fill(self.cust_ageing, [])
+            _fill(self.sup_ageing, [])
+            return
+        c, s = data["customers"], data["suppliers"]
+        cb, sb = c["buckets"], s["buckets"]
+        self.ageing_note.setText(
+            f"Owed to us: {_money(c['total'])} (0-30d: {_money(cb['0_30'])}, 31-60d: {_money(cb['31_60'])}, 61-90d: {_money(cb['61_90'])}, 90+d: {_money(cb['90_plus'])})\n"
+            f"We owe suppliers: {_money(s['total'])} (0-30d: {_money(sb['0_30'])}, 31-60d: {_money(sb['31_60'])}, 61-90d: {_money(sb['61_90'])}, 90+d: {_money(sb['90_plus'])})"
+        )
+        _fill(self.cust_ageing, [[r["reference"], r["name"], r.get("phone") or "", str(r["days"]), _money(r["due"])] for r in c["rows"]])
+        _fill(self.sup_ageing, [[r["reference"], r["name"], r.get("phone") or "", str(r["days"]), _money(r["due"])] for r in s["rows"]])
+
+    def _show_care(self, rows) -> None:
+        self.care_note.setText(
+            UNAVAILABLE if rows is None else "Past buyers at 6 months or 1 year since delivery—ideal for wood-care & re-polish follow-ups."
+        )
+        _fill(self.care_table, [
+            [r["order_number"], r["customer_name"], r["phone"], "6 months" if r["milestone"] == "6_months" else "1 year", r["delivered_on"], r["message"]]
+            for r in rows or []
+        ])
