@@ -39,6 +39,20 @@ class ReportService:
         except Exception:  # forbidden, offline or an older server: the panel says it could not load
             return None
 
+    def download_gstr1_csv(self, start_date: str, end_date: str) -> bytes:
+        return self._api._get_file(
+            "/reports/gstr1",
+            self._token(),
+            params={"start_date": start_date, "end_date": end_date, "format": "csv"},
+        )
+
+    def download_gstr3b_csv(self, start_date: str, end_date: str) -> bytes:
+        return self._api._get_file(
+            "/reports/gstr3b",
+            self._token(),
+            params={"start_date": start_date, "end_date": end_date, "format": "csv"},
+        )
+
     def get_insights(self, start_date: str, end_date: str) -> dict:
         """The four sales insights for a period: compare, product earnings, customers, stock cover.
         Each is None when the server refuses it, is too old to have it, or cannot be reached."""
