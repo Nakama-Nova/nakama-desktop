@@ -30,6 +30,9 @@ TOURS = [
         "3.26.0",
         [
             ("Daily labour", "Accident register", "Press Accident register on Daily labour or Demolition. Note an injury, near miss or damage, come back to add treatment, days lost and the fix, close it, and print the register for the inspector."),
+        "3.28.0",
+        [
+            ("Bill History", "Goods that came back", "In Delivery challans, press Goods came back when carved or polished work returns. The list shows what is still out; the printed challan shows Back and Still out."),
         ],
     ),
     (
