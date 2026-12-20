@@ -13,13 +13,13 @@ The sidebar groups the screens, and each one shows only what the signed-in role 
 
 | Section | Screens |
 |---|---|
-| Selling | New Bill, Bill History, Orders, Buyers, Letters, Journal (website posts; a manager's needs the owner's approval) |
-| Stock and buying | Stock, Materials, Purchases, Places |
-| Workshop | 3D Lab, Restoration, Designs, Machines and tools |
-| People and pay | Tasks (kanban board for staff work, with a team view by who reports to whom), Attendance, Wages, Staff |
+| Selling | New Bill, Bill History (including delivery challans and goods-came-back tracking), Orders, Buyers, Letters (including purchase orders and staff exit papers), Journal (website posts and page editor; a manager's needs the owner's approval) |
+| Stock and buying | Stock, Materials, Purchases, Places (including printable stock counting sheets) |
+| Workshop | 3D Lab, Restoration, Designs, Machines and tools, Demolition (including accident register) |
+| People and pay | Tasks (kanban board for staff work, with a team view by who reports to whom), Attendance (including printable staff muster roll), Wages / Daily labour (month muster roll, wage register, accident register, ESI/PF files), Staff |
 | Money | Expenses, Profit, Budgets, Reports |
 
-Plus a Home dashboard, notifications, and in-app updates (below).
+Plus a Home dashboard, notifications, five languages with three text sizes, and in-app updates (below).
 
 **Offline.** A counter sale made with no server is saved in a local SQLite outbox (`data/nakama_local.db`) and pushed to `POST /sync/push` by a background sync every 60 seconds, in batches of 200. The server numbers the bill, so a printable bill appears only after the sale syncs. Pages show the last data they have, or an empty state, when the server is down. Other offline writes and a full local read cache are not built yet; see [docs/DESKTOP_BLUEPRINT.md](docs/DESKTOP_BLUEPRINT.md) for what is and is not covered.
 
