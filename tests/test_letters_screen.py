@@ -253,8 +253,8 @@ def test_the_owner_edits_the_letterhead(screen, fake, dialogs, monkeypatch):
 @pytest.mark.parametrize(
     "role,sees,kinds,void,letterhead",
     [
-        (UserRole.OWNER, True, {"quotation", "order_confirmation", "purchase_receipt", "completion_certificate", "offer_letter", "payslip", "experience_letter", "appointment_letter", "salary_certificate", "salary_revision", "warning_letter", "registration_details", "resignation_acceptance", "exit_checklist", "final_settlement"}, True, True),
-        (UserRole.MANAGER, True, {"quotation", "order_confirmation", "purchase_receipt", "payslip"}, False, False),
+        (UserRole.OWNER, True, {"quotation", "order_confirmation", "purchase_receipt", "purchase_order", "completion_certificate", "offer_letter", "payslip", "experience_letter", "appointment_letter", "salary_certificate", "salary_revision", "warning_letter", "registration_details", "resignation_acceptance", "exit_checklist", "final_settlement"}, True, True),
+        (UserRole.MANAGER, True, {"quotation", "order_confirmation", "purchase_receipt", "purchase_order", "payslip"}, False, False),
         (UserRole.SALES, True, {"quotation", "order_confirmation"}, False, False),
         (UserRole.ARTISAN, False, set(), False, False),
         (UserRole.ACHARI, False, set(), False, False),
@@ -376,3 +376,23 @@ def test_exit_papers_can_be_written_for_someone_who_has_left(qapp, fake, monkeyp
     monkeypatch.setattr(STAFF_PAPERS[kind], "exec", accept(STAFF_PAPERS[kind]))
     issue_letter(None, kind)
     assert next(c for c in fake if c[0] == "issue")[2]["user_id"] == "u9"
+
+
+def test_a_purchase_order_needs_a_supplier_and_goods_and_sends_quantity_unit_rate(qapp, dialogs):
+    from ui.letters_screen import PurchaseOrderDialog
+
+    d = PurchaseOrderDialog(None, [{"id": "s1", "name": "Mysore Timber", "phone": "9", "address": "Mysuru", "gstin": "29ABCDE1234F1Z5"}])
+    d.supplier.setCurrentIndex(d.supplier.findData("s1"))
+    assert (d.name.text(), d.gstin.text()) == ("Mysore Timber", "29ABCDE1234F1Z5")
+    d._check()
+    assert d.result() == 0 and "at least one line" in dialogs[-1][2]
+    d.lines.cellWidget(0, 0).setText("Teak plank 2 in")
+    d.lines.cellWidget(0, 1).setValue(12.5)
+    d.lines.cellWidget(0, 2).setText("cft")
+    d.lines.cellWidget(0, 3).setValue(4200)
+    data = d.get_data()
+    assert data["lines"] == [{"description": "Teak plank 2 in", "quantity": "12.500", "unit": "cft", "rate": 4200.0}]
+    assert data["supplier_id"] == "s1" and data["party_gstin"] == "29ABCDE1234F1Z5"
+    d.name.setText("")
+    d._check()
+    assert "which supplier" in dialogs[-1][2]

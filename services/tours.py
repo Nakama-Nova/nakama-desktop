@@ -18,6 +18,9 @@ TOURS = [
         "3.24.0",
         [
             ("Daily labour", "Month register", "Press Print month register on Today's sheet for the muster roll and wage register of that place and month, with a column to sign or put a thumb mark."),
+        "3.25.0",
+        [
+            ("Letters", "Purchase orders", "New letter now has Purchase order: pick the supplier, add goods with quantity, unit and rate, and print it with a place for the supplier to accept."),
         ],
     ),
     (
