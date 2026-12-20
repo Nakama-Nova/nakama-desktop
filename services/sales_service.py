@@ -213,6 +213,9 @@ class SalesService:
     def fetch_and_save_accident_register(self) -> Path:
         return self._download_pdf("/safety/register.pdf", "accident-register")
 
+    def fetch_and_save_staff_muster(self, month: str) -> Path:
+        return self._download_pdf(f"/attendance/register.pdf?month={month}", f"staff-muster-{month}")
+
     def _download_pdf(self, path: str, name: str) -> Path:
         try:
             pdf = self._api._get_file(path, self._token())
