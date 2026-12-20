@@ -49,6 +49,8 @@ class ReportService:
             ("earnings", "/reports/product-earnings", period),
             ("customers", "/reports/customers", period),
             ("cover", "/reports/stock-cover", None),
+            ("ageing", "/reports/ageing", None),
+            ("care_reminders", "/reports/care-reminders", None),
         ):
             try:
                 out[key] = self._api._get(path, self._token(), params=params, quiet=True)
