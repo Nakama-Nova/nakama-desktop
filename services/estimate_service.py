@@ -66,6 +66,9 @@ class EstimateService:
     def accept(self, estimate_id: str, body: dict) -> dict:
         return self._api._post(f"/estimates/{estimate_id}/accept", self._t(), json=body)
 
+    def convert(self, estimate_id: str) -> dict:
+        return self._api._post(f"/estimates/{estimate_id}/convert", self._t(), json={})
+
     def reject(self, estimate_id: str) -> dict:
         return self._api._post(f"/estimates/{estimate_id}/reject", self._t(), json={})
 

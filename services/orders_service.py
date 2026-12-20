@@ -171,3 +171,16 @@ class OrdersService:
 
     def update(self, order_id: str, data: dict) -> dict:
         return self._api._patch(f"/orders/{order_id}", self._t(), json=data)
+
+    def save_care_certificate_pdf(self, order: dict):
+        from services.printouts import save_pdf
+
+        num = order.get("order_number") or order["id"]
+        return save_pdf(
+            self._api,
+            self._t(),
+            f"/orders/{order['id']}/care-certificate",
+            f"{num}-care-certificate.pdf",
+            "care certificate",
+        )
+
