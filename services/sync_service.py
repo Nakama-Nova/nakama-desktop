@@ -144,6 +144,14 @@ class SyncService:
         if result is None:
             return {"error": "Pull sync failed"}
 
+        server_proto = result.get("sync_protocol_version")
+        if server_proto is not None and server_proto != 1:
+            logger.warning(
+                "Sync protocol version mismatch (client=1, server=%s); please update the desktop app.",
+                server_proto,
+            )
+            result["protocol_mismatch"] = True
+
         # Update last sync timestamp
         now = datetime.now(timezone.utc).isoformat()
         self._outbox.set_last_sync(now)

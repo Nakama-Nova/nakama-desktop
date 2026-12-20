@@ -317,6 +317,8 @@ class EstimatesScreen(QWidget):
             row.addWidget(_row_button("Edit", lambda: self._edit(e)))
             row.addWidget(_row_button("Quotation", lambda: self._quotation(e)))
             row.addWidget(_row_button("WhatsApp", lambda: webbrowser.open(dues.chat_link(e.get("party_phone"), dues.estimate_message(e)))))
+            if e.get("kind") in ("furniture", "carving"):
+                row.addWidget(_row_button("Convert to Order", lambda: self._convert_estimate(e)))
             row.addWidget(_row_button("Accept", lambda: self._accept_estimate(e)))
             row.addWidget(_row_button("Reject", lambda: self._reject(e)))
         row.addStretch()
@@ -358,6 +360,10 @@ class EstimatesScreen(QWidget):
             run_async(self._svc.places, ask, lambda err: QMessageBox.warning(self, "Estimates", reason(err)))
         else:
             ask([])
+
+    def _convert_estimate(self, e: dict):
+        if QMessageBox.question(self, "Estimates", f"Convert {e['number']} into a draft order now?") == QMessageBox.StandardButton.Yes:
+            self._run(lambda: self._svc.convert(e["id"]))
 
     def _reject(self, e: dict):
         if QMessageBox.question(self, "Estimates", f"Close {e['number']} as rejected?") == QMessageBox.StandardButton.Yes:

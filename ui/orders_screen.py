@@ -716,6 +716,10 @@ class OrdersScreen(QWidget):
         self.progress_btn.setStyleSheet(Theme.btn_secondary())
         self.progress_btn.clicked.connect(lambda _c=False: self._progress_photos())
         self.progress_btn.setVisible(False)
+        self.cert_btn = IconButton("📜  Care certificate")
+        self.cert_btn.setStyleSheet(Theme.btn_secondary())
+        self.cert_btn.clicked.connect(lambda _c=False: self._care_certificate())
+        self.cert_btn.setVisible(False)
         for b, slot in ((self.pay_btn, self._pay), (self.bill_btn, self._bill), (self.letter_btn, self._letter), (self.whatsapp_btn, self._whatsapp), (self.edit_btn, self._edit), (self.cancel_btn, self._cancel), (self.delete_btn, self._delete_order)):
             b.setStyleSheet(Theme.btn_secondary())
             b.clicked.connect(lambda _c=False, s=slot: s())
@@ -724,6 +728,7 @@ class OrdersScreen(QWidget):
         self.delete_btn.setVisible(False)
         actions.addWidget(self.photos_btn)
         actions.addWidget(self.progress_btn)
+        actions.addWidget(self.cert_btn)
         actions.addStretch()
         d.addLayout(actions)
         both = QHBoxLayout()
@@ -836,6 +841,7 @@ class OrdersScreen(QWidget):
         self.photos_btn.setVisible(photo_count(o) > 0)
         self.photos_btn.setText(f"🖼  Customer's photos ({photo_count(o)})")
         self.progress_btn.setVisible(o.get("status") != "cancelled")
+        self.cert_btn.setVisible(o.get("status") != "cancelled")
 
         step = NEXT_STEP.get(o["status"])
         self.next_btn.setVisible(bool(step) and self.can_manage)
@@ -1034,6 +1040,13 @@ class OrdersScreen(QWidget):
         letter = issue_letter(self, "order_confirmation", order=o) if o else None
         if letter:
             show_letter(letter)
+
+    @handle_permissions
+    def _care_certificate(self):
+        o = self._current
+        if not o:
+            return
+        SalesService.open_pdf(self._svc.save_care_certificate_pdf(o))
 
     @handle_permissions
     def _edit(self):
