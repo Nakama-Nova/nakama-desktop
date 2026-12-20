@@ -12,12 +12,16 @@ The server does the sums. A report it cannot give (an older server, or no connec
 in its own tab and the others still show.
 """
 
+import webbrowser
+
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QHeaderView, QLabel, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget
 
+from services.dues import chat_link
 from services.money import inr
 from services.money_service import PERIODS, period_range
 from ui.components.metric_card import MetricCard
+from ui.icons import IconButton
 from ui.theme import Colors, Theme
 from ui.workers import load_async
 
@@ -150,7 +154,9 @@ class InsightsPanel(QWidget):
         v = QVBoxLayout(page)
         self.care_note = _note()
         v.addWidget(self.care_note)
-        self.care_table = _table(["Order", "Customer", "Phone", "Milestone", "Delivered on", "Message"])
+        self.care_table = _table(["Order", "Customer", "Phone", "Milestone", "Delivered on", "Message", ""])
+        self.care_table.horizontalHeader().setSectionResizeMode(6, QHeaderView.ResizeMode.Fixed)
+        self.care_table.setColumnWidth(6, 130)
         v.addWidget(self.care_table)
         self.tabs.addTab(page, "Care reminders")
 
@@ -232,7 +238,18 @@ class InsightsPanel(QWidget):
         self.care_note.setText(
             UNAVAILABLE if rows is None else "Past buyers at 6 months or 1 year since delivery—ideal for wood-care & re-polish follow-ups."
         )
+        data = rows or []
         _fill(self.care_table, [
-            [r["order_number"], r["customer_name"], r["phone"], "6 months" if r["milestone"] == "6_months" else "1 year", r["delivered_on"], r["message"]]
-            for r in rows or []
+            [r["order_number"], r["customer_name"], r["phone"], "6 months" if r["milestone"] == "6_months" else "1 year", r["delivered_on"], r["message"], ""]
+            for r in data
         ])
+        for i, r in enumerate(data):
+            phone = (r.get("phone") or "").strip()
+            if phone:
+                btn = IconButton("💬 WhatsApp")
+                btn.setStyleSheet(Theme.btn_table_action())
+                btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                url = chat_link(phone, r.get("message") or "")
+                btn.clicked.connect(lambda _c=False, u=url: webbrowser.open(u))
+                self.care_table.setCellWidget(i, 6, btn)
+

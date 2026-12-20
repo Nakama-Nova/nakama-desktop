@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
     QFormLayout,
     QHBoxLayout,
     QHeaderView,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -106,7 +107,7 @@ class SetBudgetDialog(QDialog):
 
 
 class BudgetCard(Card):
-    def __init__(self, status: dict, can_set: bool, on_set):
+    def __init__(self, status: dict, can_set: bool, on_set, on_approve=None):
         super().__init__(f"{CATEGORY_WORDS.get(status['category'], status['category'])} · {period_label(status['period'], status['period_start'])}")
         amount = float(status["amount"]) if status.get("amount") is not None else 0.0
         spent = float(status.get("spent") or 0)
@@ -128,12 +129,22 @@ class BudgetCard(Card):
         )
         worth.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
         self.body.addWidget(worth)
+        btns = QHBoxLayout()
+        btns.setSpacing(8)
         self.set_btn = IconButton("✏️  Change budget" if amount else "➕  Set a budget")
         self.set_btn.setStyleSheet(Theme.btn_table_action())
         self.set_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.set_btn.setVisible(can_set)
         self.set_btn.clicked.connect(lambda: on_set(status))
-        self.body.addWidget(self.set_btn, 0, Qt.AlignmentFlag.AlignLeft)
+        btns.addWidget(self.set_btn)
+        if state == "over" and can_set and status.get("id") and on_approve:
+            self.approve_btn = IconButton("✅  Approve overrun…")
+            self.approve_btn.setStyleSheet(Theme.btn_table_action())
+            self.approve_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.approve_btn.clicked.connect(lambda: on_approve(status))
+            btns.addWidget(self.approve_btn)
+        btns.addStretch()
+        self.body.addLayout(btns)
 
 
 class BudgetsScreen(QWidget):
@@ -182,7 +193,7 @@ class BudgetsScreen(QWidget):
         self.table = _table(["Period", "For", "Budget", "Spent", "Left", "State", ""])
         hh = self.table.horizontalHeader()
         hh.setSectionResizeMode(self.COL_ACTIONS, QHeaderView.ResizeMode.Fixed)
-        self.table.setColumnWidth(self.COL_ACTIONS, 70 if self._is_owner else 0)
+        self.table.setColumnWidth(self.COL_ACTIONS, 120 if self._is_owner else 0)
         self.table.setColumnHidden(self.COL_ACTIONS, not self._is_owner)
         layout.addWidget(self.table, 1)
 
@@ -205,7 +216,7 @@ class BudgetsScreen(QWidget):
         self.grid = Grid12()
         self.layout().insertWidget(self.layout().indexOf(self.alert) + 1, self.grid)
         for status in current:
-            self.grid.add(BudgetCard(status, self._is_owner, self._set), lg=6, md=6, sm=12)
+            self.grid.add(BudgetCard(status, self._is_owner, self._set, self._approve_overrun), lg=6, md=6, sm=12)
 
         hot = [s for s in current if s.get("state") in ("warning", "over")]
         self.alert.setVisible(bool(hot))
@@ -238,7 +249,11 @@ class BudgetsScreen(QWidget):
                 t.setItem(i, c, _right(text) if c >= self.COL_AMOUNT else QTableWidgetItem(text))
             t.setItem(i, self.COL_STATE, _coloured(STATE_WORDS.get(s["state"], s["state"]), STATE_COLOURS.get(s["state"], Colors.TEXT_MUTED)))
             if self._is_owner and s.get("id"):
-                t.setCellWidget(i, self.COL_ACTIONS, action_buttons([("🗑️", lambda ss=s: self._delete(ss), "Remove this budget")]))
+                acts = []
+                if s.get("state") == "over":
+                    acts.append(("✅", lambda ss=s: self._approve_overrun(ss), "Approve extra budget for this overrun"))
+                acts.append(("🗑️", lambda ss=s: self._delete(ss), "Remove this budget"))
+                t.setCellWidget(i, self.COL_ACTIONS, action_buttons(acts))
             t.setRowHeight(i, 48)
 
     # ------------------------------------------------------------------ actions
@@ -248,6 +263,22 @@ class BudgetsScreen(QWidget):
         if d.exec() == QDialog.DialogCode.Accepted:
             category, period, start, amount, notes = d.get_data()
             self._svc.set_budget(category, period, start, amount, notes)
+            self.refresh_data()
+
+    @handle_permissions
+    def _approve_overrun(self, status: dict):
+        extra, ok = QInputDialog.getDouble(
+            self,
+            "Approve budget overrun",
+            f"Extra amount to add to {CATEGORY_WORDS.get(status['category'], status['category']).lower()} "
+            f"({period_label(status['period'], status['period_start']).lower()}) budget (₹):",
+            5000.0,
+            1.0,
+            100_000_000.0,
+            2,
+        )
+        if ok and extra > 0:
+            self._svc.approve_overrun(status["id"], extra)
             self.refresh_data()
 
     @handle_permissions

@@ -97,3 +97,11 @@ class RegistersService:
 
     def delete_budget(self, budget_id: str) -> bool:
         return self._api._delete(f"/budgets/{budget_id}", self._t())
+
+    def approve_overrun(self, budget_id: str, extra_amount: float) -> dict:
+        return self._api._post(
+            f"/budgets/{budget_id}/approve-overrun",
+            self._t(),
+            params={"extra_amount": str(extra_amount)},
+        )
+

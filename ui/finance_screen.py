@@ -15,6 +15,7 @@ from PyQt6.QtCore import QDate, Qt
 from PyQt6.QtWidgets import (
     QDateEdit,
     QDialog,
+    QFileDialog,
     QFrame,
     QHBoxLayout,
     QHeaderView,
@@ -396,6 +397,13 @@ class FinanceScreen(QWidget):
         v = QVBoxLayout(page)
         v.setContentsMargins(12, 12, 12, 12)
         v.setSpacing(10)
+        bar = QHBoxLayout()
+        bar.addStretch()
+        export_btn = IconButton("⬇  Export Trial Balance CSV")
+        export_btn.setStyleSheet(Theme.btn_secondary())
+        export_btn.clicked.connect(self._export_trial_csv)
+        bar.addWidget(export_btn)
+        v.addLayout(bar)
         self.trial_table = _table(["Code", "Account", "Type", "Debit", "Credit"])
         self.trial_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         v.addWidget(self.trial_table, 1)
@@ -440,11 +448,18 @@ class FinanceScreen(QWidget):
         v = QVBoxLayout(page)
         v.setContentsMargins(12, 12, 12, 12)
         v.setSpacing(10)
+        top = QHBoxLayout()
+        top.setSpacing(10)
         self.account_search = QLineEdit()
         self.account_search.setPlaceholderText("Search by code or name...")
         self.account_search.setStyleSheet(Theme.input_style())
         self.account_search.textChanged.connect(lambda _t: self._show_accounts())
-        v.addWidget(self.account_search)
+        top.addWidget(self.account_search, 1)
+        export_ledger_btn = IconButton("⬇  Export Ledger CSV")
+        export_ledger_btn.setStyleSheet(Theme.btn_secondary())
+        export_ledger_btn.clicked.connect(self._export_selected_ledger_csv)
+        top.addWidget(export_ledger_btn)
+        v.addLayout(top)
         self.accounts_table = _table(["Code", "Account", "Type", "Balance"])
         self.accounts_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.accounts_table.cellDoubleClicked.connect(self._open_ledger)
@@ -733,3 +748,39 @@ class FinanceScreen(QWidget):
             QMessageBox.warning(self, "Ledger", f"The ledger could not be read: {e}")
             return
         LedgerDialog(self, ledger).exec()
+
+    @handle_permissions
+    def _export_trial_csv(self) -> None:
+        _frm, to = self._range
+        default_name = f"trial-balance-{to.isoformat() if to else 'today'}.csv"
+        path, _ = QFileDialog.getSaveFileName(self, "Export Trial Balance CSV", default_name, "CSV (*.csv)")
+        if not path:
+            return
+        try:
+            raw = self._svc.export_trial_balance_csv(to)
+            with open(path, "wb") as f:
+                f.write(raw)
+            toast(self, "Trial balance CSV saved.")
+        except (APIError, OSError) as e:
+            QMessageBox.warning(self, "Export Trial Balance", str(e))
+
+    @handle_permissions
+    def _export_selected_ledger_csv(self) -> None:
+        row = self.accounts_table.currentRow()
+        shown = getattr(self, "_shown_accounts", [])
+        if not 0 <= row < len(shown):
+            QMessageBox.information(self, "Export Ledger", "Select an account row first, then click Export Ledger CSV.")
+            return
+        code = shown[row]["code"]
+        frm, to = self._range
+        path, _ = QFileDialog.getSaveFileName(self, f"Export Ledger {code}", f"ledger-{code}.csv", "CSV (*.csv)")
+        if not path:
+            return
+        try:
+            raw = self._svc.export_ledger_csv(code, frm, to)
+            with open(path, "wb") as f:
+                f.write(raw)
+            toast(self, f"Ledger {code} CSV saved.")
+        except (APIError, OSError) as e:
+            QMessageBox.warning(self, "Export Ledger", str(e))
+
