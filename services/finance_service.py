@@ -74,3 +74,12 @@ class FinanceService:
 
     def reverse_entry(self, entry_id: str, reason: str) -> dict:
         return self._api._post(f"/finance/entries/{entry_id}/reverse", Session.get_token(), json={"reason": reason})
+
+    def export_trial_balance_csv(self, as_of=None) -> bytes:
+        params = {"as_of": _iso(as_of)} if _iso(as_of) else None
+        return self._api._get_file("/finance/export/trial-balance", Session.get_token(), params=params)
+
+    def export_ledger_csv(self, code: str, date_from=None, date_to=None) -> bytes:
+        params = {k: v for k, v in {"from": _iso(date_from), "to": _iso(date_to)}.items() if v}
+        return self._api._get_file(f"/finance/export/ledger/{code}", Session.get_token(), params=params or None)
+

@@ -134,6 +134,12 @@ class TimberService:
     def summary(self) -> list:
         return self._api._get("/timber/summary", self._t()) or []
 
+    def yield_summary(self) -> dict | None:
+        try:
+            return self._api._get("/timber/yield-summary", self._t(), quiet=True) or {}
+        except Exception:
+            return None
+
     def receive(self, data: dict) -> dict:
         return self._api._post("/timber/lots", self._t(), json=data, quiet=True)
 

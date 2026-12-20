@@ -7,6 +7,10 @@ save it, and Save sends only what was changed. (The announcement, banner and rib
 in the Website editor.)
 """
 
+import webbrowser
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import (
     QCheckBox,
     QFormLayout,
@@ -26,6 +30,7 @@ from services.upi import valid_vpa
 from ui.icons import IconButton
 from ui.theme import Colors, Fonts, Theme
 from ui.till_screen import reason
+from ui.upi_dialog import qr_image
 from ui.workers import load_async, run_async
 
 OLD_SERVER = "The server needs an update before this screen can show the settings."
@@ -275,9 +280,31 @@ class ShopSettingsScreen(QWidget):
             view = data.get(group)
             if view and view.get("can_edit"):
                 self._add_group(group, tab, note, fields, view["values"])
+        self._add_downloads_tab(data)
         for i in range(self.tabs.count()):
             if self.tabs.tabText(i) == current:
                 self.tabs.setCurrentIndex(i)
+
+    def _add_downloads_tab(self, data: dict):
+        storefront_url = ""
+        for view in (data or {}).values():
+            vals = (view or {}).get("values") or {}
+            if vals.get("storefront_url"):
+                storefront_url = str(vals["storefront_url"]).rstrip("/")
+                break
+        downloads_url = f"{storefront_url}/downloads" if storefront_url else "https://vrikshastudios.com/downloads"
+        page, layout = _page()
+        layout.addRow(_muted("Scan this QR code with a phone camera to download the Vriksha Mobile APK or Desktop installer."))
+        qr_lbl = QLabel()
+        qr_lbl.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        qr_lbl.setPixmap(QPixmap.fromImage(qr_image(downloads_url)))
+        layout.addRow(QLabel("Install QR", styleSheet=Theme.label()), qr_lbl)
+        url_lbl = QLabel(downloads_url)
+        url_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addRow(QLabel("Download page", styleSheet=Theme.label()), url_lbl)
+        open_btn = _button("Open /downloads in browser", lambda: webbrowser.open(downloads_url))
+        layout.addRow(open_btn)
+        self.tabs.addTab(page, "App downloads")
 
     def _add_group(self, group, tab, note, fields, values):
         page, layout = _page()

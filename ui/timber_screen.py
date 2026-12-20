@@ -554,7 +554,7 @@ class TimberScreen(QWidget):
             species_id=self.f_species.currentData(), seasoning=self.f_season.currentData(),
             q=self.f_code.text().strip() or None,
         )
-        return places, species, grades, lots, self._svc.summary()
+        return places, species, grades, lots, self._svc.summary(), getattr(self._svc, "yield_summary", lambda: None)()
 
     def refresh_data(self):
         self._show(self._fetch())
@@ -576,17 +576,26 @@ class TimberScreen(QWidget):
         box.blockSignals(False)
 
     def _show(self, data):
-        self._places, self._species, self._grades, self._lots, summary = data
+        self._places, self._species, self._grades, self._lots, summary, ysum = data
         self._fill_filter(self.f_yard, "All yards", ((p["name"], p["id"]) for p in self._places))
         self._fill_filter(self.f_species, "All species", ((s["name"], s["id"]) for s in self._species))
         names = self._names()
         by_species: dict = {}
         for row in summary:
             by_species[row["species"]] = by_species.get(row["species"], Decimal(0)) + Decimal(str(row["cft"]))
-        self.summary.setText(
+        base_text = (
             "In the yards now: " + ",  ".join(f"{n} {c:.1f} cft ({ts.to_m3(c):.2f} m³)" for n, c in sorted(by_species.items()))
             if by_species else "Nothing in the yards yet. Receive a lot to start."
         )
+        if ysum and (ysum.get("logs_received_cft") or ysum.get("sawn_from_logs_cft") or ysum.get("issued_to_jobs_cft")):
+            pct = ysum.get("overall_yield_percent")
+            pct_str = f"{float(pct):.1f}%" if pct is not None else "—"
+            base_text += (
+                f"\nYield: logs received {float(ysum.get('logs_received_cft') or 0):.1f} cft"
+                f" · sawn {float(ysum.get('sawn_from_logs_cft') or 0):.1f} cft ({pct_str})"
+                f" · issued to jobs {float(ysum.get('issued_to_jobs_cft') or 0):.1f} cft"
+            )
+        self.summary.setText(base_text)
         self.table.setRowCount(len(self._lots))
         for r, lot in enumerate(self._lots):
             expired = lot.get("permit_expired")
