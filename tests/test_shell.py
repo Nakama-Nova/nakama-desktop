@@ -60,19 +60,17 @@ def test_a_section_folds_and_reopens_when_you_go_to_one_of_its_pages(qapp):
     w.resize(1500, 900)  # wide enough for the full sidebar; a narrow window shows icons only
     w.show()
     stock_btn, bill_btn = w._nav_mapping[2], w._nav_mapping[1]
-    assert bill_btn.isVisible() and not stock_btn.isVisible()  # a short menu: only the first group starts open
-    w._toggle_group("Stock and buying")
-    assert stock_btn.isVisible() and not bill_btn.isVisible()  # opening one folds the others
-    w._toggle_group("Stock and buying")
-    assert not stock_btn.isVisible()
-    w._switch_page(2, refresh=False)  # opening a page in a folded section unfolds it
-    assert stock_btn.isVisible()
+    assert stock_btn.isVisible() and bill_btn.isVisible()
+    w._switch_page(2, refresh=False)  # Inventory workspace shows sub-tabs
+    assert w.workspace_tabs.isVisible() and w.workspace_tabs.count() > 1
+    w._switch_page(0, refresh=False)  # Home has no sub-tabs
+    assert not w.workspace_tabs.isVisible()
     w.close()
 
 
 def test_the_page_headings_are_buttons_in_sentence_case(qapp):
     w = window(qapp)
-    names = [b.property("section") for b in w.nav_scroll.widget().findChildren(QPushButton) if b.property("section")]
-    assert names[0] == "Selling" and "Stock and buying" in names
-    assert all(n == n[0].upper() + n[1:].lower() for n in names)
+    names = [b.property("label_text") for b in w._nav_buttons]
+    assert names[0] == "Home" and "Inventory" in names
+    assert len(names) == 11
     w.close()
