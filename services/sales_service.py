@@ -203,6 +203,9 @@ class SalesService:
     def cancel_challan(self, challan_id: str, why: str) -> dict:
         return self._api._post(f"/challans/{challan_id}/cancel", self._token(), json={"reason": why})
 
+    def return_challan_goods(self, challan_id: str, line: int, quantity: str, note: str | None = None) -> dict:
+        return self._api._post(f"/challans/{challan_id}/returns", self._token(), json={"line": line, "quantity": quantity, "note": note})
+
     def fetch_and_save_challan(self, challan: dict) -> Path:
         return self._download_pdf(f"/challans/{challan['id']}/pdf", challan["number"])
 
