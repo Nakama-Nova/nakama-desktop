@@ -21,6 +21,9 @@ TOURS = [
         "3.25.0",
         [
             ("Letters", "Purchase orders", "New letter now has Purchase order: pick the supplier, add goods with quantity, unit and rate, and print it with a place for the supplier to accept."),
+        "3.26.0",
+        [
+            ("Daily labour", "Accident register", "Press Accident register on Daily labour or Demolition. Note an injury, near miss or damage, come back to add treatment, days lost and the fix, close it, and print the register for the inspector."),
         ],
     ),
     (

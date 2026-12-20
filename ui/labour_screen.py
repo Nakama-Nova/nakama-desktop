@@ -31,10 +31,12 @@ from services import labour_service as ls
 from services.money import inr
 from services.places_service import PlacesService
 from services.sales_service import BillPdfError, SalesService
+from services.safety_service import READ as SAFETY_READ
 from services.session import Session
 from ui.forms import toast
 from ui.icons import IconButton
 from ui.theme import Colors, Fonts, Theme
+from ui.safety_dialogs import open_register
 from ui.till_screen import reason
 from ui.workers import load_async, run_async
 
@@ -198,6 +200,10 @@ class LabourScreen(QWidget):
         title.setStyleSheet(Theme.heading(Fonts.HEADING_LG))
         head.addWidget(title)
         head.addStretch()
+        self.accidents_btn = _button("⚠  Accident register")
+        self.accidents_btn.clicked.connect(lambda _=False: open_register(self))
+        self.accidents_btn.setVisible(Session.can(SAFETY_READ))
+        head.addWidget(self.accidents_btn)
         refresh = _button("🔄  Refresh")
         refresh.clicked.connect(self.refresh_async)
         head.addWidget(refresh)

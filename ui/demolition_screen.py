@@ -26,6 +26,7 @@ from services import agreement_service as ag
 from services import demolition_service as ds
 from services.money import inr
 from services.places_service import PlacesService
+from services.safety_service import READ as SAFETY_READ
 from services.timber_service import TimberService
 from services.session import Session
 from ui.demolition_agreement import AgreementPanel, SignatureDialog, WaitingDialog
@@ -36,6 +37,7 @@ from ui.forms import toast
 from ui.icons import IconButton
 from ui.item_scan import open_file
 from ui.theme import Fonts, Theme
+from ui.safety_dialogs import open_register
 from ui.till_screen import reason
 from ui.workers import load_async, run_async
 
@@ -177,8 +179,12 @@ class DemolitionScreen(QWidget):
         self.print_unsold_btn = _button("Print unsold items")
         self.print_unsold_btn.clicked.connect(lambda _=False: self._print_list(self._svc.save_unsold_pdf))
         self.print_unsold_btn.setVisible(bool(Session.can(ds.WRITE)))
+        self.accidents_btn = _button("⚠  Accident register")
+        self.accidents_btn.clicked.connect(lambda _=False: open_register(self))
+        self.accidents_btn.setVisible(Session.can(SAFETY_READ))
         head.addWidget(self.waiting_btn)
         head.addWidget(self.signature_btn)
+        head.addWidget(self.accidents_btn)
         head.addWidget(self.print_all_btn)
         head.addWidget(self.print_unsold_btn)
         head.addWidget(refresh)
