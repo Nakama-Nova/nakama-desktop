@@ -554,7 +554,7 @@ class TimberScreen(QWidget):
             species_id=self.f_species.currentData(), seasoning=self.f_season.currentData(),
             q=self.f_code.text().strip() or None,
         )
-        return places, species, grades, lots, self._svc.summary(), self._svc.yield_summary()
+        return places, species, grades, lots, self._svc.summary(), getattr(self._svc, "yield_summary", lambda: None)()
 
     def refresh_data(self):
         self._show(self._fetch())
