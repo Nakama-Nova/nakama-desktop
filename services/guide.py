@@ -37,7 +37,7 @@ GUIDE = {
         "Ramesh owes ₹1,200. Search 'Ramesh', press Dues, then Remind on WhatsApp.",
     ),
     "Letters": (
-        "Official letters on the shop's letterhead: quotation, order confirmation, receipts, certificates and staff letters. Press New letter.",
+        "Official letters on the shop's letterhead: quotation, order confirmation, purchase order, receipts, certificates and staff letters. Press New letter.",
         "a temple asks the price of a carved door. New letter, choose Quotation, add the line, then Open PDF to print.",
     ),
     "Website editor": (
