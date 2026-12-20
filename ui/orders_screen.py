@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
     QComboBox,
     QDialog,
     QDoubleSpinBox,
+    QFileDialog,
     QFormLayout,
     QHBoxLayout,
     QHeaderView,
@@ -472,6 +473,125 @@ class PhotosDialog(QDialog):
         QVBoxLayout(self).addWidget(scroll)
 
 
+PROGRESS_STAGES = [
+    ("timber_selected", "Timber selected"),
+    ("rough_carving", "Rough carving"),
+    ("hand_finishing", "Hand finishing"),
+    ("polishing", "Polishing"),
+    ("ready", "Ready"),
+]
+
+
+class ProgressPhotosDialog(QDialog):
+    """View, upload, and remove workshop progress photos shown on /track."""
+
+    def __init__(self, svc: OrdersService, order: dict, can_manage: bool, parent=None):
+        super().__init__(parent)
+        self._svc = svc
+        self._order = order
+        self._can_manage = can_manage
+        self.setWindowTitle(f"Workshop progress · {order['order_number']}")
+        self.resize(740, 680)
+        root = QVBoxLayout(self)
+        if can_manage:
+            bar = QHBoxLayout()
+            self._stage = QComboBox()
+            for code, label in PROGRESS_STAGES:
+                self._stage.addItem(label, code)
+            self._stage.setCurrentIndex(1)
+            self._note = QLineEdit()
+            self._note.setPlaceholderText("Note for customer (optional)")
+            add_btn = QPushButton("Add photo…")
+            add_btn.setStyleSheet(Theme.btn_primary())
+            add_btn.clicked.connect(lambda _c=False: self._upload())
+            bar.addWidget(self._stage)
+            bar.addWidget(self._note, 1)
+            bar.addWidget(add_btn)
+            root.addLayout(bar)
+        self._inside = QWidget()
+        self._col = QVBoxLayout(self._inside)
+        scroll = QScrollArea(widgetResizable=True)
+        scroll.setWidget(self._inside)
+        root.addWidget(scroll, 1)
+        self._reload()
+
+    def _clear(self):
+        while self._col.count():
+            item = self._col.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+
+    def _reload(self):
+        self._clear()
+        try:
+            rows = self._svc.progress_photos(self._order["id"])
+        except APIError as exc:
+            self._col.addWidget(QLabel(APIError._plain(exc.detail)))
+            return
+        if not rows:
+            self._col.addWidget(QLabel("No workshop progress photos yet."))
+            self._col.addStretch()
+            return
+        labels = dict(PROGRESS_STAGES)
+        for p in rows:
+            hdr = QHBoxLayout()
+            stage_text = labels.get(p.get("stage", ""), p.get("stage", ""))
+            date_text = str(p.get("created_at") or "").split("T")[0]
+            hdr.addWidget(QLabel(f"<b>{stage_text}</b> · {date_text}"))
+            hdr.addStretch()
+            if self._can_manage:
+                rm = QPushButton("Remove")
+                rm.setStyleSheet(Theme.btn_secondary())
+                pid = p["id"]
+                rm.clicked.connect(lambda _c=False, photo_id=pid: self._remove(photo_id))
+                hdr.addWidget(rm)
+            self._col.addLayout(hdr)
+            if p.get("note"):
+                self._col.addWidget(QLabel(p["note"]))
+            img_label = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+            try:
+                data = self._svc.progress_photo_image(self._order["id"], p["id"])
+                pix = QPixmap()
+                if pix.loadFromData(data):
+                    if pix.width() > 660:
+                        pix = pix.scaledToWidth(660, Qt.TransformationMode.SmoothTransformation)
+                    img_label.setPixmap(pix)
+                else:
+                    img_label.setText("This picture could not be opened.")
+            except APIError:
+                img_label.setText("This picture could not be loaded.")
+            self._col.addWidget(img_label)
+        self._col.addStretch()
+
+    def _upload(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Choose progress photo",
+            "",
+            "Images (*.jpg *.jpeg *.png *.webp)",
+        )
+        if not path:
+            return
+        try:
+            self._svc.add_progress_photo(
+                self._order["id"],
+                path,
+                self._stage.currentData(),
+                self._note.text(),
+            )
+            self._note.clear()
+            self._reload()
+        except APIError as exc:
+            QMessageBox.warning(self, "Workshop progress", APIError._plain(exc.detail))
+
+    def _remove(self, photo_id: str):
+        try:
+            self._svc.delete_progress_photo(self._order["id"], photo_id)
+            self._reload()
+        except APIError as exc:
+            QMessageBox.warning(self, "Workshop progress", APIError._plain(exc.detail))
+
+
 class OrdersScreen(QWidget):
     COL_NO, COL_DATE, COL_CUSTOMER, COL_ITEMS, COL_AMOUNT, COL_PAID, COL_DUE, COL_STATUS, COL_DELIVERY = range(9)
 
@@ -592,6 +712,10 @@ class OrdersScreen(QWidget):
         self.photos_btn.setStyleSheet(Theme.btn_secondary())
         self.photos_btn.clicked.connect(lambda _c=False: self._photos())
         self.photos_btn.setVisible(False)
+        self.progress_btn = IconButton("📷  Progress photos")
+        self.progress_btn.setStyleSheet(Theme.btn_secondary())
+        self.progress_btn.clicked.connect(lambda _c=False: self._progress_photos())
+        self.progress_btn.setVisible(False)
         for b, slot in ((self.pay_btn, self._pay), (self.bill_btn, self._bill), (self.letter_btn, self._letter), (self.whatsapp_btn, self._whatsapp), (self.edit_btn, self._edit), (self.cancel_btn, self._cancel), (self.delete_btn, self._delete_order)):
             b.setStyleSheet(Theme.btn_secondary())
             b.clicked.connect(lambda _c=False, s=slot: s())
@@ -599,6 +723,7 @@ class OrdersScreen(QWidget):
             actions.addWidget(b)
         self.delete_btn.setVisible(False)
         actions.addWidget(self.photos_btn)
+        actions.addWidget(self.progress_btn)
         actions.addStretch()
         d.addLayout(actions)
         both = QHBoxLayout()
@@ -710,6 +835,7 @@ class OrdersScreen(QWidget):
         self.extra.setText("\n".join(extra))
         self.photos_btn.setVisible(photo_count(o) > 0)
         self.photos_btn.setText(f"🖼  Customer's photos ({photo_count(o)})")
+        self.progress_btn.setVisible(o.get("status") != "cancelled")
 
         step = NEXT_STEP.get(o["status"])
         self.next_btn.setVisible(bool(step) and self.can_manage)
@@ -764,6 +890,12 @@ class OrdersScreen(QWidget):
             QMessageBox.warning(self, "Customer's photos", APIError._plain(exc.detail))
             return
         PhotosDialog(o["order_number"], pictures, self).exec()
+
+    @handle_permissions
+    def _progress_photos(self):
+        o = self._current
+        if o:
+            ProgressPhotosDialog(self._svc, o, self.can_manage, self).exec()
 
     @handle_permissions
     def _whatsapp(self):
