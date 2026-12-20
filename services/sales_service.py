@@ -209,6 +209,8 @@ class SalesService:
     def fetch_and_save_challan(self, challan: dict) -> Path:
         return self._download_pdf(f"/challans/{challan['id']}/pdf", challan["number"])
 
+    def fetch_and_save_muster(self, place_id: str, month: str) -> Path:
+        return self._download_pdf(f"/labour/register.pdf?place_id={place_id}&month={month}", f"muster-{month}-{place_id[:8]}")
     def fetch_and_save_count_sheet(self, place_id: str) -> Path:
         return self._download_pdf(f"/stock/count-sheet.pdf?location_id={place_id}", f"stock-count-{place_id[:8]}")
     def fetch_and_save_muster(self, place_id: str, month: str) -> Path:
