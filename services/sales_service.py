@@ -206,6 +206,9 @@ class SalesService:
     def fetch_and_save_challan(self, challan: dict) -> Path:
         return self._download_pdf(f"/challans/{challan['id']}/pdf", challan["number"])
 
+    def fetch_and_save_accident_register(self) -> Path:
+        return self._download_pdf("/safety/register.pdf", "accident-register")
+
     def _download_pdf(self, path: str, name: str) -> Path:
         try:
             pdf = self._api._get_file(path, self._token())

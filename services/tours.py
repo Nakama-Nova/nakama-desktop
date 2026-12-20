@@ -12,6 +12,12 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "3.26.0",
+        [
+            ("Daily labour", "Accident register", "Press Accident register on Daily labour or Demolition. Note an injury, near miss or damage, come back to add treatment, days lost and the fix, close it, and print the register for the inspector."),
+        ],
+    ),
+    (
         "3.22.0",
         [
             ("Bill History", "Delivery challans", "Press Delivery challans for goods going out without a bill: a delivery, carving or polish sent out, or goods on approval. Type the lines or fill them from a bill, then print three copies."),
