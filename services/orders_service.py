@@ -103,6 +103,29 @@ class OrdersService:
         """One of the customer's pictures (1, 2 or 3)."""
         return self._api._get_file(f"/orders/{order_id}/photos/{number}", self._t())
 
+    def progress_photos(self, order_id: str) -> list[dict]:
+        """Workshop progress photos attached to an order."""
+        return self._api._get(f"/orders/{order_id}/progress-photos", self._t())
+
+    def progress_photo_image(self, order_id: str, photo_id: str) -> bytes:
+        return self._api._get_file(f"/orders/{order_id}/progress-photos/{photo_id}/image", self._t())
+
+    def add_progress_photo(
+        self, order_id: str, file_path: str, stage: str, note: str | None = None
+    ) -> dict:
+        fields = {"stage": stage}
+        if note and note.strip():
+            fields["note"] = note.strip()
+        return self._api._post_file(
+            f"/orders/{order_id}/progress-photos",
+            self._t(),
+            file_path,
+            fields=fields,
+        )
+
+    def delete_progress_photo(self, order_id: str, photo_id: str) -> None:
+        self._api._delete(f"/orders/{order_id}/progress-photos/{photo_id}", self._t())
+
     def online_payments(self) -> dict:
         """The Razorpay setup (owner). Secrets are never sent back, only whether they are saved."""
         return self._api._get("/online-payments/settings", self._t())
