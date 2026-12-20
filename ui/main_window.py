@@ -333,6 +333,18 @@ class MainWindow(QMainWindow):
         brand_text.addStretch()
         brand_layout.addLayout(brand_text, 1)
 
+        self._manual_compact: bool | None = None
+        self.collapse_btn = QPushButton("◀")
+        self.collapse_btn.setFixedSize(26, 26)
+        self.collapse_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.collapse_btn.setToolTip("Collapse / expand sidebar")
+        self.collapse_btn.setStyleSheet(
+            f"QPushButton {{ background: transparent; color: {Colors.RAIL_HEADING}; border: none; border-radius: 6px; font-size: 11px; }}"
+            f"QPushButton:hover {{ background: {Colors.RAIL_HOVER}; color: {Colors.RAIL_ACTIVE_TEXT}; }}"
+        )
+        self.collapse_btn.clicked.connect(lambda _=False: self._toggle_sidebar_manual())
+        brand_layout.addWidget(self.collapse_btn)
+
         sidebar_layout.addWidget(brand_container)
 
         # Nav buttons
@@ -549,7 +561,12 @@ class MainWindow(QMainWindow):
 
         # Show Home at once; its numbers load right after the window is on screen
         allowed = self._get_allowed_nav_items()
-        self._switch_page(allowed[0][2] if allowed else 0, refresh=False)  # Home, or the first page this role has
+        role_name = str(getattr(Session.get_role(), "value", Session.get_role()) or "").lower()
+        preferred = {"sales": "New Bill", "artisan": "Restoration", "worker": "Tasks"}.get(role_name)
+        start_idx = next((idx for _, lbl, idx in allowed if lbl == preferred), None) if preferred else None
+        if start_idx is None:
+            start_idx = allowed[0][2] if allowed else 0
+        self._switch_page(start_idx, refresh=False)  # role-aware landing page
         QTimer.singleShot(0, self._refresh_current)
 
         # ── Background sync ───────────────────────────
@@ -959,8 +976,14 @@ class MainWindow(QMainWindow):
         if refresh:
             self._refresh_current()
 
+    def _toggle_sidebar_manual(self):
+        self._manual_compact = not self._compact
+        self._set_compact(self._manual_compact)
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        if self._manual_compact is not None:
+            return
         compact = self.width() < COMPACT_BELOW
         if compact != self._compact:
             self._set_compact(compact)
@@ -968,6 +991,7 @@ class MainWindow(QMainWindow):
     def _set_compact(self, on: bool):
         """A narrow window gives the sidebar's room to the page: icons only, labels as tooltips."""
         self._compact = on
+        self.collapse_btn.setText("▶" if on else "◀")
         if on:  # icon-only first, then the rail narrows around it
             self._apply_compact_labels(True)
         self.sidebar.set_collapsed(on)  # glides; for a rail that is widening, the labels return when it settles

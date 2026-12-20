@@ -23,6 +23,7 @@ from PyQt6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLineEdit,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
@@ -595,10 +596,17 @@ class OrdersScreen(QWidget):
         for b, slot in ((self.pay_btn, self._pay), (self.bill_btn, self._bill), (self.letter_btn, self._letter), (self.whatsapp_btn, self._whatsapp), (self.edit_btn, self._edit), (self.cancel_btn, self._cancel), (self.delete_btn, self._delete_order)):
             b.setStyleSheet(Theme.btn_secondary())
             b.clicked.connect(lambda _c=False, s=slot: s())
-        for b in (self.next_btn, self.pay_btn, self.bill_btn, self.letter_btn, self.whatsapp_btn, self.edit_btn, self.cancel_btn, self.delete_btn):
+        for b in (self.next_btn, self.pay_btn, self.bill_btn):
             actions.addWidget(b)
         self.delete_btn.setVisible(False)
-        actions.addWidget(self.photos_btn)
+        self._more_box = QWidget(self)
+        self._more_box.setVisible(False)
+        for b in (self.letter_btn, self.whatsapp_btn, self.photos_btn, self.edit_btn, self.cancel_btn, self.delete_btn):
+            b.setParent(self._more_box)
+        self.more_btn = IconButton("More ▾")
+        self.more_btn.setStyleSheet(Theme.btn_secondary())
+        self.more_btn.clicked.connect(lambda _c=False: self._show_more_menu())
+        actions.addWidget(self.more_btn)
         actions.addStretch()
         d.addLayout(actions)
         both = QHBoxLayout()
@@ -753,6 +761,32 @@ class OrdersScreen(QWidget):
         self.delete_btn.setVisible(self._can_delete and not pays and o.get("status") in ("draft", "confirmed", "cancelled"))
 
     # ---------------------------------------------------------- actions
+    def _show_more_menu(self):
+        menu = QMenu(self)
+        for btn, text in (
+            (self.letter_btn, "Confirmation letter"),
+            (self.whatsapp_btn, "Send on WhatsApp"),
+            (self.photos_btn, self.photos_btn.text()),
+            (self.edit_btn, "Edit order"),
+        ):
+            if not btn.isHidden():
+                act = menu.addAction(text)
+                act.setEnabled(btn.isEnabled())
+                act.triggered.connect(btn.click)
+        if not self.cancel_btn.isHidden() or not self.delete_btn.isHidden():
+            if not menu.isEmpty():
+                menu.addSeparator()
+            for btn, text in (
+                (self.cancel_btn, "Cancel order"),
+                (self.delete_btn, "Delete order"),
+            ):
+                if not btn.isHidden():
+                    act = menu.addAction(text)
+                    act.setEnabled(btn.isEnabled())
+                    act.triggered.connect(btn.click)
+        if not menu.isEmpty():
+            menu.exec(self.more_btn.mapToGlobal(self.more_btn.rect().bottomLeft()))
+
     @handle_permissions
     def _photos(self):
         o = self._current
