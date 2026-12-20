@@ -12,6 +12,14 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "4.1.0",
+        [
+            ("Orders", "Workshop progress photos", "Open any order and press Progress photos to upload stage photos (timber selected, carving, polishing, ready) for customers to see on /track."),
+            ("Reports", "GSTR-1 & GSTR-3B exports", "In GST for the accountant, press GSTR-1 CSV or GSTR-3B CSV to download ready-to-file tax returns."),
+            ("Reports", "Ageing & care reminders", "Check the Ageing tab for who owes whom (0-30, 31-60, 61-90, 90+ days) and Care reminders for 6-month and 1-year wood-care follow-ups."),
+        ],
+    ),
+    (
         "4.0.0",
         [
             ("Places", "Stock counting sheet", "Pick a place and press Print count sheet. Write what you really count beside each name, then compare it with the screen."),
