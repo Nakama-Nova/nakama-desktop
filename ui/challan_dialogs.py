@@ -42,6 +42,16 @@ def _number(text: str) -> str:
     return text.replace(",", "").replace("₹", "").strip()
 
 
+def still_out(challan: dict) -> str:
+    """What has not come back, for work sent out or goods on approval; blank for the rest."""
+    if challan.get("cancelled_at") or challan.get("reason") not in ("job_work", "approval"):
+        return ""
+    open_lines = [x for x in challan.get("lines", []) if float(x.get("returned") or 0) < float(x["quantity"])]
+    if not open_lines:
+        return "All back"
+    return f"{len(open_lines)} of {len(challan['lines'])} lines"
+
+
 def bill_lines(items: list[dict]) -> list[list[str]]:
     """A bill's lines as challan rows. Timber is counted in its own unit (cft, rft...)."""
     rows = []
@@ -211,15 +221,18 @@ class ChallansDialog(QDialog):
         self.search.setStyleSheet(Theme.input_style())
         self.search.returnPressed.connect(self.load)
         root.addWidget(self.search)
-        self.table = _table(["Number", "Date", "Going to", "Reason", "Vehicle", "Cancelled"])
+        self.table = _table(["Number", "Date", "Going to", "Reason", "Vehicle", "Still out", "Cancelled"])
         self.table.doubleClicked.connect(lambda _i: self.print_it())
         root.addWidget(self.table)
         row = QHBoxLayout()
         new = _button("New challan…", Theme.btn_primary(), self.new)
         cancel = _button("Cancel challan…", Theme.btn_secondary(), self.cancel)
+        came_back = _button("Goods came back…", Theme.btn_secondary(), self.came_back)
+        came_back.setVisible(Session.can(ISSUE))
         new.setVisible(Session.can(ISSUE))
         cancel.setVisible(Session.can(CANCEL))
         row.addWidget(new)
+        row.addWidget(came_back)
         row.addWidget(_button("Print", Theme.btn_secondary(), self.print_it))
         row.addWidget(cancel)
         row.addStretch()
@@ -234,7 +247,7 @@ class ChallansDialog(QDialog):
             QMessageBox.warning(self, "Delivery challans", reason(exc))
             return
         words = dict((v, k) for k, v in REASONS)
-        _fill(self.table, [[c["number"], str(c["issued_on"]), c["party_name"], words.get(c["reason"], c["reason"]), c.get("vehicle_no") or "", c.get("cancel_reason") or ""] for c in self._rows])
+        _fill(self.table, [[c["number"], str(c["issued_on"]), c["party_name"], words.get(c["reason"], c["reason"]), c.get("vehicle_no") or "", still_out(c), c.get("cancel_reason") or ""] for c in self._rows])
 
     def _current(self) -> dict | None:
         row = self.table.currentRow()
@@ -261,6 +274,31 @@ class ChallansDialog(QDialog):
             self._svc.open_pdf(self._svc.fetch_and_save_challan(challan))
         except Exception as exc:
             QMessageBox.warning(self, "Delivery challan", reason(exc))
+
+    def came_back(self):
+        x = self._current()
+        if not x:
+            return
+        if x.get("cancelled_at"):
+            QMessageBox.information(self, "Delivery challans", "This challan was cancelled.")
+            return
+        names = [f"{i + 1}. {ln['description']}: {ln['quantity']} {ln['unit']} out, {ln.get('returned') or 0} back" for i, ln in enumerate(x["lines"])]
+        pick, ok = QInputDialog.getItem(self, "Goods came back", "Which goods?", names, 0, False)
+        if not ok:
+            return
+        index = names.index(pick)
+        qty, ok = QInputDialog.getDouble(self, "Goods came back", "How many came back?", 1, 0.001, 1000000, 3)
+        if not ok:
+            return
+        note, ok = QInputDialog.getText(self, "Goods came back", "Note (optional, e.g. polished, two damaged)")
+        if not ok:
+            return
+        try:
+            self._svc.return_challan_goods(x["id"], index, f"{qty:.3f}", note.strip() or None)
+        except Exception as exc:
+            QMessageBox.warning(self, "Delivery challans", reason(exc))
+            return
+        self.load()
 
     def cancel(self):
         x = self._current()

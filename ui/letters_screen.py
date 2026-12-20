@@ -14,6 +14,7 @@ from PyQt6.QtCore import QDate, Qt, QTimer
 from PyQt6.QtWidgets import (
     QComboBox,
     QDialog,
+    QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
@@ -306,6 +307,103 @@ class PurchaseReceiptDialog(QDialog):
             "paid_on": iso(self.paid_on),
             "method": self.method.currentData(),
             "reference": _none(self.reference.text()),
+            "notes": _none(self.notes.toPlainText()),
+        }
+
+
+class PurchaseOrderDialog(QDialog):
+    """An order to a supplier: who, what goods in what quantity and unit at what rate, and when."""
+
+    def __init__(self, parent, suppliers: list[dict]):
+        super().__init__(parent)
+        self._suppliers = {s["id"]: s for s in suppliers}
+        form = _form_dialog(self, "New purchase order", 680)
+        self.supplier = _combo()
+        self.supplier.addItem("A supplier not in the list", None)
+        for s in suppliers:
+            self.supplier.addItem(f"{s['name']}  {s.get('phone') or ''}".strip(), s["id"])
+        self.supplier.currentIndexChanged.connect(self._picked)
+        self.name = _line(placeholder="name of the supplier")
+        self.phone = _line()
+        self.address = _line()
+        self.gstin = _line(placeholder="optional")
+        self.lines = _table(["Goods", "Qty", "Unit", "Rate"], 0)
+        self.lines.setMaximumHeight(190)
+        add = IconButton("➕  Add a line")
+        add.setStyleSheet(Theme.btn_secondary())
+        add.clicked.connect(lambda _c=False: self._add_line())
+        drop = IconButton("Remove last")
+        drop.setStyleSheet(Theme.btn_secondary())
+        drop.clicked.connect(self._remove_last)
+        buttons = QHBoxLayout()
+        buttons.addWidget(add)
+        buttons.addWidget(drop)
+        buttons.addStretch()
+        self.deliver_by = date_edit()
+        self.deliver_by.setDate(QDate.currentDate().addDays(7))
+        self.deliver_to = _line(placeholder="optional, e.g. our Puttur godown")
+        self.terms = _line(placeholder="optional, e.g. 50% advance, balance on delivery")
+        self.notes = _text("grade, size, anything the supplier should know", 54)
+        _rows(form, [("Supplier", self.supplier), ("Name *", self.name), ("Phone", self.phone), ("Address", self.address), ("GSTIN", self.gstin)])
+        form.addRow(QLabel("Goods", styleSheet=Theme.subheading()))
+        form.addRow(self.lines)
+        form.addRow(buttons)
+        _rows(form, [("Deliver by", self.deliver_by), ("Deliver to", self.deliver_to), ("Payment", self.terms), ("Notes", self.notes)])
+        form.addRow(dialog_buttons(self, "Issue order"))
+        self._add_line()
+
+    def _picked(self, _i=0):
+        s = self._suppliers.get(self.supplier.currentData())
+        if s:
+            self.name.setText(s["name"])
+            self.phone.setText(s.get("phone") or "")
+            self.address.setText(s.get("address") or "")
+            self.gstin.setText(s.get("gstin") or "")
+
+    def _add_line(self):
+        r = self.lines.rowCount()
+        self.lines.insertRow(r)
+        qty = QDoubleSpinBox()
+        qty.setRange(0, 1000000)
+        qty.setDecimals(3)
+        qty.setStyleSheet(Theme.input_style())
+        unit = _line("nos")
+        for col, widget in enumerate((_line(placeholder="e.g. Teak plank 2 in"), qty, unit, money_spin())):
+            self.lines.setCellWidget(r, col, widget)
+        self.lines.setRowHeight(r, 44)
+
+    def _remove_last(self):
+        if self.lines.rowCount() > 1:
+            self.lines.removeRow(self.lines.rowCount() - 1)
+
+    def _lines(self) -> list[dict]:
+        out = []
+        for r in range(self.lines.rowCount()):
+            text = self.lines.cellWidget(r, 0).text().strip()
+            qty = self.lines.cellWidget(r, 1).value()
+            if text and qty > 0:
+                out.append({"description": text, "quantity": f"{qty:.3f}", "unit": self.lines.cellWidget(r, 2).text().strip() or "nos", "rate": round(self.lines.cellWidget(r, 3).value(), 2)})
+        return out
+
+    def _check(self):
+        if not self.name.text().strip():
+            QMessageBox.warning(self, "Check the form", "Say which supplier the order is for.")
+        elif not self._lines():
+            QMessageBox.warning(self, "Check the form", "Add at least one line with goods and a quantity.")
+        else:
+            self.accept()
+
+    def get_data(self) -> dict:
+        return {
+            "supplier_id": self.supplier.currentData(),
+            "party_name": self.name.text().strip(),
+            "party_phone": _none(self.phone.text()),
+            "party_address": _none(self.address.text()),
+            "party_gstin": _none(self.gstin.text()),
+            "lines": self._lines(),
+            "deliver_by": iso(self.deliver_by),
+            "deliver_to": _none(self.deliver_to.text()),
+            "payment_terms": _none(self.terms.text()),
             "notes": _none(self.notes.toPlainText()),
         }
 
@@ -696,6 +794,8 @@ def issue_letter(parent, kind: str, order: dict | None = None, restoration: dict
         dialog = OrderConfirmationDialog(parent, orders)
     elif kind == "purchase_receipt":
         dialog = PurchaseReceiptDialog(parent, StockService().rows("suppliers"), InventoryService().get_items(allow_cached=True) or [])
+    elif kind == "purchase_order":
+        dialog = PurchaseOrderDialog(parent, StockService().rows("suppliers"))
     elif kind in ("offer_letter", "appointment_letter", "experience_letter") or kind in STAFF_PAPERS:
         users = StaffService().users()
         # someone who has left still needs a salary certificate or an experience letter

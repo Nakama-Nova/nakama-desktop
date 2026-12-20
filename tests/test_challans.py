@@ -51,3 +51,31 @@ def test_fill_from_a_bill_then_save(app, monkeypatch):
     d.save()
     assert svc.sent["sale_id"] == "s1" and svc.sent["party_name"] == "Asha"
     assert svc.sent["lines"][0] == {"description": "Teak door", "quantity": "2", "unit": "pcs", "value": "18000.00"}
+
+
+def test_what_is_still_out_and_recording_a_return(app, monkeypatch):
+    from services.session import Session
+
+    out = {"reason": "job_work", "lines": [{"quantity": "2", "returned": "2"}, {"quantity": "3", "returned": "1"}]}
+    assert challan_dialogs.still_out(out) == "1 of 2 lines"
+    assert challan_dialogs.still_out({**out, "lines": out["lines"][:1]}) == "All back"
+    assert challan_dialogs.still_out({**out, "reason": "delivery"}) == ""
+    assert challan_dialogs.still_out({**out, "cancelled_at": "2026-12-01"}) == ""
+
+    class Challans(Svc):
+        def challans(self, search=""):
+            return [{"id": "c1", "number": "DC-1", "issued_on": "2026-12-01", "party_name": "Ravi", "reason": "job_work", "vehicle_no": None, **out, "lines": [{"description": "Door", "unit": "pcs", "quantity": "3", "returned": "1"}]}]
+
+        def return_challan_goods(self, challan_id, line, quantity, note=None):
+            self.sent = (challan_id, line, quantity, note)
+
+    monkeypatch.setattr(Session, "_allowed", ["*"])
+    svc = Challans()
+    d = challan_dialogs.ChallansDialog(None, svc)
+    assert d.table.item(0, 5).text() == "1 of 1 lines"
+    monkeypatch.setattr(challan_dialogs.QInputDialog, "getItem", lambda *a: (a[3][0], True))
+    monkeypatch.setattr(challan_dialogs.QInputDialog, "getDouble", lambda *a: (2.0, True))
+    monkeypatch.setattr(challan_dialogs.QInputDialog, "getText", lambda *a: ("polished", True))
+    d.table.selectRow(0)
+    d.came_back()
+    assert svc.sent == ("c1", 0, "2.000", "polished")

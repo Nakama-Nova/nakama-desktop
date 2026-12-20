@@ -32,6 +32,7 @@ _TIMBER_BOSS = _TIMBER_VIEW + (
     "timber:lot:receive", "timber:lot:move", "timber:lot:issue", "timber:master:write",
 )
 _STATUTORY_BOSS = ("statutory:payroll:read", "statutory:structure:write")
+_SAFETY_BOSS = ("safety:incident:read", "safety:incident:write")
 _LABOUR_BOSS = ("labour:casual:read", "labour:casual:mark", "labour:casual:write", "labour:casual:pay")
 _FLOOR_VIEW = ("items:item:read", "attendance:record:read_own")
 _PRODUCTION_BOSS = (
@@ -55,7 +56,7 @@ _LAB_BOSS = (
 _ARTISAN = ("lab:part:read", "restoration:project:access", "scans:job:work", "assets:file:read")
 _DOCS_DESK = ("letters:quotation:issue", "letters:order_confirmation:issue")
 _DOCS_BOSS = _DOCS_DESK + (
-    "letters:terms:write", "letters:purchase_receipt:issue", "letters:payslip:issue", "budgets:budget:read", "reports:report:read",
+    "letters:terms:write", "letters:purchase_receipt:issue", "letters:purchase_order:issue", "letters:payslip:issue", "budgets:budget:read", "reports:report:read",
     "reports:dashboard:read",
 )
 _TASKS = ("tasks:task:work",)  # everyone but the accountant
@@ -78,7 +79,7 @@ BUILTIN_ACTIONS: dict[str, tuple[str, ...]] = {
     "manager": (
         ("finance:ledger:read", "sales:estimate:read", "sales:estimate:write", "iam:role:read", "iam:role:write", "iam:user_role:assign")
         + _PAYMASTER + _ATTENDANCE_BOSS + _SALES_BOSS + _PRODUCTION_BOSS
-        + _LAB_BOSS + _DOCS_BOSS + _PEOPLE_BOSS + _TIMBER_BOSS + _STATUTORY_BOSS + _LABOUR_BOSS + ("leave:request:create", "leave:request:approve", "leave:request:read_all") + _TASKS
+        + _LAB_BOSS + _DOCS_BOSS + _PEOPLE_BOSS + _TIMBER_BOSS + _STATUTORY_BOSS + _LABOUR_BOSS + _SAFETY_BOSS + ("leave:request:create", "leave:request:approve", "leave:request:read_all") + _TASKS
     ),
     "accountant": _ACCOUNTANT_VIEW,
     "sales": (
