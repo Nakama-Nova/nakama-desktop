@@ -68,6 +68,16 @@ class GstSummaryPanel(QFrame):
         self.csv_btn.setEnabled(False)
         self.csv_btn.clicked.connect(self._save_csv)
         head.addWidget(self.csv_btn)
+        self.gstr1_btn = QPushButton("GSTR-1 CSV…")
+        self.gstr1_btn.setStyleSheet(Theme.btn_secondary())
+        self.gstr1_btn.setEnabled(False)
+        self.gstr1_btn.clicked.connect(lambda: self._save_gstr("gstr1"))
+        head.addWidget(self.gstr1_btn)
+        self.gstr3b_btn = QPushButton("GSTR-3B CSV…")
+        self.gstr3b_btn.setStyleSheet(Theme.btn_secondary())
+        self.gstr3b_btn.setEnabled(False)
+        self.gstr3b_btn.clicked.connect(lambda: self._save_gstr("gstr3b"))
+        head.addWidget(self.gstr3b_btn)
         root.addLayout(head)
         cards = QHBoxLayout()
         self.cards = {
@@ -116,7 +126,10 @@ class GstSummaryPanel(QFrame):
 
     def _show(self, data):
         self._data = data
-        self.csv_btn.setEnabled(bool(data))
+        enabled = bool(data)
+        self.csv_btn.setEnabled(enabled)
+        self.gstr1_btn.setEnabled(enabled)
+        self.gstr3b_btn.setEnabled(enabled)
         for key, card in self.cards.items():
             card.set_value(inr(float((data or {}).get(key) or 0)))
         self.note.setText("" if data else "The GST figures could not be loaded.")
@@ -130,4 +143,20 @@ class GstSummaryPanel(QFrame):
             with open(path, "w", encoding="utf-8-sig", newline="") as f:  # BOM so Excel reads the ₹-free text correctly
                 f.write(gst.summary_csv(self._data or {}, a.isoformat(), b.isoformat()))
         except OSError as exc:
+            QMessageBox.warning(self, "Could not save", str(exc))
+
+    def _save_gstr(self, kind: str):
+        a, b = self.dates()
+        path, _ = QFileDialog.getSaveFileName(self, f"Save {kind.upper()} CSV", f"{kind}-{a}-{b}.csv", "CSV (*.csv)")
+        if not path:
+            return
+        try:
+            raw = (
+                self._svc.download_gstr1_csv(a.isoformat(), b.isoformat())
+                if kind == "gstr1"
+                else self._svc.download_gstr3b_csv(a.isoformat(), b.isoformat())
+            )
+            with open(path, "wb") as f:
+                f.write(raw)
+        except Exception as exc:
             QMessageBox.warning(self, "Could not save", str(exc))
