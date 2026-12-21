@@ -115,7 +115,8 @@ EMPTY_STATES = {
     "Orders": ("No orders yet", "Orders from the counter and from the website will appear here.", "horse"),
     "Buyers": ("No buyers yet", "Add a buyer to keep their name, phone and bills together.", "dark-horse"),
     "Estimates": ("No estimates yet", "Work out a price for an enquiry with New estimate.", "pillar"),
-    "Letters": ("No letters yet", "Quotes and letters you issue will be listed here.", "pillar"),
+    "Letters": ("No letters yet", "Quotes and customer letters you issue will be listed here.", "pillar"),
+    "Staff letters": ("No staff letters yet", "Offer, appointment, payslip, warning and exit letters you issue will be listed here.", "pillar"),
     "Journal": ("No posts yet", "Write one with New post. It shows on the website once published.", "temple"),
     "Stock": ("Nothing in stock yet", "Add your first product to start keeping stock.", "temple"),
     "Places": ("No stock counted at a place yet", "Move stock to a place, or receive a purchase there, and it will be listed here.", "horse"),
@@ -170,6 +171,7 @@ class MainWindow(QMainWindow):
         ("🧺", "Daily labour", 28),
         ("🧾", "Statutory pay", 26),
         ("👥", "Staff", 10),
+        ("📝", "Staff letters", 38),
         ("💸", "Expenses", 12),
         ("💹", "Profit", 13),
         ("🎯", "Budgets", 20),
@@ -187,7 +189,7 @@ class MainWindow(QMainWindow):
         "Selling": ["New Bill", "Till", "Bill History", "Orders", "Estimates", "Buyers", "Letters"],
         "Stock and buying": ["Stock", "Materials", "Timber", "Demolition", "Purchases", "Places"],
         "Workshop": ["Tasks", "Production", "3D Lab", "Restoration", "Designs", "Machines and tools"],
-        "People and pay": ["Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff"],
+        "People and pay": ["Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff", "Staff letters"],
         "Money": ["Expenses", "Profit", "Budgets", "Accounts", "Loans", "Reports"],
         "Website": ["Website editor", "Journal"],
         "Access": ["Shop settings", "Roles", "Activity", "Backup"],
@@ -200,7 +202,7 @@ class MainWindow(QMainWindow):
         ("📦", "Inventory", ["Stock", "Materials", "Timber", "Places", "Demolition"]),
         ("🔨", "Workshop", ["Tasks", "Production", "3D Lab", "Restoration", "Designs", "Machines and tools"]),
         ("🛒", "Purchases", ["Purchases"]),
-        ("👥", "Team & Pay", ["Staff", "Attendance", "Leave", "Wages", "Daily labour", "Statutory pay"]),
+        ("👥", "Team & Pay", ["Staff", "Attendance", "Leave", "Wages", "Daily labour", "Statutory pay", "Staff letters"]),
         ("💰", "Money", ["Expenses", "Profit", "Reports", "Accounts", "Budgets", "Loans"]),
         ("🌐", "Website", ["Website editor", "Journal"]),
         ("⚙️", "Settings", ["Shop settings", "Roles", "Activity", "Backup"]),
@@ -214,7 +216,7 @@ class MainWindow(QMainWindow):
         "Orders": ("sales:order:read",),
         "Estimates": ("sales:estimate:read",),
         "Buyers": ("sales:customer:read",),
-        "Letters": ("letters:quotation:issue", "letters:order_confirmation:issue", "letters:purchase_receipt:issue", "letters:completion_certificate:issue"),
+        "Letters": ("letters:quotation:issue", "letters:order_confirmation:issue", "letters:purchase_receipt:issue", "letters:purchase_order:issue", "letters:completion_certificate:issue"),
         "Journal": ("site:journal:write",),
         "Website editor": ("site:content:manage",),
         "Tasks": ("tasks:task:work",),
@@ -233,6 +235,19 @@ class MainWindow(QMainWindow):
         "Statutory pay": ("statutory:payroll:read",),
         "Wages": ("payroll:records:read_all",),  # plus the self-service rule in _can_see
         "Staff": ("people:user:create", "people:user:update"),
+        "Staff letters": (
+            "letters:offer_letter:issue",
+            "letters:payslip:issue",
+            "letters:experience_letter:issue",
+            "letters:appointment_letter:issue",
+            "letters:salary_certificate:issue",
+            "letters:salary_revision:issue",
+            "letters:warning_letter:issue",
+            "letters:registration_details:issue",
+            "letters:resignation_acceptance:issue",
+            "letters:exit_checklist:issue",
+            "letters:final_settlement:issue",
+        ),
         "Expenses": ("expenses:expense:write", "expenses:expense:read"),
         "Profit": ("items:cost:read",),
         "Budgets": ("budgets:budget:read",),
@@ -482,7 +497,8 @@ class MainWindow(QMainWindow):
         self.restoration_view = RestorationScreen()
         self.orders_view = OrdersScreen()
         self.designs_view = DesignsScreen()
-        self.letters_view = LettersScreen()
+        self.letters_view = LettersScreen(scope="customer")
+        self.staff_letters_view = LettersScreen(scope="staff")
         self.estimates_view = EstimatesScreen()
         self.places_view = PlacesScreen()
         self.machines_view = MachinesScreen()
@@ -542,6 +558,7 @@ class MainWindow(QMainWindow):
         self.content_stack.addWidget(self.estimates_view)  # 35
         self.content_stack.addWidget(self.website_view)  # 36
         self.content_stack.addWidget(self.shop_settings_view)  # 37
+        self.content_stack.addWidget(self.staff_letters_view)  # 38
 
         Theme.stripe_tables(self)
         self._decorate_empty_states()

@@ -120,6 +120,10 @@ GUIDE = {
         "Who works here and can sign in. Add staff gives a name, username, role and pay; More has the other actions.",
         "a new salesman joins. Add staff, choose the sales role and enter his daily wage.",
     ),
+    "Staff letters": (
+        "HR and staff letters on the shop letterhead: offer, appointment, payslip, salary revision, warning, experience and settlement letters.",
+        "issue an offer letter or payslip for a team member with New letter.",
+    ),
     "Expenses": (
         "Money going out that is not timber or wages, such as rent, power and transport. Press Add expense.",
         "the power bill is ₹2,400. Add expense, choose the heading and the business, enter 2400 and save.",

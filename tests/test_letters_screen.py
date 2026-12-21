@@ -267,9 +267,10 @@ def test_each_role_gets_only_its_letters(qapp, fake, monkeypatch, role, sees, ki
     w._sync_timer.stop()
     assert ("Letters" in [label for _, label, _ in w._get_allowed_nav_items()]) is sees
     if sees:
-        s = w.letters_view
-        assert set(s.new_actions) == kinds
-        assert s.void_btn.isHidden() is not void and s.head_btn.isHidden() is not letterhead
+        customer_kinds = {"quotation", "order_confirmation", "purchase_receipt", "purchase_order", "completion_certificate"}
+        assert set(w.letters_view.new_actions) == (kinds & customer_kinds)
+        assert set(w.staff_letters_view.new_actions) == (kinds - customer_kinds)
+        assert w.letters_view.void_btn.isHidden() is not void and w.letters_view.head_btn.isHidden() is not letterhead
 
 
 # ------------------------------------------------------- buttons on other screens
