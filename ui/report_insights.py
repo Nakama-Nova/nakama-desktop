@@ -160,6 +160,14 @@ class InsightsPanel(QWidget):
         v.addWidget(self.care_table)
         self.tabs.addTab(page, "Care reminders")
 
+        page = QWidget()
+        v = QVBoxLayout(page)
+        self.partner_note = _note()
+        v.addWidget(self.partner_note)
+        self.partner_table = _table(["Partner / Architect", "Orders", "Order total", "Avg %", "Commission"])
+        v.addWidget(self.partner_table)
+        self.tabs.addTab(page, "Partner commissions")
+
     def refresh(self) -> None:
         start, end = period_range(self.period.currentData())
         load_async(self, lambda: self._service.get_insights(start, end), self.show_data)
@@ -171,6 +179,7 @@ class InsightsPanel(QWidget):
         self._show_cover(data.get("cover"))
         self._show_ageing(data.get("ageing"))
         self._show_care(data.get("care_reminders"))
+        self._show_partners(data.get("partners"))
 
     def _show_compare(self, compare) -> None:
         if compare is None:
@@ -252,4 +261,19 @@ class InsightsPanel(QWidget):
                 url = chat_link(phone, r.get("message") or "")
                 btn.clicked.connect(lambda _c=False, u=url: webbrowser.open(u))
                 self.care_table.setCellWidget(i, 6, btn)
+
+    def _show_partners(self, rows) -> None:
+        self.partner_note.setText(
+            UNAVAILABLE if rows is None else "Architect, interior designer, and temple-trust partner orders and commissions."
+        )
+        _fill(self.partner_table, [
+            [
+                r.get("partner_name") or "",
+                str(r.get("order_count") or 0),
+                _money(r.get("total_amount")),
+                f"{float(r.get('avg_commission_pct') or 0):g}%",
+                _money(r.get("commission_amount")),
+            ]
+            for r in rows or []
+        ])
 

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import requests
 
-from services import api_client
+from services import api_client, saved_lists
 from services.api_client import APIClient, APIError
 from services.session import Session
 
@@ -54,7 +54,15 @@ class StockService:
     # ----- categories, suppliers (same shape: list / save / delete)
     def rows(self, kind: str) -> list:
         """kind: 'categories' | 'suppliers'"""
-        return self._api._get_all(f"/{kind}/", self._t(), page=200)
+        cache = Path("data") / f"{kind}_cache.json"
+        try:
+            data = self._api._get_all(f"/{kind}/", self._t(), page=200)
+        except APIError:
+            data = None
+        if data is not None:
+            saved_lists.save(cache, data)
+            return data
+        return saved_lists.read(cache) or []
 
     def save_row(self, kind: str, data: dict, row_id: str | None = None) -> dict:
         if row_id:
@@ -86,7 +94,15 @@ class StockService:
 
     # ----- raw materials
     def materials(self) -> list:
-        return self._api._get_all("/raw-materials/", self._t())
+        cache = Path("data") / "materials_cache.json"
+        try:
+            data = self._api._get_all("/raw-materials/", self._t())
+        except APIError:
+            data = None
+        if data is not None:
+            saved_lists.save(cache, data)
+            return data
+        return saved_lists.read(cache) or []
 
     def create_material(self, data: dict) -> dict:
         return self._api._post("/raw-materials/", self._t(), json=data)

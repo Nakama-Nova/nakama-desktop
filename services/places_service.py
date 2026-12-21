@@ -6,10 +6,14 @@ not been placed yet, and moving stock from one place to another. Owner and manag
 stock; sales staff can look. The server enforces it.
 """
 
-from services.api_client import APIClient
+from pathlib import Path
+
+from services import saved_lists
+from services.api_client import APIClient, APIError
 from services.session import Session
 
 NOT_PLACED = "Not placed yet"
+PLACES_CACHE = Path("data") / "places_cache.json"
 
 
 class PlacesService:
@@ -21,7 +25,14 @@ class PlacesService:
 
     # ----- the places themselves
     def places(self) -> list:
-        return self._api._get("/plant-units/", self._t()) or []
+        try:
+            rows = self._api._get("/plant-units/", self._t())
+        except APIError:
+            rows = None
+        if rows is not None:
+            saved_lists.save(PLACES_CACHE, rows)
+            return rows
+        return saved_lists.read(PLACES_CACHE) or []
 
     def locate(self, latitude: float, longitude: float) -> dict:
         """Which place a point counts as ({"plant_unit_id": None} means off site), for trying an outline."""
