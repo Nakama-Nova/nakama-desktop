@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QHeaderView, QLabel, QTableW
 
 from services.money import inr
 from services.money_service import PERIODS, period_range
+from ui.components.charts import GroupedBarChart, HorizontalBarChart
 from ui.components.metric_card import MetricCard
 from ui.theme import Colors, Theme
 from ui.workers import load_async
@@ -100,6 +101,8 @@ class InsightsPanel(QWidget):
         for card in self.cards.values():
             cards.addWidget(card)
         v.addLayout(cards)
+        self.compare_chart = GroupedBarChart("Period comparison", "This period vs previous period")
+        v.addWidget(self.compare_chart)
         self.compare_note = _note()
         v.addWidget(self.compare_note)
         v.addStretch()
@@ -108,8 +111,10 @@ class InsightsPanel(QWidget):
         page = QWidget()
         v = QVBoxLayout(page)
         self.earnings_note = _note()
+        self.earnings_chart = HorizontalBarChart("Top earners", "Net earnings before tax (top 8 products)")
         self.earnings = _table(["Product", "Sold", "Revenue", "Cost", "Earned", "Margin"])
         v.addWidget(self.earnings_note)
+        v.addWidget(self.earnings_chart)
         v.addWidget(self.earnings)
         self.tabs.addTab(page, "Product earnings")
 
@@ -117,6 +122,8 @@ class InsightsPanel(QWidget):
         v = QVBoxLayout(page)
         self.customers_note = _note()
         v.addWidget(self.customers_note)
+        self.customers_chart = HorizontalBarChart("Top spenders", "Highest spending customers in period")
+        v.addWidget(self.customers_chart)
         v.addWidget(QLabel("Spend the most"))
         self.top = _table(["Buyer", "Phone", "Bills", "Spent", "Last bill"])
         v.addWidget(self.top)
@@ -129,8 +136,10 @@ class InsightsPanel(QWidget):
         page = QWidget()
         v = QVBoxLayout(page)
         self.cover_note = _note()
+        self.cover_chart = HorizontalBarChart("Stock cover urgency", "Days of free stock remaining (soonest to run out)")
         self.cover = _table(["Product", "Code", "Free stock", "Sold (90 days)", "Days left"])
         v.addWidget(self.cover_note)
+        v.addWidget(self.cover_chart)
         v.addWidget(self.cover)
         self.tabs.addTab(page, "Stock cover")
 
@@ -148,11 +157,20 @@ class InsightsPanel(QWidget):
         if compare is None:
             for card in self.cards.values():
                 card.set_value("—")
+            self.compare_chart.set_data([])
             self.compare_note.setText(UNAVAILABLE)
             return
         current, previous, change = compare["current"], compare["previous"], compare["change_pct"]
         for key, card in self.cards.items():
             card.set_value(str(current[key]) if key == "orders" else _money(current[key]))
+        self.compare_chart.set_data(
+            [
+                ("Revenue", float(current["revenue"] or 0), float(previous["revenue"] or 0), _money(current["revenue"]), _money(previous["revenue"])),
+                ("Avg bill", float(current["average_bill"] or 0), float(previous["average_bill"] or 0), _money(current["average_bill"]), _money(previous["average_bill"])),
+                ("Discount", float(current["discount"] or 0), float(previous["discount"] or 0), _money(current["discount"]), _money(previous["discount"])),
+            ],
+            legend=("This period", "Before"),
+        )
         names = {"revenue": "Revenue", "orders": "Bills", "average_bill": "Average bill", "discount": "Discount"}
         lines = [
             f"{names[key]}: {change_words(change.get(key))} (before: {previous[key] if key == 'orders' else _money(previous[key])})"
@@ -167,6 +185,16 @@ class InsightsPanel(QWidget):
         self.earnings_note.setText(
             UNAVAILABLE if rows is None else "Before tax, biggest earner first. Cost is today's cost; a product without one shows no earnings."
         )
+        top_rows = [r for r in (rows or []) if r.get("earned") is not None][:8]
+        self.earnings_chart.set_data([
+            (
+                r["name"],
+                max(0.0, float(r["earned"] or 0)),
+                f"{_money(r['earned'])} ({float(r['margin_pct']):g}%)" if r.get("margin_pct") is not None else _money(r["earned"]),
+                Colors.GREEN if float(r["earned"] or 0) >= 0 else Colors.RED,
+            )
+            for r in top_rows
+        ])
         _fill(self.earnings, [
             [r["name"], str(r["quantity_sold"]), _money(r["revenue"]), _money(r.get("cost")), _money(r.get("earned")),
              "—" if r.get("margin_pct") is None else f"{float(r['margin_pct']):g}%"]
@@ -176,12 +204,17 @@ class InsightsPanel(QWidget):
     def _show_customers(self, data) -> None:
         if data is None:
             self.customers_note.setText(UNAVAILABLE)
+            self.customers_chart.set_data([])
             _fill(self.top, [])
             _fill(self.quiet, [])
             return
         walk = data["walk_in"]
         self.customers_note.setText(f"Walk-in buyers: {walk['bills']} bills, {_money(walk['spent'])}.")
         self.quiet_title.setText(f"Gone quiet (no bill for {data['quiet_days']} days)")
+        self.customers_chart.set_data([
+            (c["name"], float(c["spent"] or 0), f"{_money(c['spent'])} ({c['bills']} bills)", Colors.BRAND_GOLD)
+            for c in (data.get("top") or [])[:8]
+        ])
         _fill(self.top, [[c["name"], c.get("phone") or "", str(c["bills"]), _money(c["spent"]), c.get("last_bill_on") or ""] for c in data["top"]])
         _fill(self.quiet, [[c["name"], c.get("phone") or "", str(c["bills"]), _money(c["spent"]), str(c.get("days_since_last") or "")] for c in data["quiet"]])
 
@@ -189,4 +222,13 @@ class InsightsPanel(QWidget):
         self.cover_note.setText(
             UNAVAILABLE if rows is None else "Soonest to run out first, from the average of the last 90 days. It does not allow for season."
         )
+        self.cover_chart.set_data([
+            (
+                r["name"],
+                float(r["days_left"] or 0),
+                f"{r['days_left']}d ({r['free_stock']} left)",
+                Colors.RED if float(r["days_left"] or 0) <= 7 else (Colors.ORANGE if float(r["days_left"] or 0) <= 21 else Colors.GREEN),
+            )
+            for r in (rows or [])[:8]
+        ])
         _fill(self.cover, [[r["name"], r.get("sku") or "", str(r["free_stock"]), str(r["sold_in_window"]), str(r["days_left"])] for r in rows or []])

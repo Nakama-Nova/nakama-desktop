@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QListWidget,
+    QListWidgetItem,
     QMessageBox,
     QPlainTextEdit,
     QTableWidgetItem,
@@ -29,6 +30,7 @@ from ui.errors import handle_permissions
 from ui.journal_screen import _button, _plain_label
 from ui.letters_screen import _combo, _line, _table
 from ui.theme import Theme
+from ui.website_builder_tabs import FormFieldsTab, PagesTab, PluginsTab, PromosTab
 from ui.workers import load_async
 
 REVIEW = "comments:comment:review"
@@ -86,6 +88,7 @@ class WebsiteScreen(QWidget):
         self._texts: list = []
         self._key = None
         self._reviews: list = []
+        self._customizer_loaded = False
 
         layout = QVBoxLayout(self)
         layout.addWidget(_plain_label("Change what your website says. Visitors see nothing new until you press Publish."))
@@ -96,6 +99,15 @@ class WebsiteScreen(QWidget):
         self.tabs.addTab(self._banner_tab(), "Home banner")
         self.reviews_page = self._reviews_tab()
         self.tabs.addTab(self.reviews_page, "Customer reviews")
+        self.tabs.addTab(self._customizer_tab(), "Theme & layout")
+        self.pages_tab = PagesTab(self._svc)
+        self.promos_tab = PromosTab(self._svc)
+        self.form_fields_tab = FormFieldsTab(self._svc)
+        self.plugins_tab = PluginsTab(self._svc)
+        self.tabs.addTab(self.pages_tab, "Custom pages")
+        self.tabs.addTab(self.promos_tab, "Promo codes")
+        self.tabs.addTab(self.form_fields_tab, "Enquiry form")
+        self.tabs.addTab(self.plugins_tab, "Plugins & toggles")
         self.tabs.addTab(self._ribbons_tab(), "Product labels")
 
     # ------------------------------------------------------------- building
@@ -225,6 +237,11 @@ class WebsiteScreen(QWidget):
             "banner": self._svc.banner(),
             "reviews": self._svc.reviews() if may_review else None,
             "ribbons": self._svc.ribbons(),
+            "customizer": self._svc.customizer(),
+            "pages": self._svc.pages(),
+            "promos": self._svc.promos(),
+            "form_fields": self._svc.form_fields(),
+            "plugins": self._svc.plugins(),
         }
 
     def _show(self, data: dict) -> None:
@@ -236,6 +253,11 @@ class WebsiteScreen(QWidget):
         self.tabs.setTabVisible(self.tabs.indexOf(self.reviews_page), data["reviews"] is not None)
         self._show_reviews(data["reviews"] or [])
         self._show_ribbons(data["ribbons"])
+        self._show_customizer(data.get("customizer") or {})
+        self.pages_tab.load(data.get("pages") or [])
+        self.promos_tab.load(data.get("promos") or [])
+        self.form_fields_tab.load(data.get("form_fields") or [])
+        self.plugins_tab.load(data.get("plugins") or {})
 
     # ------------------------------------------------------------- page words
     def _field(self) -> dict | None:
@@ -532,3 +554,119 @@ class WebsiteScreen(QWidget):
             self._svc.set_ribbon(item_id, ribbon)
         except APIError:
             return
+
+    # ------------------------------------------------------------- theme & layout
+    def _customizer_tab(self) -> QWidget:
+        page = QWidget()
+        v = QVBoxLayout(page)
+        v.addWidget(_plain_label("Choose a look for the storefront, toggle live widgets, and reorder homepage sections."))
+
+        form = QFormLayout()
+        self.theme_preset = _combo()
+        self.theme_accent = _line(placeholder="#BF830B (leave blank for preset colour)")
+        form.addRow("Theme preset", self.theme_preset)
+        form.addRow("Accent colour", self.theme_accent)
+        v.addLayout(form)
+
+        toggles = QHBoxLayout()
+        self.chk_visitors = QCheckBox("Visitor counter in footer")
+        self.chk_clock = QCheckBox("Live date & clock in footer")
+        self.chk_map = QCheckBox("Store locations map on Contact page")
+        toggles.addWidget(self.chk_visitors)
+        toggles.addWidget(self.chk_clock)
+        toggles.addWidget(self.chk_map)
+        toggles.addStretch()
+        v.addLayout(toggles)
+
+        v.addWidget(_plain_label("Homepage sections (check to show, select and move Up / Down to reorder):"))
+        sec_row = QHBoxLayout()
+        self.sections_list = QListWidget()
+        sec_row.addWidget(self.sections_list, 1)
+        move_col = QVBoxLayout()
+        move_col.addWidget(_button("Move Up", lambda: self._move_section(-1)))
+        move_col.addWidget(_button("Move Down", lambda: self._move_section(1)))
+        move_col.addStretch()
+        sec_row.addLayout(move_col)
+        v.addLayout(sec_row)
+
+        actions = QHBoxLayout()
+        actions.addWidget(_button("Save & publish", lambda: self.save_customizer(True)))
+        actions.addWidget(_button("Save draft", lambda: self.save_customizer(False)))
+        actions.addWidget(_button("Preview on website", self.preview))
+        actions.addStretch()
+        v.addLayout(actions)
+        self.customizer_state = _plain_label()
+        v.addWidget(self.customizer_state)
+        return page
+
+    def _show_customizer(self, data: dict) -> None:
+        if not data:
+            return
+        if not self._customizer_loaded:
+            self.theme_preset.clear()
+            for p in data.get("presets") or []:
+                self.theme_preset.addItem(f"{p['name']} — {p['description']}", p["id"])
+            theme = data.get("theme") or {}
+            idx = self.theme_preset.findData(theme.get("preset") or "heritage")
+            if idx >= 0:
+                self.theme_preset.setCurrentIndex(idx)
+            self.theme_accent.setText(str(theme.get("accent_color") or ""))
+            self.chk_visitors.setChecked(theme.get("show_visitor_counter", True))
+            self.chk_clock.setChecked(theme.get("show_live_clock", True))
+            self.chk_map.setChecked(theme.get("show_locations_map", True))
+
+            self.sections_list.clear()
+            for sec in data.get("sections") or []:
+                item = QListWidgetItem(sec.get("label") or sec["id"])
+                item.setData(Qt.ItemDataRole.UserRole, sec["id"])
+                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                item.setCheckState(Qt.CheckState.Checked if sec.get("enabled", True) else Qt.CheckState.Unchecked)
+                self.sections_list.addItem(item)
+            self._customizer_loaded = True
+
+        self.customizer_state.setText(
+            "Draft changes waiting to be published." if data.get("has_draft") else "Live on the website."
+        )
+
+    def _move_section(self, delta: int) -> None:
+        row = self.sections_list.currentRow()
+        nxt = row + delta
+        if row < 0 or not 0 <= nxt < self.sections_list.count():
+            return
+        item = self.sections_list.takeItem(row)
+        self.sections_list.insertItem(nxt, item)
+        self.sections_list.setCurrentRow(nxt)
+
+    @handle_permissions
+    def save_customizer(self, publish_now: bool):
+        sections = []
+        for i in range(self.sections_list.count()):
+            item = self.sections_list.item(i)
+            sections.append({
+                "id": item.data(Qt.ItemDataRole.UserRole),
+                "label": item.text(),
+                "enabled": item.checkState() == Qt.CheckState.Checked,
+            })
+        body = {
+            "theme": {
+                "preset": self.theme_preset.currentData() or "heritage",
+                "accent_color": self.theme_accent.text().strip(),
+                "show_visitor_counter": self.chk_visitors.isChecked(),
+                "show_live_clock": self.chk_clock.isChecked(),
+                "show_locations_map": self.chk_map.isChecked(),
+            },
+            "sections": sections,
+            "publish_now": publish_now,
+        }
+        try:
+            saved = self._svc.save_customizer(body)
+        except APIError as exc:
+            QMessageBox.warning(self, "Theme & layout", str(exc))
+            return
+        self._customizer_loaded = False
+        self._show_customizer(saved)
+        QMessageBox.information(
+            self,
+            "Theme & layout",
+            "Published to the website." if publish_now else "Saved as draft. Press Preview on website to inspect it.",
+        )

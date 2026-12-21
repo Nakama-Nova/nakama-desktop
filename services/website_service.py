@@ -60,3 +60,33 @@ class WebsiteService:
 
     def set_ribbon(self, item_id: str, ribbon: str | None) -> dict:
         return self._api._put(f"/site/ribbons/{item_id}", self._t(), json={"ribbon": ribbon})
+
+    def customizer(self) -> dict:
+        return self._api._get("/site/customizer", self._t()) or {}
+
+    def save_customizer(self, body: dict) -> dict:
+        return self._api._put("/site/customizer", self._t(), json=body)
+
+    def pages(self) -> list:
+        return self._api._get("/site/pages", self._t()) or []
+
+    def save_pages(self, pages: list) -> list:
+        return self._api._put("/site/pages", self._t(), json={"pages": pages}) or []
+
+    def promos(self) -> list:
+        return self._api._get("/site/promos", self._t()) or []
+
+    def save_promos(self, promos: list) -> list:
+        return self._api._put("/site/promos", self._t(), json={"promos": promos}) or []
+
+    def form_fields(self) -> list:
+        return self._api._get("/site/form-fields", self._t()) or []
+
+    def save_form_fields(self, fields: list) -> list:
+        return self._api._put("/site/form-fields", self._t(), json={"fields": fields}) or []
+
+    def plugins(self) -> dict:
+        return self._api._get("/site/plugins", self._t()) or {}
+
+    def save_plugins(self, body: dict) -> dict:
+        return self._api._put("/site/plugins", self._t(), json=body) or {}

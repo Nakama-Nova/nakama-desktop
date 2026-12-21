@@ -24,6 +24,7 @@ from PyQt6.QtWidgets import (
 from ui.icons import IconButton
 from services.api_client import APIError
 from services.money_service import PERIODS, MoneyService, period_range, rupees
+from ui.components.charts import DonutChart, GroupedBarChart, TrendChart
 from ui.components.metric_card import MetricCard
 from ui.errors import handle_permissions
 from ui.theme import Colors, Fonts, Theme
@@ -89,6 +90,16 @@ class ProfitScreen(QWidget):
         self.where.setWordWrap(True)
         self.where.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
         layout.addWidget(self.where)
+
+        charts_row = QHBoxLayout()
+        charts_row.setSpacing(12)
+        self.trend_chart = TrendChart("Monthly trend", "Sales, total costs, and net profit")
+        self.expense_donut = DonutChart("Expense breakdown", "Other expenses by category")
+        self.business_chart = GroupedBarChart("Business lines", "Money in vs money out")
+        charts_row.addWidget(self.trend_chart, 2)
+        charts_row.addWidget(self.expense_donut, 1)
+        charts_row.addWidget(self.business_chart, 1)
+        layout.addLayout(charts_row)
 
         self.business_title = QLabel("By business (double-click a line for what makes it up)")
         self.business_title.setStyleSheet(Theme.subheading())
@@ -193,7 +204,34 @@ class ProfitScreen(QWidget):
         cats = [f"{c['category']} {rupees(c['total'])}" for c in rep["expenses_by_category"]]
         self.where.setText("Expenses: " + "   ·   ".join(cats) if cats else "")
 
+        palette = [Colors.BRAND_GOLD, Colors.ORANGE, Colors.PURPLE, Colors.TEAL, Colors.BLUE, Colors.RED]
+        self.expense_donut.set_data([
+            (c["category"], float(c["total"] or 0), rupees(c["total"]), palette[i % len(palette)])
+            for i, c in enumerate(rep["expenses_by_category"])
+        ])
+        self.business_chart.set_data(
+            [
+                (
+                    line["name"],
+                    float(line.get("income_total") or 0),
+                    float(line.get("cost_total") or 0),
+                    rupees(line.get("income_total") or 0),
+                    rupees(line.get("cost_total") or 0),
+                )
+                for line in (lines or [])
+            ],
+            legend=("Money in", "Money out"),
+        )
+
         months = rep["months"]
+        self.trend_chart.set_data(
+            [m["month"] for m in months],
+            [
+                ("Sales", [float(m.get("sales") or 0) + float(m.get("other_income") or 0) for m in months], Colors.BRAND_GOLD),
+                ("Costs", [float(m.get("purchases") or 0) + float(m.get("wages") or 0) + float(m.get("expenses") or 0) for m in months], Colors.ORANGE),
+                ("Profit", [float(m.get("profit") or 0) for m in months], Colors.GREEN),
+            ],
+        )
         self.table.setRowCount(len(months))
         for r, m in enumerate(months):
             columns = ("sales", "other_income", "purchases", "wages", "expenses", "profit")
