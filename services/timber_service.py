@@ -11,9 +11,12 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from pathlib import Path
 
+from services import saved_lists
 from services.api_client import APIClient
 from services.printouts import save_pdf
 from services.session import Session
+
+TIMBER_CACHE = Path("data") / "timber_lots_cache.json"
 
 READ = "timber:lot:read"
 RECEIVE = "timber:lot:receive"
@@ -116,7 +119,12 @@ class TimberService:
         for key, value in (("place_id", place_id), ("species_id", species_id), ("seasoning", seasoning), ("q", q)):
             if value:
                 params[key] = value
-        return self._api._get("/timber/lots", self._t(), params=params) or []
+        rows = self._api._get("/timber/lots", self._t(), params=params)
+        if rows is not None:
+            if status == "in_stock" and not any((place_id, species_id, seasoning, q)):
+                saved_lists.save(TIMBER_CACHE, rows)
+            return rows
+        return saved_lists.read(TIMBER_CACHE) or []
 
     def save_stock_pdf(self, status: str = "in_stock", place_id: str | None = None, species_id: str | None = None,
                        seasoning: str | None = None, q: str | None = None) -> Path:
