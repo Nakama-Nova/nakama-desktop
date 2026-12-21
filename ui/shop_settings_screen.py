@@ -294,14 +294,16 @@ class ShopSettingsScreen(QWidget):
         if not can_pay and not can_sms:
             return
         page, layout = _page()
-        layout.addRow(_muted("Configure Razorpay online payments and SMS OTP delivery credentials."))
+        layout.addRow(_muted("Configure Razorpay online payments, SMS OTP delivery, and WhatsApp bot credentials."))
         if can_pay:
             pay_btn = _button("💳  Online payments (Razorpay)…", self._open_online_payments)
             layout.addRow(QLabel("Online payments", styleSheet=Theme.label()), pay_btn)
+            wa_btn = _button("💬  WhatsApp bot…", self._open_whatsapp_bot)
+            layout.addRow(QLabel("WhatsApp bot", styleSheet=Theme.label()), wa_btn)
         if can_sms:
             sms_btn = _button("✉️  SMS codes (OTP)…", self._open_sms_settings)
             layout.addRow(QLabel("SMS codes", styleSheet=Theme.label()), sms_btn)
-        self.tabs.addTab(page, "Payments & SMS")
+        self.tabs.addTab(page, "Payments, SMS & WhatsApp")
 
     def _open_online_payments(self):
         from services.orders_service import OrdersService
@@ -310,6 +312,15 @@ class ShopSettingsScreen(QWidget):
         svc = OrdersService()
         d = OnlinePaymentsDialog(self, svc.online_payments())
         run_form(d, svc.save_online_payments, failed="Could not save the Razorpay setup")
+
+    def _open_whatsapp_bot(self):
+        from services.orders_service import OrdersService
+        from ui.orders_screen import run_form
+        from ui.whatsapp_bot_dialog import WhatsAppBotDialog
+
+        svc = OrdersService()
+        d = WhatsAppBotDialog(self, svc.whatsapp_bot())
+        run_form(d, svc.save_whatsapp_bot, failed="Could not save the WhatsApp bot setup")
 
     def _open_sms_settings(self):
         from services.orders_service import OrdersService

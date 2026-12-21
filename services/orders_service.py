@@ -133,6 +133,13 @@ class OrdersService:
     def save_online_payments(self, data: dict) -> dict:
         return self._api._put("/online-payments/settings", self._t(), json=data)
 
+    def whatsapp_bot(self) -> dict:
+        """The Meta WhatsApp Cloud API setup (owner). Secrets are never sent back."""
+        return self._api._get("/whatsapp-bot/settings", self._t())
+
+    def save_whatsapp_bot(self, data: dict) -> dict:
+        return self._api._put("/whatsapp-bot/settings", self._t(), json=data)
+
     def sms_settings(self) -> dict:
         """The SMS setup (owner). The key is never sent back, only whether it is saved."""
         return self._api._get("/sms/settings", self._t())
