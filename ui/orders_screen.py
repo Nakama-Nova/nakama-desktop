@@ -349,11 +349,17 @@ class NewOrderDialog(QDialog):
         self.date.setEnabled(False)
         self.has_date.toggled.connect(self.date.setEnabled)
         self.notes = _line(placeholder="wood, size, motif, anything the carver should know")
+        self.partner_name = _line(placeholder="optional: architect, designer, or temple trust")
+        self.partner_pct = money_spin()
+        self.partner_pct.setRange(0, 100)
+        self.partner_pct.setSuffix(" %")
         money.addRow(QLabel("Estimate", styleSheet=Theme.label()), self.estimate)
         money.addRow(QLabel("Advance received", styleSheet=Theme.label()), self.advance)
         money.addRow(QLabel("Advance paid by", styleSheet=Theme.label()), self.method)
         money.addRow(self.has_date, self.date)
         money.addRow(QLabel("Notes", styleSheet=Theme.label()), self.notes)
+        money.addRow(QLabel("Partner / Architect", styleSheet=Theme.label()), self.partner_name)
+        money.addRow(QLabel("Partner commission", styleSheet=Theme.label()), self.partner_pct)
         root.addLayout(money)
         root.addLayout(dialog_buttons(self, "Create order"))
         self._add_line()
@@ -439,6 +445,11 @@ class NewOrderDialog(QDialog):
         }
         if self.has_date.isChecked():
             order["expected_delivery"] = iso(self.date)
+        partner = self.partner_name.text().strip()
+        if partner:
+            order["partner_name"] = partner
+            if self.partner_pct.value() > 0:
+                order["partner_commission_pct"] = round(self.partner_pct.value(), 2)
         return {
             "name": self.name.text().strip(),
             "phone": self.phone.text().strip(),
