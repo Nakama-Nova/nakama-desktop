@@ -75,8 +75,8 @@ class EstimateDialog(_Form):
         for column, width in ((0, 170), (2, 130), (3, 90), (4, 160), (5, 60)):
             self.lines.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
             self.lines.setColumnWidth(column, width)
-        self.lines.verticalHeader().setDefaultSectionSize(52)
-        self.lines.setMinimumHeight(140)
+        self.lines.verticalHeader().setDefaultSectionSize(44)
+        self.lines.setMinimumHeight(105)
         self.form.addRow(self.lines)
         add = _button("➕  Add line")
         add.clicked.connect(lambda _=False: self.add_line())
@@ -136,7 +136,7 @@ class EstimateDialog(_Form):
             "Detailed description, sizes (e.g. 2\" × 3\" × 6 ft × 8 nos), wood species, or reclaimed weight notes (shown on quotation)"
         )
         self.notes.setPlainText(e.get("notes") or "")
-        self.notes.setMinimumHeight(90)
+        self.notes.setMinimumHeight(56)
         self.notes.setStyleSheet(Theme.input_style())
         self.form.addRow("Profit", _pair(self.profit, "GST", self.gst))
         self.form.addRow("My own price, before GST", _pair(self.quoted, "Quotation valid for", self.days))
