@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (
     QHeaderView,
     QLabel,
     QMessageBox,
+    QPlainTextEdit,
     QSpinBox,
     QTableWidgetItem,
     QVBoxLayout,
@@ -74,11 +75,13 @@ class EstimateDialog(_Form):
         for column, width in ((0, 170), (2, 130), (3, 90), (4, 160), (5, 60)):
             self.lines.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
             self.lines.setColumnWidth(column, width)
-        self.lines.verticalHeader().setDefaultSectionSize(52)
-        self.lines.setMinimumHeight(140)
+        self.lines.verticalHeader().setDefaultSectionSize(44)
+        self.lines.setMinimumHeight(105)
         self.form.addRow(self.lines)
         add = _button("➕  Add line")
         add.clicked.connect(lambda _=False: self.add_line())
+        reclaimed = _button("⚖️  Add reclaimed (kg)")
+        reclaimed.clicked.connect(lambda _=False: self._add_reclaimed())
         self.prices = list(prices)
         self.price_pick = _choice(
             [("➕  Add timber from the price list…", None)] + [(es.price_words(p), n) for n, p in enumerate(self.prices)]
@@ -87,8 +90,33 @@ class EstimateDialog(_Form):
         self.price_pick.activated.connect(self._from_price_list)
         row = QHBoxLayout()
         row.addWidget(add)
+        row.addWidget(reclaimed)
         row.addWidget(self.price_pick, 1)
         self.form.addRow(row)
+
+        # Quick timber size calculator: W(in) x T(in) x L(ft) x Nos -> cft
+        self._sz_w = _number(2, 120)
+        self._sz_w.setSuffix('"')
+        self._sz_w.setValue(2)
+        self._sz_t = _number(2, 120)
+        self._sz_t.setSuffix('"')
+        self._sz_t.setValue(3)
+        self._sz_l = _number(2, 120)
+        self._sz_l.setSuffix(" ft")
+        self._sz_l.setValue(6)
+        self._sz_n = QSpinBox()
+        self._sz_n.setRange(1, 10000)
+        self._sz_n.setSuffix(" nos")
+        self._sz_n.setValue(1)
+        self._sz_n.setStyleSheet(Theme.input_style())
+        add_sz = _button("📐  Add size (cft)")
+        add_sz.clicked.connect(self._add_timber_size)
+        sz_row = QHBoxLayout()
+        for w in (self._sz_w, QLabel("×"), self._sz_t, QLabel("×"), self._sz_l, QLabel("×"), self._sz_n, add_sz):
+            sz_row.addWidget(w)
+        sz_row.addStretch()
+        self.form.addRow("Timber size", sz_row)
+
         self.profit = _number(2, 1000)
         self.profit.setSuffix(" %")
         self.profit.setValue(float(e.get("profit_percent") or 0))
@@ -103,15 +131,48 @@ class EstimateDialog(_Form):
         self.days.setSuffix(" days")
         self.days.setStyleSheet(Theme.input_style())
         self.days.setValue(e.get("valid_days") or app_settings.get("quotation_valid_days"))
-        self.notes = _line("Shown on the quotation (optional)")
-        self.notes.setText(e.get("notes") or "")
+        self.notes = QPlainTextEdit()
+        self.notes.setPlaceholderText(
+            "Detailed description, sizes (e.g. 2\" × 3\" × 6 ft × 8 nos), wood species, or reclaimed weight notes (shown on quotation)"
+        )
+        self.notes.setPlainText(e.get("notes") or "")
+        self.notes.setMinimumHeight(56)
+        self.notes.setStyleSheet(Theme.input_style())
         self.form.addRow("Profit", _pair(self.profit, "GST", self.gst))
         self.form.addRow("My own price, before GST", _pair(self.quoted, "Quotation valid for", self.days))
-        self.form.addRow("Note", self.notes)
+        self.form.addRow("Sizes & description", self.notes)
         self._buttons()
         for line in e.get("lines") or [{}]:
             self.add_line(line)
         self.kind.currentIndexChanged.connect(self._kind_changed)
+
+    def _add_timber_size(self):
+        w, t, l, n = self._sz_w.value(), self._sz_t.value(), self._sz_l.value(), self._sz_n.value()
+        cft = round((w * t * l / 144.0) * n, 3)
+        if cft <= 0:
+            return
+        for row in reversed(range(self.lines.rowCount())):
+            if not self.lines.cellWidget(row, 1).text().strip() and not self.lines.cellWidget(row, 4).value():
+                self.lines.removeRow(row)
+        self.add_line({
+            "section": "wood",
+            "description": f"Timber {w:g}\" × {t:g}\" × {l:g} ft × {n} nos",
+            "quantity": cft,
+            "unit": "cft",
+            "rate": 0,
+        })
+
+    def _add_reclaimed(self):
+        for row in reversed(range(self.lines.rowCount())):
+            if not self.lines.cellWidget(row, 1).text().strip() and not self.lines.cellWidget(row, 4).value():
+                self.lines.removeRow(row)
+        self.add_line({
+            "section": "wood",
+            "description": "Reclaimed old wood (by weight)",
+            "quantity": 1,
+            "unit": "kg",
+            "rate": 0,
+        })
 
     def _sections(self) -> list:
         return es.SECTIONS + ([es.RECOVERED] if self.kind.currentData() == "demolition" else [])
@@ -121,11 +182,11 @@ class EstimateDialog(_Form):
         row = self.lines.rowCount()
         self.lines.insertRow(row)
         section = _choice(self._sections(), line.get("section"))
-        description = _line()
+        description = _line("Description or size (e.g. 2\"×3\"×6ft × 8 nos, or reclaimed kg)")
         description.setText(line.get("description") or "")
         quantity = _number(3, 9_999_999)
         quantity.setValue(float(line.get("quantity") or 1))
-        unit = _line()
+        unit = _line("pc / cft / kg")
         unit.setText(line.get("unit") or "pc")
         rate = _money()
         rate.setValue(float(line.get("rate") or 0))
@@ -208,7 +269,7 @@ class EstimateDialog(_Form):
             "gst_percent": f"{self.gst.value():.2f}",
             "quoted_amount": f"{self.quoted.value():.2f}" if self.quoted.value() > 0 else None,
             "valid_days": self.days.value(),
-            "notes": self.notes.text().strip() or None,
+            "notes": self.notes.toPlainText().strip() or None,
         }
 
 
