@@ -99,6 +99,9 @@ def result_text(status: int) -> str:
     )
 
 
+_activity_token: str | None = None
+
+
 class ActivityService:
     def __init__(self, api=None):
         if api is None:
@@ -110,13 +113,37 @@ class ActivityService:
     def _t(self) -> str:
         return Session.get_token()
 
+    def _mfa_headers(self) -> dict:
+        return {"X-Activity-Token": _activity_token} if _activity_token else {}
+
+    def unlock(self, code: str) -> str:
+        global _activity_token
+        res = self._api._post("/activity/unlock", self._t(), json={"code": code}, quiet=True) or {}
+        _activity_token = res.get("token")
+        return _activity_token or ""
+
+    def clear_unlock(self) -> None:
+        global _activity_token
+        _activity_token = None
+
     def lines(self, day: str, user_id: str | None = None, q: str | None = None, limit: int = 500,
               offset: int = 0) -> list:
         params = {"day": day, "limit": limit}
         if offset:
             params["offset"] = offset
         params.update({k: v for k, v in (("user_id", user_id), ("q", q)) if v})
+        hdrs = self._mfa_headers()
+        if hdrs:
+            return self._api._get("/activity/", self._t(), params=params, quiet=True, headers=hdrs) or []
         return self._api._get("/activity/", self._t(), params=params, quiet=True) or []
+
+    def delete_lines(self, ids: list[str]) -> int:
+        hdrs = self._mfa_headers()
+        if hdrs:
+            res = self._api._post("/activity/delete-batch", self._t(), json={"ids": ids}, headers=hdrs) or {}
+        else:
+            res = self._api._post("/activity/delete-batch", self._t(), json={"ids": ids}) or {}
+        return int(res.get("deleted") or 0)
 
     def devices(self) -> list:
         return self._api._get("/activity/devices", self._t(), quiet=True) or []

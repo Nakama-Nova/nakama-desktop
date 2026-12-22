@@ -282,12 +282,16 @@ class APIClient:
         return err
 
     def _get(
-        self, path: str, token: str, params: dict | None = None, quiet: bool = False
+        self, path: str, token: str, params: dict | None = None, quiet: bool = False,
+        headers: dict | None = None,
     ) -> Any:
+        hdrs = self._headers(token)
+        if headers:
+            hdrs.update(headers)
         response = _send(
             "get",
             f"{self._base_url}{path}",
-            headers=self._headers(token),
+            headers=hdrs,
             params=params,
             timeout=REQUEST_TIMEOUT,
         )
@@ -327,11 +331,15 @@ class APIClient:
         data: dict | None = None,
         params: dict | None = None,
         quiet: bool = False,
+        headers: dict | None = None,
     ) -> Any:
+        hdrs = self._headers(token)
+        if headers:
+            hdrs.update(headers)
         response = _send(
             "post",
             f"{self._base_url}{path}",
-            headers=self._headers(token),
+            headers=hdrs,
             json=json,
             data=data,
             params=params,

@@ -23,6 +23,7 @@ from PyQt6.QtWidgets import (
 )
 
 from services import activity_service as acts
+from services.api_client import APIError
 from services.places_service import PlacesService
 from services.session import Session
 from services.staff_service import StaffService
@@ -57,12 +58,16 @@ class ActivityScreen(QWidget):
         title.setStyleSheet(Theme.heading(Fonts.HEADING_LG))
         head.addWidget(title)
         head.addStretch()
+        self.delete_btn = IconButton("🗑️  Delete selected")
+        self.delete_btn.setStyleSheet(Theme.btn_secondary())
+        self.delete_btn.clicked.connect(self._delete_selected)
         self.place_btn = IconButton("Set this computer's place")
         self.place_btn.setStyleSheet(Theme.btn_secondary())
         self.place_btn.clicked.connect(self._set_place)
         refresh = IconButton("🔄  Refresh")
         refresh.setStyleSheet(Theme.btn_secondary())
         refresh.clicked.connect(self.refresh_async)
+        head.addWidget(self.delete_btn)
         head.addWidget(self.place_btn)
         head.addWidget(refresh)
         root.addLayout(head)
@@ -117,7 +122,13 @@ class ActivityScreen(QWidget):
         load_async(self, lambda: self._svc.lines(*query, LIMIT, have), add)
 
     def _fetch(self):
-        lines = self._svc.lines(*self._query(), LIMIT)
+        try:
+            lines = self._svc.lines(*self._query(), LIMIT)
+        except APIError as exc:
+            body = f"{exc} {getattr(exc, 'response_text', '') or ''}"
+            if exc.status_code == 403 and "MFA" in body:
+                return {"mfa_required": True}
+            raise
         try:
             people = self._staff.users()
         except Exception:  # the filter is a convenience; the log itself still shows
@@ -134,7 +145,45 @@ class ActivityScreen(QWidget):
     def refresh_async(self, _checked=False):
         load_async(self, self._fetch, self._show)
 
+    def _prompt_mfa(self):
+        code, ok = QInputDialog.getText(
+            self,
+            "Owner verification",
+            "Enter the 6-digit code from your authenticator app to view Activity:",
+            QLineEdit.EchoMode.Normal,
+        )
+        if not ok or not code.strip():
+            self.note.setText("Activity locked — enter your MFA code and press Refresh.")
+            return
+        run_async(
+            lambda: self._svc.unlock(code.strip()),
+            lambda _tok: self.refresh_async(),
+            lambda exc: QMessageBox.warning(self, "Activity MFA", reason(exc)),
+        )
+
+    def _delete_selected(self, _checked=False):
+        rows = sorted({idx.row() for idx in self.table.selectedIndexes()})
+        ids = [self._lines[r]["id"] for r in rows if 0 <= r < len(self._lines) and self._lines[r].get("id")]
+        if not ids:
+            QMessageBox.information(self, "Delete selected", "Select one or more activity rows first.")
+            return
+        if QMessageBox.question(
+            self,
+            "Delete activity records",
+            f"Permanently remove {len(ids)} activity record(s)?",
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        run_async(
+            lambda: self._svc.delete_lines(ids),
+            lambda _n: (toast(self, "Removed"), self.refresh_async()),
+            lambda exc: QMessageBox.warning(self, "Delete activity", reason(exc)),
+        )
+
     def _show(self, data):
+        if isinstance(data, dict) and data.get("mfa_required"):
+            self._fill([], 0)
+            self._prompt_mfa()
+            return
         lines, people, self._places = data
         keep = self.person.currentData()
         self.person.blockSignals(True)
