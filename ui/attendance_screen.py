@@ -23,24 +23,31 @@ from datetime import datetime
 
 from ui.icons import IconButton
 from ui.attendance_sheet import MonthSheetDialog
-from ui.card_scan_dialog import CardScanDialog
+from ui.card_scan_dialog import CardScanDialog, reason
+from ui.components.scanner_listener import BarcodeScannerListener
 from ui.readers_dialog import ReadersDialog
 from ui.hr_setup import HolidaysDialog, ShiftsDialog
 from ui.theme import Theme, Colors, Fonts
+from services.card_service import CardService, looks_like_card
+from services.places_service import PlacesService
 from services.workforce_service import AttendanceService
 from services.session import Session
 from services.smart_search import smart_match
 from ui.errors import handle_permissions
-from ui.workers import load_async
+from ui.workers import load_async, run_async
 
 
 class AttendanceScreen(QWidget):
     def __init__(self):
         super().__init__()
         self._service = AttendanceService()
+        self._card_svc = CardService()
+        self._places: list = []
         # user id -> id of that person's attendance record with no check-out yet
         self._open_by_user: dict[str, str] = {}
         self._build_ui()
+        self._scanner = BarcodeScannerListener(self)
+        self._scanner.scanned.connect(self._on_card_scanned)
 
     def _build_ui(self):
         layout = QVBoxLayout(self)
@@ -115,8 +122,13 @@ class AttendanceScreen(QWidget):
         self.search_input.setStyleSheet(Theme.input_style())
         self.search_input.setMinimumWidth(280)
         self.search_input.textChanged.connect(self._filter_table)
+        self.search_input.returnPressed.connect(self._check_search_as_scan)
         hist_row.addWidget(self.search_input)
         layout.addLayout(hist_row)
+        self.scan_status = QLabel("")
+        self.scan_status.setVisible(False)
+        self.scan_status.setStyleSheet(f"font-weight: 600; color: {Colors.SUCCESS};")
+        layout.addWidget(self.scan_status)
         self.table = QTableWidget()
         self.table.setColumnCount(7)
         self.table.setHorizontalHeaderLabels(["Date", "User", "Check In", "Check Out", "Hours", "Wage", "Where"])
@@ -124,6 +136,45 @@ class AttendanceScreen(QWidget):
         layout.addWidget(self.table)
         # loaded when the screen is opened (the main window calls refresh_data), not
         # while the window is being built, so starting the app never waits on the server
+
+    def _check_search_as_scan(self) -> None:
+        code = self.search_input.text().strip()
+        if looks_like_card(code):
+            self.search_input.clear()
+            self._on_card_scanned(code)
+
+    def _on_card_scanned(self, code: str) -> None:
+        if not looks_like_card(code) or not Session.can("attendance:presence:mark"):
+            return
+        if not self._places:
+            try:
+                all_places = PlacesService().places()
+                self._places = [p for p in all_places if p.get("is_active", True) and Session.can("attendance:presence:mark", p["id"])]
+            except Exception:
+                self._places = []
+        if not self._places:
+            self.scan_status.setStyleSheet(f"font-weight: 600; color: {Colors.RED};")
+            self.scan_status.setText("No permitted place found to mark attendance.")
+            self.scan_status.setVisible(True)
+            return
+        place = self._places[0]
+        run_async(
+            lambda: self._card_svc.scan(code, place),
+            lambda rec: self._card_scan_ok(rec, place["name"]),
+            self._card_scan_err,
+        )
+
+    def _card_scan_ok(self, rec: dict, place_name: str) -> None:
+        who = (rec.get("user") or {}).get("full_name") or "Staff member"
+        self.scan_status.setStyleSheet(f"font-weight: 600; color: {Colors.SUCCESS};")
+        self.scan_status.setText(f"✅ {who} marked present at {place_name}")
+        self.scan_status.setVisible(True)
+        self.refresh_async()
+
+    def _card_scan_err(self, exc: Exception) -> None:
+        self.scan_status.setStyleSheet(f"font-weight: 600; color: {Colors.RED};")
+        self.scan_status.setText(reason(exc))
+        self.scan_status.setVisible(True)
 
     def _filter_table(self, query: str):
         q = (query or "").strip()
@@ -151,6 +202,12 @@ class AttendanceScreen(QWidget):
 
     def _fetch(self):
         """(people, records): everyone's for the owner, manager and sales, only your own otherwise."""
+        if Session.can("attendance:presence:mark"):
+            try:
+                all_places = PlacesService().places()
+                self._places = [p for p in all_places if p.get("is_active", True) and Session.can("attendance:presence:mark", p["id"])]
+            except Exception:
+                pass
         if self._is_admin():
             return self._service.get_users(), self._service.get_all_attendance()
         return [], self._service.get_my_attendance()

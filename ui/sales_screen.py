@@ -53,9 +53,11 @@ from services.api_client import ForbiddenError
 from services.sales_service import BillPdfError, SalesService
 from services.session import Session
 from services.smart_search import smart_score
+from services.card_service import looks_like_card
 from services.till_service import OPEN_ACTION, TillService
 from services.customer_service import CustomerService
 from services.inventory_service import InventoryService
+from ui.components.scanner_listener import BarcodeScannerListener
 from services.event_bus import EventBus, SALE_CREATED
 from services import app_settings, i18n
 from services.money import inr
@@ -192,6 +194,8 @@ class SalesScreen(QWidget):
         self.search_input.setCompleter(self._completer)
         self.search_input.textChanged.connect(self._update_smart_completer)
         self.search_input.returnPressed.connect(self._add_item_to_cart)
+        self._scanner = BarcodeScannerListener(self, ignore_widgets=(self.search_input,))
+        self._scanner.scanned.connect(self._on_barcode_scanned)
         if i18n.language() == "en":
             item_row.addWidget(self.search_input, 1)
         else:  # longer button words leave the search box no room on a small screen
@@ -802,6 +806,20 @@ class SalesScreen(QWidget):
             if sizes:
                 bits.append(" × ".join(f"{float(v):g}" for v in sizes) + " mm")
         return "  ·  ".join(b for b in bits if b)
+
+    def _on_barcode_scanned(self, code: str) -> None:
+        if looks_like_card(code):
+            QMessageBox.information(
+                self,
+                "Staff ID card",
+                "That looks like a staff ID card QR. Switch to Attendance to mark presence.",
+            )
+            return
+        item_data = self._find_item(code)
+        if item_data is None:
+            QMessageBox.warning(self, "Not Found", f"No item with the name or code '{code}'.")
+            return
+        self._add_item(item_data)
 
     def _add_item_to_cart(self):
         name = self.search_input.text().strip()
