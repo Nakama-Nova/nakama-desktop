@@ -94,6 +94,7 @@ FOR_LABEL = {
     "Orders": "book",
     "Buyers": "people",
     "Letters": "mail",
+    "Staff letters": "mail",
     "Journal": "file",
     "Website editor": "globe",
     "Tasks": "list",

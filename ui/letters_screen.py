@@ -824,9 +824,21 @@ def show_letter(letter: dict, svc: LettersService | None = None, opener=None) ->
 class LettersScreen(QWidget):
     COL_NUMBER, COL_TYPE, COL_DATE, COL_TO, COL_AMOUNT, COL_STATUS = range(6)
 
-    def __init__(self):
+    def __init__(self, scope: str = "all"):
         super().__init__()
         self._svc = LettersService()
+        self._scope = scope
+        from services.letters_service import CUSTOMER_KINDS, CUSTOMER_KIND_SET, STAFF_KINDS, STAFF_KIND_SET
+
+        if scope == "customer":
+            self._kinds = CUSTOMER_KINDS
+            self._kind_set = CUSTOMER_KIND_SET
+        elif scope == "staff":
+            self._kinds = STAFF_KINDS
+            self._kind_set = STAFF_KIND_SET
+        else:
+            self._kinds = KINDS
+            self._kind_set = None
         self._rows: list[dict] = []
         self.opener = open_file
         self.setStyleSheet(Theme.content_bg())
@@ -841,7 +853,8 @@ class LettersScreen(QWidget):
         root.setContentsMargins(32, 28, 32, 28)
         root.setSpacing(14)
         head = QHBoxLayout()
-        title = QLabel("Letters")
+        title_text = "Customer letters" if self._scope == "customer" else ("Staff letters" if self._scope == "staff" else "Letters")
+        title = QLabel(title_text)
         title.setStyleSheet(Theme.heading(Fonts.HEADING_LG))
         head.addWidget(title)
         head.addStretch()
@@ -851,7 +864,7 @@ class LettersScreen(QWidget):
         head.addWidget(self.search)
         self.kind_filter = _combo()
         self.kind_filter.addItem("All kinds", None)
-        for label, value in KINDS:
+        for label, value in self._kinds:
             if may_issue(value):
                 self.kind_filter.addItem(KIND_SHORT[value], value)
         self.kind_filter.currentIndexChanged.connect(lambda _i: self.refresh_data())
@@ -874,7 +887,7 @@ class LettersScreen(QWidget):
         self.new_btn.setStyleSheet(Theme.btn_primary())
         self.new_menu = QMenu(self)
         self.new_actions = {}
-        for label, value in KINDS:
+        for label, value in self._kinds:
             if may_issue(value):
                 action = self.new_menu.addAction(label)
                 action.triggered.connect(lambda _c=False, k=value: self._new(k))
@@ -883,7 +896,13 @@ class LettersScreen(QWidget):
         head.addWidget(self.new_btn)
         root.addLayout(head)
 
-        hint = QLabel("Every letter gets its own number, once, and opens as a PDF on the shop letterhead. A letter cannot be changed after it is issued; if one is wrong, void it and issue a new one.")
+        if self._scope == "staff":
+            hint_text = "HR and staff letters on the shop letterhead: offer, appointment, payslip, salary revision, warning, experience and settlement letters."
+        elif self._scope == "customer":
+            hint_text = "Customer and supplier letters on the shop letterhead: quotations, order confirmations, purchase receipts, purchase orders and completion certificates."
+        else:
+            hint_text = "Every letter gets its own number, once, and opens as a PDF on the shop letterhead. A letter cannot be changed after it is issued; if one is wrong, void it and issue a new one."
+        hint = QLabel(hint_text)
         hint.setWordWrap(True)
         hint.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
         root.addWidget(hint)
@@ -924,6 +943,8 @@ class LettersScreen(QWidget):
 
     def _show(self, rows):
         keep = self._current()["id"] if self._current() else None
+        if self._kind_set is not None:
+            rows = [r for r in rows if r.get("kind") in self._kind_set]
         self._rows = rows
         self.table.blockSignals(True)
         self.table.setRowCount(len(self._rows))

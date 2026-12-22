@@ -13,12 +13,14 @@ from pathlib import Path
 from services.api_client import APIClient
 from services.session import Session
 
-KINDS = [
+CUSTOMER_KINDS = [
     ("Quotation", "quotation"),
     ("Order confirmation and advance receipt", "order_confirmation"),
     ("Purchase receipt (bought piece)", "purchase_receipt"),
     ("Purchase order (to a supplier)", "purchase_order"),
     ("Certificate of completion", "completion_certificate"),
+]
+STAFF_KINDS = [
     ("Offer letter (staff)", "offer_letter"),
     ("Payslip (staff)", "payslip"),
     ("Experience and relieving letter (staff)", "experience_letter"),
@@ -31,6 +33,9 @@ KINDS = [
     ("Exit checklist (staff)", "exit_checklist"),
     ("Full and final settlement (staff)", "final_settlement"),
 ]
+KINDS = CUSTOMER_KINDS + STAFF_KINDS
+CUSTOMER_KIND_SET = {value for _label, value in CUSTOMER_KINDS}
+STAFF_KIND_SET = {value for _label, value in STAFF_KINDS}
 KIND_WORDS = {value: label for label, value in KINDS}
 KIND_SHORT = {
     "quotation": "Quotation",

@@ -52,9 +52,12 @@ from ui.theme import tabular, tabular_font
 from services.api_client import ForbiddenError
 from services.sales_service import BillPdfError, SalesService
 from services.session import Session
+from services.smart_search import smart_score
+from services.card_service import looks_like_card
 from services.till_service import OPEN_ACTION, TillService
 from services.customer_service import CustomerService
 from services.inventory_service import InventoryService
+from ui.components.scanner_listener import BarcodeScannerListener
 from services.event_bus import EventBus, SALE_CREATED
 from services import app_settings, i18n
 from services.money import inr
@@ -182,13 +185,17 @@ class SalesScreen(QWidget):
         item_row = QHBoxLayout()
         item_row.setSpacing(8)
         self.search_input = QLineEdit()
-        self.search_input.setPlaceholderText("Search by item name, or scan its tag")
+        self.search_input.setPlaceholderText("Smart search by name, wood, category, or scan tag")
         self.search_input.setStyleSheet(Theme.input_style())
         self.search_input.setMinimumHeight(40)
         self._completer = QCompleter()
         self._completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self._completer.setFilterMode(Qt.MatchFlag.MatchContains)
         self.search_input.setCompleter(self._completer)
+        self.search_input.textChanged.connect(self._update_smart_completer)
         self.search_input.returnPressed.connect(self._add_item_to_cart)
+        self._scanner = BarcodeScannerListener(self, ignore_widgets=(self.search_input,))
+        self._scanner.scanned.connect(self._on_barcode_scanned)
         if i18n.language() == "en":
             item_row.addWidget(self.search_input, 1)
         else:  # longer button words leave the search box no room on a small screen
@@ -738,6 +745,29 @@ class SalesScreen(QWidget):
     # ------------------------------------------------------------------
     # Cart operations
     # ------------------------------------------------------------------
+    def _update_smart_completer(self, text: str) -> None:
+        from PyQt6.QtCore import QStringListModel
+
+        q = (text or "").strip()
+        if not q:
+            names = [i["name"] for i in self._all_items]
+        else:
+            scored = [
+                (
+                    smart_score(
+                        q,
+                        i.get("name"),
+                        i.get("sku"),
+                        i.get("category"),
+                        i.get("wood_type"),
+                    ),
+                    i["name"],
+                )
+                for i in self._all_items
+            ]
+            names = [n for s, n in sorted(scored, key=lambda pair: pair[0], reverse=True) if s > 0]
+        self._completer.setModel(QStringListModel(names, self._completer))
+
     def _find_item_by_name(self, name: str) -> dict | None:
         name_lower = name.strip().lower()
         return next(
@@ -745,13 +775,24 @@ class SalesScreen(QWidget):
         )
 
     def _find_item(self, text: str) -> dict | None:
-        """The product a typed name or a scanned code means: its name, else its SKU (the label's
-        barcode holds the SKU, and a scanner types it and presses Enter)."""
+        """The product a typed name or a scanned code means: exact name, exact SKU, or top smart match."""
         found = self._find_item_by_name(text)
         if found is not None:
             return found
         code = text.strip().lower()
-        return next((i for i in self._all_items if (i.get("sku") or "").strip().lower() == code), None) if code else None
+        if not code:
+            return None
+        sku_hit = next((i for i in self._all_items if (i.get("sku") or "").strip().lower() == code), None)
+        if sku_hit is not None:
+            return sku_hit
+        best_score = 0
+        best_item = None
+        for i in self._all_items:
+            s = smart_score(text, i.get("name"), i.get("sku"), i.get("category"), i.get("wood_type"))
+            if s > best_score:
+                best_score = s
+                best_item = i
+        return best_item if best_score > 0 else None
 
     def _item_detail(self, item_id: str) -> str:
         """SKU and size for a bill line's tooltip, from the product list (empty if not known)."""
@@ -765,6 +806,20 @@ class SalesScreen(QWidget):
             if sizes:
                 bits.append(" × ".join(f"{float(v):g}" for v in sizes) + " mm")
         return "  ·  ".join(b for b in bits if b)
+
+    def _on_barcode_scanned(self, code: str) -> None:
+        if looks_like_card(code):
+            QMessageBox.information(
+                self,
+                "Staff ID card",
+                "That looks like a staff ID card QR. Switch to Attendance to mark presence.",
+            )
+            return
+        item_data = self._find_item(code)
+        if item_data is None:
+            QMessageBox.warning(self, "Not Found", f"No item with the name or code '{code}'.")
+            return
+        self._add_item(item_data)
 
     def _add_item_to_cart(self):
         name = self.search_input.text().strip()

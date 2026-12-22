@@ -136,7 +136,7 @@ def test_the_side_panel_is_grouped_under_headings(qapp):
     labels = [label for _, label, _ in w._get_allowed_nav_items()]
     ws_names = [b.property("label_text") for b in w._nav_buttons]
     assert ws_names == ["Home", "Billing (POS)", "Orders & Quotes", "Buyers", "Inventory", "Workshop", "Purchases", "Team & Pay", "Money", "Website", "Settings"]  # fmt: skip
-    assert sorted(i for _, _, i in w.NAV_ITEMS) == list(range(38))  # every page is still reachable, once
+    assert sorted(i for _, _, i in w.NAV_ITEMS) == list(range(39))  # every page is still reachable, once
     assert {label for _, _, subs in w.WORKSPACES for label in subs} == set(labels)
 
 

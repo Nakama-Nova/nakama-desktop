@@ -349,11 +349,17 @@ class NewOrderDialog(QDialog):
         self.date.setEnabled(False)
         self.has_date.toggled.connect(self.date.setEnabled)
         self.notes = _line(placeholder="wood, size, motif, anything the carver should know")
+        self.partner_name = _line(placeholder="optional: architect, designer, or temple trust")
+        self.partner_pct = money_spin()
+        self.partner_pct.setRange(0, 100)
+        self.partner_pct.setSuffix(" %")
         money.addRow(QLabel("Estimate", styleSheet=Theme.label()), self.estimate)
         money.addRow(QLabel("Advance received", styleSheet=Theme.label()), self.advance)
         money.addRow(QLabel("Advance paid by", styleSheet=Theme.label()), self.method)
         money.addRow(self.has_date, self.date)
         money.addRow(QLabel("Notes", styleSheet=Theme.label()), self.notes)
+        money.addRow(QLabel("Partner / Architect", styleSheet=Theme.label()), self.partner_name)
+        money.addRow(QLabel("Partner commission", styleSheet=Theme.label()), self.partner_pct)
         root.addLayout(money)
         root.addLayout(dialog_buttons(self, "Create order"))
         self._add_line()
@@ -439,6 +445,11 @@ class NewOrderDialog(QDialog):
         }
         if self.has_date.isChecked():
             order["expected_delivery"] = iso(self.date)
+        partner = self.partner_name.text().strip()
+        if partner:
+            order["partner_name"] = partner
+            if self.partner_pct.value() > 0:
+                order["partner_commission_pct"] = round(self.partner_pct.value(), 2)
         return {
             "name": self.name.text().strip(),
             "phone": self.phone.text().strip(),
@@ -646,16 +657,6 @@ class OrdersScreen(QWidget):
         refresh.setStyleSheet(Theme.btn_secondary())
         refresh.clicked.connect(self.refresh_async)
         head.addWidget(refresh)
-        online = IconButton("💳  Online payments")
-        online.setStyleSheet(Theme.btn_secondary())
-        online.clicked.connect(self._online_payments)
-        online.setVisible(Session.can("sales:online_payments:manage"))
-        head.addWidget(online)
-        sms = IconButton("✉️  SMS codes")
-        sms.setStyleSheet(Theme.btn_secondary())
-        sms.clicked.connect(self._sms_settings)
-        sms.setVisible(Session.can("system:sms:manage"))
-        head.addWidget(sms)
         self.new_btn = IconButton("➕  New order")
         self.new_btn.setStyleSheet(Theme.btn_primary())
         self.new_btn.clicked.connect(self._new)
@@ -1059,16 +1060,6 @@ class OrdersScreen(QWidget):
             if changes:
                 self._svc.update(o["id"], changes)
                 self.refresh_data()
-
-    @handle_permissions
-    def _online_payments(self, _checked=False):
-        d = OnlinePaymentsDialog(self, self._svc.online_payments())
-        run_form(d, self._svc.save_online_payments, failed="Could not save the Razorpay setup")
-
-    @handle_permissions
-    def _sms_settings(self, _checked=False):
-        d = SmsSettingsDialog(self, self._svc.sms_settings(), self._svc.send_test_sms)
-        run_form(d, self._svc.save_sms_settings, failed="Could not save the SMS setup")
 
     @handle_permissions
     def _new(self, _checked=False):

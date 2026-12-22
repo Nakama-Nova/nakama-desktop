@@ -72,11 +72,26 @@ class TimberLineDialog(QDialog):
         self.gst.setToolTip("Pick a rate or type one. Check the rate for each product with your accountant")
         self.total = QLabel()
         self.total.setStyleSheet("font-weight: 600;")
+        sz_row = QHBoxLayout()
+        self._sz_w = _spin(120, 2, ' "')
+        self._sz_t = _spin(120, 2, ' "')
+        self._sz_l = _spin(100, 2, " ft")
+        self._sz_n = QSpinBox()
+        self._sz_n.setRange(1, 9999)
+        self._sz_n.setValue(1)
+        self._sz_n.setSuffix(" nos")
+        fill_btn = IconButton("Fill qty")
+        fill_btn.setStyleSheet(Theme.btn_secondary())
+        fill_btn.clicked.connect(self._fill_size_cft)
+        for w_item in (self._sz_w, self._sz_t, self._sz_l, self._sz_n, fill_btn):
+            sz_row.addWidget(w_item)
+
         for label, w in [
             ("Lot *", self.lot),
             ("Pieces *", self.pieces),
             ("Sold by *", self.unit),
             ("Cutting", self.offcut),
+            ("Size → CFT", sz_row),
             ("Billed quantity *", self.qty),
             ("Rate per unit *", self.rate),
             ("Extra charge", self.charge),
@@ -131,6 +146,15 @@ class TimberLineDialog(QDialog):
         if not self._filling:
             self._qty_touched = True
         self._show_total()
+
+    def _fill_size_cft(self):
+        cft = round((self._sz_w.value() * self._sz_t.value() * self._sz_l.value() / 144.0) * self._sz_n.value(), 3)
+        if cft <= 0:
+            return
+        idx = self.unit.findData("cft")
+        if idx >= 0:
+            self.unit.setCurrentIndex(idx)
+        self.qty.setValue(cft)
 
     def _refill(self, _v=0):
         """The billed quantity follows the pieces and the unit until the cashier types one."""

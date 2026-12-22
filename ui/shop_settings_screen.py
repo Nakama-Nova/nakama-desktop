@@ -280,10 +280,55 @@ class ShopSettingsScreen(QWidget):
             view = data.get(group)
             if view and view.get("can_edit"):
                 self._add_group(group, tab, note, fields, view["values"])
+        self._add_integrations_tab()
         self._add_downloads_tab(data)
         for i in range(self.tabs.count()):
             if self.tabs.tabText(i) == current:
                 self.tabs.setCurrentIndex(i)
+
+    def _add_integrations_tab(self):
+        from services.session import Session
+
+        can_pay = Session.can("sales:online_payments:manage")
+        can_sms = Session.can("system:sms:manage")
+        if not can_pay and not can_sms:
+            return
+        page, layout = _page()
+        layout.addRow(_muted("Configure Razorpay online payments, SMS OTP delivery, and WhatsApp bot credentials."))
+        if can_pay:
+            pay_btn = _button("💳  Online payments (Razorpay)…", self._open_online_payments)
+            layout.addRow(QLabel("Online payments", styleSheet=Theme.label()), pay_btn)
+            wa_btn = _button("💬  WhatsApp bot…", self._open_whatsapp_bot)
+            layout.addRow(QLabel("WhatsApp bot", styleSheet=Theme.label()), wa_btn)
+        if can_sms:
+            sms_btn = _button("✉️  SMS codes (OTP)…", self._open_sms_settings)
+            layout.addRow(QLabel("SMS codes", styleSheet=Theme.label()), sms_btn)
+        self.tabs.addTab(page, "Payments, SMS & WhatsApp")
+
+    def _open_online_payments(self):
+        from services.orders_service import OrdersService
+        from ui.orders_screen import OnlinePaymentsDialog, run_form
+
+        svc = OrdersService()
+        d = OnlinePaymentsDialog(self, svc.online_payments())
+        run_form(d, svc.save_online_payments, failed="Could not save the Razorpay setup")
+
+    def _open_whatsapp_bot(self):
+        from services.orders_service import OrdersService
+        from ui.orders_screen import run_form
+        from ui.whatsapp_bot_dialog import WhatsAppBotDialog
+
+        svc = OrdersService()
+        d = WhatsAppBotDialog(self, svc.whatsapp_bot())
+        run_form(d, svc.save_whatsapp_bot, failed="Could not save the WhatsApp bot setup")
+
+    def _open_sms_settings(self):
+        from services.orders_service import OrdersService
+        from ui.orders_screen import SmsSettingsDialog, run_form
+
+        svc = OrdersService()
+        d = SmsSettingsDialog(self, svc.sms_settings(), svc.send_test_sms)
+        run_form(d, svc.save_sms_settings, failed="Could not save the SMS setup")
 
     def _add_downloads_tab(self, data: dict):
         storefront_url = ""

@@ -74,16 +74,25 @@ def main():
         app.setPalette(native_dark_palette())
     Theme.install(app)
 
+    from ui.splash import BootSplash
+
+    splash = BootSplash()
+    splash.start(app)
+    splash.set_message("Checking session…", app)
+
     # An expired login is kept only when the server is down: the counter still bills
     # offline, and the server turns the stale token away once it is reachable.
     if Session.restore(allow_expired=lambda: not APIClient().health_check()):
+        splash.set_message("Loading workspace…", app)
         from ui.main_window import MainWindow
 
         window = MainWindow()
     else:
+        splash.set_message("Opening sign-in…", app)
         window = LoginWindow()
     activity_service.enable_reporting()  # screens opened and signing out, for the owner's log
     window.show()
+    splash.finish(window)
     if hasattr(window, "welcome"):  # signed in already: show what is new
         window.welcome()
 

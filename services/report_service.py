@@ -65,6 +65,7 @@ class ReportService:
             ("cover", "/reports/stock-cover", None),
             ("ageing", "/reports/ageing", None),
             ("care_reminders", "/reports/care-reminders", None),
+            ("partners", "/reports/partner-commissions", period),
         ):
             try:
                 out[key] = self._api._get(path, self._token(), params=params, quiet=True)
