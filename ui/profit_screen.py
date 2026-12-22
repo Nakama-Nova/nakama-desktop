@@ -24,6 +24,7 @@ from PyQt6.QtWidgets import (
 from ui.icons import IconButton
 from services.api_client import APIError
 from services.money_service import PERIODS, MoneyService, period_range, rupees
+from ui.components.charts import DonutChart, GroupedBarChart, TrendChart
 from ui.components.metric_card import MetricCard
 from ui.errors import handle_permissions
 from ui.theme import Colors, Fonts, Theme
@@ -89,6 +90,21 @@ class ProfitScreen(QWidget):
         self.where.setWordWrap(True)
         self.where.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
         layout.addWidget(self.where)
+
+        charts_row = QHBoxLayout()
+        charts_row.setSpacing(12)
+        self.trend_chart = TrendChart("Monthly trend", "Sales, total costs, and net profit")
+        self.expense_donut = DonutChart("Expense breakdown", "Other expenses by category")
+        self.business_chart = GroupedBarChart("Business lines", "Money in vs money out")
+        charts_row.addWidget(self.trend_chart, 2)
+        charts_row.addWidget(self.expense_donut, 1)
+        charts_row.addWidget(self.business_chart, 1)
+        layout.addLayout(charts_row)
+
+        self.forecast_note = QLabel("")
+        self.forecast_note.setWordWrap(True)
+        self.forecast_note.setStyleSheet(f"color: {Colors.TEXT_PRIMARY}; font-weight: 600;")
+        layout.addWidget(self.forecast_note)
 
         self.business_title = QLabel("By business (double-click a line for what makes it up)")
         self.business_title.setStyleSheet(Theme.subheading())
@@ -193,7 +209,64 @@ class ProfitScreen(QWidget):
         cats = [f"{c['category']} {rupees(c['total'])}" for c in rep["expenses_by_category"]]
         self.where.setText("Expenses: " + "   ·   ".join(cats) if cats else "")
 
+        palette = [Colors.BRAND_GOLD, Colors.ORANGE, Colors.PURPLE, Colors.TEAL, Colors.BLUE, Colors.RED]
+        self.expense_donut.set_data([
+            (c["category"], float(c["total"] or 0), rupees(c["total"]), palette[i % len(palette)])
+            for i, c in enumerate(rep["expenses_by_category"])
+        ])
+        self.business_chart.set_data(
+            [
+                (
+                    line["name"],
+                    float(line.get("income_total") or 0),
+                    float(line.get("cost_total") or 0),
+                    rupees(line.get("income_total") or 0),
+                    rupees(line.get("cost_total") or 0),
+                )
+                for line in (lines or [])
+            ],
+            legend=("Money in", "Money out"),
+        )
+
         months = rep["months"]
+        recent = months[-6:] if len(months) > 6 else months
+        hist_sales = [float(m.get("sales") or 0) + float(m.get("other_income") or 0) for m in months]
+        hist_costs = [float(m.get("purchases") or 0) + float(m.get("wages") or 0) + float(m.get("expenses") or 0) for m in months]
+        hist_profit = [float(m.get("profit") or 0) for m in months]
+
+        def _proj(vals: list[float], step: int) -> float:
+            if not vals:
+                return 0.0
+            avg = sum(vals) / len(vals)
+            slope = (vals[-1] - vals[0]) / (len(vals) - 1) if len(vals) >= 2 else 0.0
+            slope = max(-avg * 0.25, min(avg * 0.25, slope))
+            return max(0.0, avg + slope * step)
+
+        r_sales = [float(m.get("sales") or 0) + float(m.get("other_income") or 0) for m in recent]
+        r_costs = [float(m.get("purchases") or 0) + float(m.get("wages") or 0) + float(m.get("expenses") or 0) for m in recent]
+        p_sales = [_proj(r_sales, i) for i in (1, 2, 3)]
+        p_costs = [_proj(r_costs, i) for i in (1, 2, 3)]
+        p_profit = [s - c for s, c in zip(p_sales, p_costs)]
+
+        if months:
+            self.forecast_note.setText(
+                f"30/60/90-day cashflow forecast: "
+                f"Next 30d {rupees(p_profit[0])}   ·   "
+                f"60d {rupees(p_profit[1])}   ·   "
+                f"90d {rupees(p_profit[2])}   "
+                f"(Projected 90-day total: {rupees(sum(p_profit))})"
+            )
+        else:
+            self.forecast_note.setText("")
+
+        self.trend_chart.set_data(
+            [m["month"] for m in months] + (["+30d", "+60d", "+90d"] if months else []),
+            [
+                ("Sales", hist_sales + (p_sales if months else []), Colors.BRAND_GOLD),
+                ("Costs", hist_costs + (p_costs if months else []), Colors.ORANGE),
+                ("Profit", hist_profit + (p_profit if months else []), Colors.GREEN),
+            ],
+        )
         self.table.setRowCount(len(months))
         for r, m in enumerate(months):
             columns = ("sales", "other_income", "purchases", "wages", "expenses", "profit")
