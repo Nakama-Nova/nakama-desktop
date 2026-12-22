@@ -16,7 +16,7 @@ TOURS = [
         [
             ("Shop settings", "WhatsApp bot setup", "Open Payments, SMS & WhatsApp to enter your Meta Cloud API tokens, copy the Webhook URL, and enable the 2-way WhatsApp bot."),
             ("Reports", "Partner commissions", "Check the Partner commissions tab for architect, interior designer, and temple-trust orders and commissions."),
-            ("Website", "Live site builder", "Customize storefront theme presets, sections, custom pages, and promos directly from the desktop app."),
+            (None, "Live site builder", "Customize storefront theme presets, sections, custom pages, and promos directly from the desktop app."),
         ],
     ),
     (
