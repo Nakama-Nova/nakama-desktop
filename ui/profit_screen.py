@@ -101,6 +101,11 @@ class ProfitScreen(QWidget):
         charts_row.addWidget(self.business_chart, 1)
         layout.addLayout(charts_row)
 
+        self.forecast_note = QLabel("")
+        self.forecast_note.setWordWrap(True)
+        self.forecast_note.setStyleSheet(f"color: {Colors.TEXT_PRIMARY}; font-weight: 600;")
+        layout.addWidget(self.forecast_note)
+
         self.business_title = QLabel("By business (double-click a line for what makes it up)")
         self.business_title.setStyleSheet(Theme.subheading())
         layout.addWidget(self.business_title)
@@ -224,12 +229,42 @@ class ProfitScreen(QWidget):
         )
 
         months = rep["months"]
+        recent = months[-6:] if len(months) > 6 else months
+        hist_sales = [float(m.get("sales") or 0) + float(m.get("other_income") or 0) for m in months]
+        hist_costs = [float(m.get("purchases") or 0) + float(m.get("wages") or 0) + float(m.get("expenses") or 0) for m in months]
+        hist_profit = [float(m.get("profit") or 0) for m in months]
+
+        def _proj(vals: list[float], step: int) -> float:
+            if not vals:
+                return 0.0
+            avg = sum(vals) / len(vals)
+            slope = (vals[-1] - vals[0]) / (len(vals) - 1) if len(vals) >= 2 else 0.0
+            slope = max(-avg * 0.25, min(avg * 0.25, slope))
+            return max(0.0, avg + slope * step)
+
+        r_sales = [float(m.get("sales") or 0) + float(m.get("other_income") or 0) for m in recent]
+        r_costs = [float(m.get("purchases") or 0) + float(m.get("wages") or 0) + float(m.get("expenses") or 0) for m in recent]
+        p_sales = [_proj(r_sales, i) for i in (1, 2, 3)]
+        p_costs = [_proj(r_costs, i) for i in (1, 2, 3)]
+        p_profit = [s - c for s, c in zip(p_sales, p_costs)]
+
+        if months:
+            self.forecast_note.setText(
+                f"30/60/90-day cashflow forecast: "
+                f"Next 30d {rupees(p_profit[0])}   ·   "
+                f"60d {rupees(p_profit[1])}   ·   "
+                f"90d {rupees(p_profit[2])}   "
+                f"(Projected 90-day total: {rupees(sum(p_profit))})"
+            )
+        else:
+            self.forecast_note.setText("")
+
         self.trend_chart.set_data(
-            [m["month"] for m in months],
+            [m["month"] for m in months] + (["+30d", "+60d", "+90d"] if months else []),
             [
-                ("Sales", [float(m.get("sales") or 0) + float(m.get("other_income") or 0) for m in months], Colors.BRAND_GOLD),
-                ("Costs", [float(m.get("purchases") or 0) + float(m.get("wages") or 0) + float(m.get("expenses") or 0) for m in months], Colors.ORANGE),
-                ("Profit", [float(m.get("profit") or 0) for m in months], Colors.GREEN),
+                ("Sales", hist_sales + (p_sales if months else []), Colors.BRAND_GOLD),
+                ("Costs", hist_costs + (p_costs if months else []), Colors.ORANGE),
+                ("Profit", hist_profit + (p_profit if months else []), Colors.GREEN),
             ],
         )
         self.table.setRowCount(len(months))
