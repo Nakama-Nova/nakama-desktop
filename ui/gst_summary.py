@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import (
 
 from services import gst
 from services.money import inr
+from ui.components.charts import DonutChart
 from ui.components.metric_card import MetricCard
 from ui.theme import Colors, Theme
 from ui.workers import load_async
@@ -93,6 +94,8 @@ class GstSummaryPanel(QFrame):
         self.note = QLabel("")
         self.note.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
         root.addWidget(self.note)
+        self.tax_donut = DonutChart("GST split", "CGST vs SGST vs IGST")
+        root.addWidget(self.tax_donut)
         self.period.currentIndexChanged.connect(self._period_changed)
         self.start.dateChanged.connect(self.refresh)
         self.end.dateChanged.connect(self.refresh)
@@ -132,6 +135,17 @@ class GstSummaryPanel(QFrame):
         self.gstr3b_btn.setEnabled(enabled)
         for key, card in self.cards.items():
             card.set_value(inr(float((data or {}).get(key) or 0)))
+        if data:
+            cgst = float(data.get("cgst_total") or 0)
+            sgst = float(data.get("sgst_total") or 0)
+            igst = float(data.get("igst_total") or 0)
+            self.tax_donut.set_data([
+                ("CGST", cgst, inr(cgst), Colors.GREEN),
+                ("SGST", sgst, inr(sgst), Colors.TEAL),
+                ("IGST", igst, inr(igst), Colors.ORANGE),
+            ])
+        else:
+            self.tax_donut.set_data([])
         self.note.setText("" if data else "The GST figures could not be loaded.")
 
     def _save_csv(self):
