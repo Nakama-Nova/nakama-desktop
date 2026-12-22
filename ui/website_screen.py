@@ -230,6 +230,12 @@ class WebsiteScreen(QWidget):
         load_async(self, self._fetch, self._show)
 
     def _fetch(self) -> dict:
+        def _opt(fn, fallback):
+            try:
+                return fn()
+            except Exception:
+                return fallback
+
         may_review = Session.can(REVIEW)
         return {
             "texts": self._svc.texts(),
@@ -237,11 +243,11 @@ class WebsiteScreen(QWidget):
             "banner": self._svc.banner(),
             "reviews": self._svc.reviews() if may_review else None,
             "ribbons": self._svc.ribbons(),
-            "customizer": self._svc.customizer(),
-            "pages": self._svc.pages(),
-            "promos": self._svc.promos(),
-            "form_fields": self._svc.form_fields(),
-            "plugins": self._svc.plugins(),
+            "customizer": _opt(self._svc.customizer, {}),
+            "pages": _opt(self._svc.pages, []),
+            "promos": _opt(self._svc.promos, []),
+            "form_fields": _opt(self._svc.form_fields, []),
+            "plugins": _opt(self._svc.plugins, {}),
         }
 
     def _show(self, data: dict) -> None:
