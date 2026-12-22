@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (
     QTableWidgetItem,
     QHeaderView,
     QComboBox,
+    QLineEdit,
     QMessageBox,
 )
 from PyQt6.QtCore import Qt
@@ -28,6 +29,7 @@ from ui.hr_setup import HolidaysDialog, ShiftsDialog
 from ui.theme import Theme, Colors, Fonts
 from services.workforce_service import AttendanceService
 from services.session import Session
+from services.smart_search import smart_match
 from ui.errors import handle_permissions
 from ui.workers import load_async
 
@@ -105,7 +107,16 @@ class AttendanceScreen(QWidget):
         layout.addWidget(self.action_card)
 
         # History Table
-        layout.addWidget(QLabel("Recent Attendance History"))
+        hist_row = QHBoxLayout()
+        hist_row.addWidget(QLabel("Recent Attendance History"))
+        hist_row.addStretch()
+        self.search_input = QLineEdit()
+        self.search_input.setPlaceholderText("Smart search staff by name, date, or location…")
+        self.search_input.setStyleSheet(Theme.input_style())
+        self.search_input.setMinimumWidth(280)
+        self.search_input.textChanged.connect(self._filter_table)
+        hist_row.addWidget(self.search_input)
+        layout.addLayout(hist_row)
         self.table = QTableWidget()
         self.table.setColumnCount(7)
         self.table.setHorizontalHeaderLabels(["Date", "User", "Check In", "Check Out", "Hours", "Wage", "Where"])
@@ -113,6 +124,19 @@ class AttendanceScreen(QWidget):
         layout.addWidget(self.table)
         # loaded when the screen is opened (the main window calls refresh_data), not
         # while the window is being built, so starting the app never waits on the server
+
+    def _filter_table(self, query: str):
+        q = (query or "").strip()
+        for r in range(self.table.rowCount()):
+            date_txt = self.table.item(r, 0).text() if self.table.item(r, 0) else ""
+            user_txt = self.table.item(r, 1).text() if self.table.item(r, 1) else ""
+            where_txt = self.table.item(r, 6).text() if self.table.item(r, 6) else ""
+            self.table.setRowHidden(r, bool(q) and not smart_match(q, user_txt, date_txt, where_txt))
+        if q and self._is_admin():
+            for idx in range(self.user_combo.count()):
+                if smart_match(q, self.user_combo.itemText(idx)):
+                    self.user_combo.setCurrentIndex(idx)
+                    break
 
     def _open_scan(self, _checked=False):
         CardScanDialog(self).exec()
