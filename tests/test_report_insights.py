@@ -35,7 +35,7 @@ def test_the_service_asks_each_route_and_leaves_out_only_the_one_that_fails():
             return {"path": path}
 
     out = ReportService(Api()).get_insights("2026-12-01", "2026-12-08")
-    assert [c[0] for c in calls] == ["/reports/compare", "/reports/product-earnings", "/reports/customers", "/reports/stock-cover", "/reports/ageing", "/reports/care-reminders"]
+    assert [c[0] for c in calls] == ["/reports/compare", "/reports/product-earnings", "/reports/customers", "/reports/stock-cover", "/reports/ageing", "/reports/care-reminders", "/reports/partner-commissions"]
     assert calls[0][1] == {"start_date": "2026-12-01", "end_date": "2026-12-08"} and calls[3][1] is None
     assert out["customers"] is None and out["compare"] == {"path": "/reports/compare"}
 
