@@ -21,6 +21,8 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
 from datetime import datetime
 
+import requests
+
 from ui.icons import IconButton
 from ui.attendance_sheet import MonthSheetDialog
 from ui.card_scan_dialog import CardScanDialog, reason
@@ -29,6 +31,7 @@ from ui.readers_dialog import ReadersDialog
 from ui.hr_setup import HolidaysDialog, ShiftsDialog
 from ui.theme import Theme, Colors, Fonts
 from services.card_service import CardService, looks_like_card
+from services.offline_queue import OfflineQueue
 from services.places_service import PlacesService
 from services.workforce_service import AttendanceService
 from services.session import Session
@@ -161,7 +164,7 @@ class AttendanceScreen(QWidget):
         run_async(
             lambda: self._card_svc.scan(code, place),
             lambda rec: self._card_scan_ok(rec, place["name"]),
-            self._card_scan_err,
+            lambda exc: self._card_scan_err(exc, code, place),
         )
 
     def _card_scan_ok(self, rec: dict, place_name: str) -> None:
@@ -171,7 +174,13 @@ class AttendanceScreen(QWidget):
         self.scan_status.setVisible(True)
         self.refresh_async()
 
-    def _card_scan_err(self, exc: Exception) -> None:
+    def _card_scan_err(self, exc: Exception, code: str = "", place: dict | None = None) -> None:
+        if isinstance(exc, (requests.RequestException, ConnectionError, TimeoutError, OSError)) and code and place:
+            OfflineQueue().enqueue("attendance_scan", {"code": code, "place": place})
+            self.scan_status.setStyleSheet(f"font-weight: 600; color: {Colors.WARNING};")
+            self.scan_status.setText("🕒 Server unreachable — scan saved offline and will auto-sync.")
+            self.scan_status.setVisible(True)
+            return
         self.scan_status.setStyleSheet(f"font-weight: 600; color: {Colors.RED};")
         self.scan_status.setText(reason(exc))
         self.scan_status.setVisible(True)
@@ -202,6 +211,9 @@ class AttendanceScreen(QWidget):
 
     def _fetch(self):
         """(people, records): everyone's for the owner, manager and sales, only your own otherwise."""
+        OfflineQueue().flush(
+            {"attendance_scan": lambda p: self._card_svc.scan(p["code"], p["place"])}
+        )
         if Session.can("attendance:presence:mark"):
             try:
                 all_places = PlacesService().places()

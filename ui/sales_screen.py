@@ -559,6 +559,9 @@ class SalesScreen(QWidget):
                 return
             paid = started
         else:
+            if not started.get("url"):
+                QMessageBox.warning(self, "Razorpay", "Razorpay did not return a payment link URL.")
+                return
             from ui.razorpay_dialog import RazorpayDialog
 
             dialog = RazorpayDialog(self, started, self._sales_service)
