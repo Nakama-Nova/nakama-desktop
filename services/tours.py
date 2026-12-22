@@ -12,6 +12,14 @@ from services.version import parse_version
 # (release, [(menu entry or None, heading, what to try)]), newest first
 TOURS = [
     (
+        "4.3.0",
+        [
+            ("Shop settings", "WhatsApp bot setup", "Open Payments, SMS & WhatsApp to enter your Meta Cloud API tokens, copy the Webhook URL, and enable the 2-way WhatsApp bot."),
+            ("Reports", "Partner commissions", "Check the Partner commissions tab for architect, interior designer, and temple-trust orders and commissions."),
+            (None, "Live site builder", "Customize storefront theme presets, sections, custom pages, and promos directly from the desktop app."),
+        ],
+    ),
+    (
         "4.1.0",
         [
             ("Orders", "Workshop progress photos", "Open any order and press Progress photos to upload stage photos (timber selected, carving, polishing, ready) for customers to see on /track."),
