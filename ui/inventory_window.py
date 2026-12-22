@@ -32,6 +32,7 @@ from services.money import inr
 from services import saved_lists
 from services.inventory_service import InventoryService
 from services.session import Session
+from services.smart_search import smart_match, smart_score
 from ui.components.place_picker import fetch_places
 from services.stock_service import StockService
 from ui.errors import handle_permissions
@@ -391,10 +392,24 @@ class InventoryWindow(QWidget):
         ).exec()
 
     def _filter_table(self, text: str):
-        """Live filter as the user types in the search box."""
-        query = (text or "").strip().lower()
+        """Live smart filter as the user types in the search box."""
+        query = (text or "").strip()
         kind = self.type_filter.currentData()
         items = [i for i in self._all_items if not kind or (i.get("item_type") or "furniture") == kind]
         if query:
-            items = [i for i in items if query in i["name"].lower() or query in (i.get("sku") or "").lower()]
+            scored = [
+                (
+                    smart_score(
+                        query,
+                        i.get("name"),
+                        i.get("sku"),
+                        i.get("category"),
+                        i.get("wood_type"),
+                        i.get("short_desc"),
+                    ),
+                    i,
+                )
+                for i in items
+            ]
+            items = [i for score, i in sorted(scored, key=lambda pair: pair[0], reverse=True) if score > 0]
         self._populate_table(items)
