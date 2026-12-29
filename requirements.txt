@@ -2,7 +2,7 @@ certifi==2026.11.20
 charset-normalizer==3.5.3
 idna==3.22
 keyring==25.7.0
-PyQt6==6.10.2
+PyQt6==6.12.2
 PyQt6-Qt6==6.10.2
 PyQt6_sip==13.13.2
 python-barcode==0.16.1
