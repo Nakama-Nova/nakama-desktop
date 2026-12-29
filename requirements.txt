@@ -9,4 +9,4 @@ python-barcode==0.16.1
 python-dotenv==1.2.4
 requests==2.34.2
 segno==1.6.6
-urllib3==2.8.0
+urllib3==2.8.1
